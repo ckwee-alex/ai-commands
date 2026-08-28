@@ -46,7 +46,9 @@ Canonical planning, implementation, and review rules live under
 `~/Documents/ai-commands/workflow/house-rules/`. Claude-specific orchestration remains in
 this directory's prompt templates.
 
-HTML plans inline `report-style.css` from `~/Documents/ai-commands/workflow/`.
+`plan.html` is generated from `plan.md` by `~/Documents/ai-commands/workflow/render_plan.py`,
+which inlines `report-style.css`. The markdown is the only authored artifact; regenerate the
+HTML with `python3 ~/Documents/ai-commands/workflow/render_plan.py --plan <plan.md>`.
 
 Put command options before positional prompt text. Use `--prompt="-text"` when
 prompt text begins with a dash.

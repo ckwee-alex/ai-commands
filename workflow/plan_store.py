@@ -54,6 +54,7 @@ def plan_paths(ticket: str) -> dict[str, str]:
         "metaPath": str(directory / "meta.json"),
         "implementationLogPath": str(directory / "implementation-log.json"),
         "repoRoot": str(Path.cwd().resolve()),
+        "workflowHome": str(workflow_home().resolve()),
         "store": store_mode(),
     }
 

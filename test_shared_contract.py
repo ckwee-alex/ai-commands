@@ -83,5 +83,49 @@ class SharedContractTests(unittest.TestCase):
         self.assertIn(str(plan.resolve()), claude)
 
 
+
+class PlanRenderContractTests(unittest.TestCase):
+    """Both adapters must delegate plan.html to the renderer, not author it."""
+
+    def _values(self) -> dict[str, str]:
+        import claude_runner
+        from workflow.plan_store import plan_paths
+
+        return {
+            **plan_paths("LOAN-900"),
+            "commandsHome": str(claude_runner.commands_home()),
+            "reportStyleCss": str(report_style_css()),
+            "userRequest": "plan it",
+            "htmlBlock": "",
+        }
+
+    def test_plan_templates_resolve_every_variable(self) -> None:
+        import claude_runner
+        import prompt_render
+
+        with patch.dict(os.environ, HOMES):
+            values = self._values()
+            claude = claude_runner.render_workflow_prompt("plan", values)
+            cursor = prompt_render.render_template("plan-html.md.tpl", values)
+        for name, rendered in (("claude", claude), ("cursor", cursor)):
+            with self.subTest(adapter=name):
+                self.assertNotIn("{{", rendered, f"unresolved variable in {name} plan template")
+
+    def test_plan_templates_call_the_renderer(self) -> None:
+        import claude_runner
+        import prompt_render
+
+        with patch.dict(os.environ, HOMES):
+            values = self._values()
+            claude = claude_runner.render_workflow_prompt("plan", values)
+            cursor = prompt_render.render_template("plan-html.md.tpl", values)
+        for name, rendered in (("claude", claude), ("cursor", cursor)):
+            with self.subTest(adapter=name):
+                self.assertIn("render_plan.py", rendered)
+
+    def test_renderer_ships_beside_the_house_rules(self) -> None:
+        with patch.dict(os.environ, HOMES):
+            self.assertTrue((workflow_home() / "render_plan.py").is_file())
+
 if __name__ == "__main__":
     unittest.main()

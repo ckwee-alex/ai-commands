@@ -9,18 +9,18 @@ Research the codebase and produce an implementation plan for:
 
 # Required artifacts
 
-1. Write the source-of-truth plan to `{{planPath}}`.
-2. Write a self-contained HTML companion to `{{planHtmlPath}}`.
-3. Inline CSS from `{{reportStyleCss}}` and use a readable implementation-plan layout.
-4. Open the HTML with:
+1. Write the plan to `{{planPath}}`. This is the only artifact you author.
+2. Generate the review page — it is derived from the markdown, never hand-written:
+   `python3 {{workflowHome}}/render_plan.py --plan "{{planPath}}"`
+3. Open the review page with:
    `orca tab create --url "file://{{planHtmlPath}}" --worktree active --json`
-5. Open the markdown with:
+4. Open the markdown with:
    `orca file open "{{planPath}}"`
 
 # Review and approval
 
 - Stay available for terminal or Orca annotation feedback.
-- Revise both artifacts when feedback changes the plan.
-- When the human explicitly approves, finalize both files and create the empty marker `{{approvedPath}}`.
+- On feedback, revise `{{planPath}}` and re-run the renderer.
+- When the human explicitly approves, re-render once more and create the empty marker `{{approvedPath}}`.
 - Do not implement after approval.
 - The implementation handoff command is `claude-handoff {{ticketId}}`.

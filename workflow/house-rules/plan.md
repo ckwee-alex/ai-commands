@@ -3,7 +3,8 @@
 ## Scope
 
 - Planning only: research and produce the requested plan artifacts. Do not implement production changes.
-- Treat `plan.md` as the source of truth and `plan.html` as its review companion.
+- Author `plan.md` only. `plan.html` is generated from it by `render_plan.py`, so it is safe to
+  delete and regenerate — never hand-edit it, and never let the two carry different content.
 - Keep durable detail in the artifacts and terminal output concise.
 
 ## Inputs
@@ -33,5 +34,5 @@ Every plan states, explicitly:
 ## Lifecycle
 
 - Stay available for terminal or Orca annotation feedback.
-- Revise both artifacts after feedback.
+- After feedback, revise `plan.md` and re-render.
 - Create `.approved` only after explicit human approval, then stop planning.

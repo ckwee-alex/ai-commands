@@ -9,6 +9,7 @@ Shared workflow contract for `agent-commands` and `claude-commands`.
 - `house-rules/review.md` — read-only review and convergence rules
 - `plan_store.py` — shared ticket paths, metadata, and implementation log
 - `report-style.css` — stylesheet inlined into plan HTML
+- `render_plan.py` — generates `plan.html` from `plan.md` (stdlib only, no build step)
 - `plans/<TICKET>/` — shared plans, approval markers, metadata, and implementation logs
 
 Both adapters prepend the relevant house rules to their own binary-specific prompt.

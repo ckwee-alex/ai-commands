@@ -12,7 +12,7 @@ Source from `~/.zshrc`:
 
 | Command | Role |
 |---------|------|
-| `agent-plan` | Research + write `plan.md` / `plan.html`; stay in terminal for review |
+| `agent-plan` | Research + write `plan.md`, render `plan.html`; stay in terminal for review |
 | `agent-write` | Implement from spec or `--plan` path |
 | `agent-review` | Read-only code review loop |
 | `agent-handoff` | Spawn `agent-write` or `claude-write` in a new Orca terminal after `.approved` |
@@ -23,7 +23,7 @@ Source from `~/.zshrc`:
 ```
 agent-plan LOAN-14770
   → interactive cursor-agent in Orca
-  → plan.md + plan.html written; HTML opened in Orca browser
+  → plan.md written, plan.html rendered from it; HTML opened in Orca browser
   → annotate HTML/markdown or type feedback in terminal
   → agent creates .approved
   → agent-handoff (or auto-handoff)
@@ -66,7 +66,7 @@ each toolkit's `prompts/` directory.
 | File | Purpose |
 |------|---------|
 | `plan.md` | Source of truth for implementation |
-| `plan.html` | Orca browser review page (self-contained, CSS inlined from `report-style.css`) |
+| `plan.html` | Orca browser review page, generated from `plan.md` by `render_plan.py` — regenerate freely, never hand-edit |
 | `.approved` | Empty marker = plan approved |
 | `meta.json` | Lifecycle only: `ticketId`, `repoRoot`, `branch`, `store`, `updatedAt` |
 | `implementation-log.json` | PR/step tracking during implementation |
