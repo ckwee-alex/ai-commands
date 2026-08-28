@@ -1,9 +1,9 @@
 # agent-plan / agent-write / agent-review / agent-handoff — Orca cursor-agent routing
 # Source from ~/.zshrc:
-#   [[ -f "$HOME/Documents/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/agent-commands/agent-commands.zsh"
+#   [[ -f "$HOME/Documents/ai-commands/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/ai-commands/agent-commands/agent-commands.zsh"
 
-: "${AGENT_COMMANDS_HOME:=$HOME/Documents/agent-commands}"
-: "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-workflow}"
+: "${AGENT_COMMANDS_HOME:=$HOME/Documents/ai-commands/agent-commands}"
+: "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-commands/workflow}"
 export AGENT_COMMANDS_HOME AI_WORKFLOW_HOME
 
 _agent_cmds_require_loaded() {
@@ -51,7 +51,7 @@ Examples:
   agent-plan 'https://moneylion.atlassian.net/browse/LOAN-14770. Pre-groom notes: ...'
 
 Plan storage:
-  ~/Documents/ai-workflow/plans/<TICKET>/  (shared with claude-commands)
+  ~/Documents/ai-commands/workflow/plans/<TICKET>/  (shared with claude-commands)
 
 Modes:
   interactive  default in a real terminal — native cursor-agent REPL (steer, answer questions)
@@ -90,7 +90,7 @@ Options:
 
 Examples:
   agent-write 'Implement the refund status endpoint'
-  agent-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+  agent-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 
 Related: agent-plan [TICKET]   agent-handoff [TICKET]
 Set AGENT_COMMANDS_QUIET=1 to hide one-line hints.

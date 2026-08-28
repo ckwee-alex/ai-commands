@@ -19,14 +19,14 @@ TICKET_IN_TEXT_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
 
 def commands_home() -> Path:
     base = os.environ.get("AGENT_COMMANDS_HOME", "").strip() or str(
-        Path.home() / "Documents" / "agent-commands"
+        Path.home() / "Documents" / "ai-commands" / "agent-commands"
     )
     return Path(base)
 
 
 def workflow_home() -> Path:
     configured = os.environ.get("AI_WORKFLOW_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "ai-workflow")
+    return Path(configured or Path.home() / "Documents" / "ai-commands" / "workflow")
 
 
 def is_valid_ticket(ticket: str) -> bool:

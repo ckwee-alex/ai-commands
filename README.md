@@ -11,10 +11,7 @@ ai-commands/
     plans/<TICKET>/
 ```
 
-Compatibility symlinks stay at the old Documents paths so `~/.zshrc`, `workspace_cleanup`, and existing `--plan` invocations keep working:
-
-- `~/Documents/agent-commands` → `ai-commands/agent-commands`
-- `~/Documents/claude-commands` → `ai-commands/claude-commands`
-- `~/Documents/ai-workflow` → `ai-commands/workflow`
+All code and configuration use these canonical paths directly. There are no
+compatibility symlinks or legacy path fallbacks.
 
 Ticket plans under `workflow/plans/` are local data and are gitignored.

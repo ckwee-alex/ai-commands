@@ -1,9 +1,9 @@
 # Claude Code planning, implementation, review, and Orca handoff commands.
 # Source from ~/.zshrc:
-#   [[ -f "$HOME/Documents/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/claude-commands/claude-commands.zsh"
+#   [[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
 
-: "${CLAUDE_COMMANDS_HOME:=$HOME/Documents/claude-commands}"
-: "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-workflow}"
+: "${CLAUDE_COMMANDS_HOME:=$HOME/Documents/ai-commands/claude-commands}"
+: "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-commands/workflow}"
 export CLAUDE_COMMANDS_HOME AI_WORKFLOW_HOME
 
 _claude_cmds_dispatch() {

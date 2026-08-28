@@ -15,10 +15,10 @@ Set `AI_WORKFLOW_HOME` before sourcing either command file to relocate this dire
 An approved plan can be consumed by either adapter:
 
 ```zsh
-agent-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
-claude-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
-agent-review --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
-claude-review --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+agent-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+agent-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+claude-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 ```
 
 Handoffs use their own writer by default and can select the other adapter:

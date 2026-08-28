@@ -5,7 +5,7 @@ Personal shell toolkit that routes five commands to `cursor-agent` with shared p
 Source from `~/.zshrc`:
 
 ```bash
-[[ -f "$HOME/Documents/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/agent-commands/agent-commands.zsh"
+[[ -f "$HOME/Documents/ai-commands/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/ai-commands/agent-commands/agent-commands.zsh"
 ```
 
 ## Commands
@@ -56,11 +56,11 @@ Java layout/convention tools live separately in `~/Documents/java-tools/`.
 
 ## Plan store
 
-Both toolkits use `~/Documents/ai-workflow/plans/<TICKET>/`. Override the shared
+Both toolkits use `~/Documents/ai-commands/workflow/plans/<TICKET>/`. Override the shared
 root for both with `AI_WORKFLOW_HOME`.
 
 Shared implementation, review, and planning rules live under
-`~/Documents/ai-workflow/house-rules/`; adapter-specific instructions remain in
+`~/Documents/ai-commands/workflow/house-rules/`; adapter-specific instructions remain in
 each toolkit's `prompts/` directory.
 
 | File | Purpose |
@@ -77,8 +77,8 @@ each toolkit's `prompts/` directory.
 `agent-write --plan` injects paths and patch instructions into the prompt. After milestones:
 
 ```bash
-python3 ~/Documents/agent-commands/plan_store.py patch-implementation-log \
-  --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md \
+python3 ~/Documents/ai-commands/agent-commands/plan_store.py patch-implementation-log \
+  --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md \
   --json '{"step1Status":"merged-pr-99","pr99":"https://github.com/..."}'
 ```
 
@@ -88,8 +88,8 @@ python3 ~/Documents/agent-commands/plan_store.py patch-implementation-log \
 
 | Variable | Default | Effect |
 |----------|---------|--------|
-| `AGENT_COMMANDS_HOME` | `~/Documents/agent-commands` | Toolkit root |
-| `AI_WORKFLOW_HOME` | `~/Documents/ai-workflow` | Shared rules and plan artifacts for both adapters |
+| `AGENT_COMMANDS_HOME` | `~/Documents/ai-commands/agent-commands` | Toolkit root |
+| `AI_WORKFLOW_HOME` | `~/Documents/ai-commands/workflow` | Shared rules and plan artifacts for both adapters |
 | `AGENT_COMMANDS_FORCE_STREAM` | unset | Always use stream mode |
 | `AGENT_COMMANDS_STREAM_LOG` | unset | Set by `agent-plan` in stream mode |
 | `AGENT_COMMANDS_QUIET` | unset | Suppress one-line hints |

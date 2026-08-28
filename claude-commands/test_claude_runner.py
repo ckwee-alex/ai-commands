@@ -48,6 +48,7 @@ from claude_runner import (
 )
 
 VARIADIC_FLAGS = {"--add-dir", "--allowedTools", "--disallowedTools", "--betas"}
+SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
 
 
 class ResolvePlanInputsTests(unittest.TestCase):
@@ -410,11 +411,13 @@ class EnvPinningTests(unittest.TestCase):
             "metaPath": "",
             "commandsHome": str(commands_home()),
         }
-        prompt = render_workflow_prompt("write", values)
+        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+            prompt = render_workflow_prompt("write", values)
+            review = read_house_rules("review")
         self.assertIn("Invoke `/implement`", prompt)
         self.assertIn("invoke `/create-tests`", prompt)
         self.assertIn("# Claude Code adapter", prompt)
-        self.assertIn("Invoke `/code-review`", read_house_rules("review"))
+        self.assertIn("Invoke `/code-review`", review)
 
 
 class ReportStyleTests(unittest.TestCase):
@@ -584,6 +587,7 @@ class CommandCallSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "write.log"
             with (
+                patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}),
                 patch("claude_runner.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
@@ -604,6 +608,7 @@ class CommandCallSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "review.log"
             with (
+                patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}),
                 patch("claude_runner.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):

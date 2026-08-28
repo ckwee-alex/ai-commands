@@ -44,12 +44,12 @@ PERMISSION_MODE_DEFAULTS = {"plan": "auto", "write": "auto", "review": "plan"}
 
 def commands_home() -> Path:
     configured = os.environ.get("CLAUDE_COMMANDS_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "claude-commands")
+    return Path(configured or Path.home() / "Documents" / "ai-commands" / "claude-commands")
 
 
 def workflow_home() -> Path:
     configured = os.environ.get("AI_WORKFLOW_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "ai-workflow")
+    return Path(configured or Path.home() / "Documents" / "ai-commands" / "workflow")
 
 
 def store_mode() -> str:

@@ -12,7 +12,7 @@ Record PR URLs, merge status, step gates, and verification notes in **{{implemen
 - After meaningful progress (PR opened/merged, step completed, verification run), merge updates into the implementation log:
 
 ```bash
-python3 ~/Documents/agent-commands/plan_store.py patch-implementation-log \
+python3 ~/Documents/ai-commands/agent-commands/plan_store.py patch-implementation-log \
   --plan '{{planPath}}' \
   --json '{"step1Status":"merged-pr-1234-2026-08-27","pr1234":"https://github.com/..."}'
 ```

@@ -1,13 +1,13 @@
 # claude-commands
 
-Claude Code counterpart to `~/Documents/agent-commands`, with persistent planning artifacts, concise output, model/effort routing, and Orca implementation handoff.
+Claude Code adapter in `~/Documents/ai-commands`, with persistent planning artifacts, concise output, model/effort routing, and Orca implementation handoff.
 
 ## Setup
 
 Add this to `~/.zshrc`:
 
 ```zsh
-[[ -f "$HOME/Documents/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/claude-commands/claude-commands.zsh"
+[[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
 ```
 
 Reload the shell:
@@ -32,18 +32,18 @@ Examples:
 claude-plan --ticket LOAN-12345 "Plan the requested change"
 claude-plan --ticket LOAN-12345 --prompt="-prompt beginning with a dash"
 claude-write "Implement the endpoint"
-claude-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
-claude-review --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+claude-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 claude-handoff --runner agent LOAN-12345
 claude-plan-status LOAN-12345
 ```
 
 Both `claude-commands` and `agent-commands` use
-`~/Documents/ai-workflow/plans/<TICKET>/`. Set `AI_WORKFLOW_HOME` to move the
+`~/Documents/ai-commands/workflow/plans/<TICKET>/`. Set `AI_WORKFLOW_HOME` to move the
 shared rules and plan store for both adapters.
 
 Canonical planning, implementation, and review rules live under
-`~/Documents/ai-workflow/house-rules/`. Claude-specific orchestration remains in
+`~/Documents/ai-commands/workflow/house-rules/`. Claude-specific orchestration remains in
 this directory's prompt templates.
 
 HTML plans inline `report-style.css` from this directory (not from `agent-commands`).
@@ -58,7 +58,7 @@ by default; use `--runner agent` to start `agent-write`.
 ## Tests
 
 ```zsh
-python3 ~/Documents/claude-commands/test_claude_runner.py
+python3 ~/Documents/ai-commands/claude-commands/test_claude_runner.py
 ```
 
 ## Token controls
@@ -94,6 +94,6 @@ settings continue to block destructive commands. Review stays in read-only `plan
 
 Set `CLAUDE_COMMANDS_FORCE_STREAM=1` for non-interactive stream-json mode.
 Stream-mode runs write logs beside their plan, or under
-`~/Documents/claude-commands/logs/` when no plan is involved. Set
+`~/Documents/ai-commands/claude-commands/logs/` when no plan is involved. Set
 `CLAUDE_COMMANDS_DEBUG=1` to print the generated Claude CLI arguments with the
 large system prompt redacted.
