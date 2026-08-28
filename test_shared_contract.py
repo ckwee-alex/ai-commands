@@ -75,8 +75,8 @@ class SharedContractTests(unittest.TestCase):
                         "commandsHome": str(ROOT / "claude-commands"),
                     },
                 )
-        self.assertIn("Invoke `/implement`", cursor)
-        self.assertIn("Invoke `/implement`", claude)
+        self.assertIn("Invoke `/repo-convention-precedence`", cursor)
+        self.assertIn("Invoke `/repo-convention-precedence`", claude)
         self.assertIn("invoke `/create-tests`", cursor)
         self.assertIn("invoke `/create-tests`", claude)
         self.assertIn(str(plan.resolve()), cursor)
