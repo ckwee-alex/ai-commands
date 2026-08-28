@@ -17,7 +17,9 @@
 - The change makes an architectural choice with a viable alternative → `/grilling` to stress-test it before it reaches the plan.
 - The change requires a non-trivial design decision in Java or Spring (logic varying by segment or tier, status transitions, audit trails, composable rules, wrapping an external SDK) → `/java-spring-patterns`. Decide the pattern here, in the plan, not mid-implementation.
 - The change crosses a service, Temporal, Kafka, or SQS boundary → `/distributed-systems-patterns`.
-- Producing the HTML companion → `/impl-plan-html`.
+
+The HTML companion is renderer-owned: author only `plan.md`, then run
+`workflow/render_plan.py` to derive the review page from that markdown.
 
 Work spanning more than one agent session is out of scope for a single plan. Say so, plan the first coherent slice, and name what is deferred.
 

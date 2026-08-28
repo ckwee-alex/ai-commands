@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from render_plan import main, render, render_inline
+try:
+    from .render_plan import classify_heading, main, render, render_inline
+except ImportError:  # Direct execution from workflow/.
+    from render_plan import classify_heading, main, render, render_inline
 
 
 class InlineTests(unittest.TestCase):
@@ -62,9 +62,93 @@ class BlockTests(unittest.TestCase):
 
     def test_h2_opens_a_section_and_h3_stays_inline(self) -> None:
         out = render("# T\n\n## One\n\n### Deep\n\n## Two\n")
-        self.assertEqual(out.count("<section>"), 2)
+        self.assertEqual(out.count("<section "), 2)
         self.assertEqual(out.count("</section>"), 2)
-        self.assertIn("<h3>Deep</h3>", out)
+        self.assertIn('<h3 id="deep">', out)
+        self.assertIn('href="#deep">Deep</a></h3>', out)
+
+    def test_headings_have_stable_deduplicated_anchors(self) -> None:
+        source = "# T\n\n## Proposed Design\n\n### Edge &amp; Cases\n\n## Proposed Design\n"
+        first = render(source)
+        second = render(source)
+        self.assertIn('id="proposed-design"', first)
+        self.assertIn('id="edge-cases"', first)
+        self.assertIn('id="proposed-design-2"', first)
+        self.assertEqual(first, second)
+
+    def test_heading_identifiers_keep_underscores(self) -> None:
+        out = render("# T\n\n## Rollback `cbp_document_trust_flow_enable`\n")
+        self.assertIn("Rollback cbp_document_trust_flow_enable", out)
+        self.assertIn('id="rollback-cbp-document-trust-flow-enable"', out)
+
+    def test_navigation_is_semantic_and_keeps_full_sections_visible(self) -> None:
+        out = render("# T\n\n## Summary\n\nall details\n\n## Rollback\n\nundo it\n")
+        self.assertIn('<nav class="plan-nav" aria-label="Plan sections">', out)
+        self.assertIn('href="#summary">Summary</a>', out)
+        self.assertIn('href="#rollback">Rollback</a>', out)
+        self.assertIn("<p>all details</p>", out)
+        self.assertNotIn("<details", out)
+
+    def test_semantic_categories_use_normalized_heading_words(self) -> None:
+        cases = {
+            "0. TL;DR": ("summary",),
+            "Confirmed decisions and scope": ("decision",),
+            "Proposed Design": ("decision",),
+            "Milestone 1 — API": ("implementation",),
+            "Implementation Steps": ("implementation",),
+            "Execution sequence (forward order)": ("implementation",),
+            "Risks & Open Questions": ("risks", "open-questions"),
+            "Verification and Testing": ("verification",),
+            "Rollback": ("rollback",),
+            "Key Files": ("files",),
+            "Affected files": ("files",),
+        }
+        for heading, expected in cases.items():
+            with self.subTest(heading=heading):
+                self.assertEqual(classify_heading(heading), expected)
+
+    def test_similar_words_do_not_create_false_categories(self) -> None:
+        for heading in (
+            "A risky rollout detail",
+            "Designing the API",
+            "Questionnaire results",
+            "File formats",
+            "Test data",
+            "SummaryGenerator internals",
+        ):
+            with self.subTest(heading=heading):
+                self.assertEqual(classify_heading(heading), ())
+
+    def test_explicit_status_verified_and_proposed_labels_are_rendered(self) -> None:
+        source = (
+            "# T\n\n"
+            "Status: Ready for review\n\n"
+            "> **Verified:** 12 tests passed\n\n"
+            "**Proposed:** Add a retry.\n"
+        )
+        out = render(source)
+        self.assertIn('data-label="status"', out)
+        self.assertIn("Ready for review", out)
+        self.assertIn('data-label="verified"', out)
+        self.assertIn("12 tests passed", out)
+        self.assertIn('data-label="proposed"', out)
+        self.assertIn("Add a retry.", out)
+
+    def test_verified_locally_label_is_supported(self) -> None:
+        out = render("# T\n\n**Verified locally:** 130/130 green.\n")
+        self.assertIn('<span class="plan-label-name">Verified locally</span>', out)
+
+    def test_label_does_not_absorb_following_metadata_lines(self) -> None:
+        out = render("# T\n\nStatus: Ready\n**Repo:** `/tmp/project`\n**Ticket:** ABC-1\n")
+        self.assertIn('data-label="status"', out)
+        self.assertIn("<code>/tmp/project</code>", out)
+        self.assertEqual(out.count('data-label="status"'), 1)
+        label = out[out.index('data-label="status"') : out.index("</p>") + 4]
+        self.assertNotIn("Repo:", label)
+
+    def test_unlabelled_claim_words_are_not_promoted(self) -> None:
+        out = render("# T\n\nThis proposal is not verified yet.\n")
+        self.assertNotIn('data-label="', out)
 
     def test_table(self) -> None:
         out = render("# T\n\n| A | B |\n| --- | --- |\n| 1 | `x` |\n")
@@ -105,6 +189,31 @@ class BlockTests(unittest.TestCase):
         self.assertIn(":root { --x: 1; }", out)
         self.assertNotIn("<link", out)
         self.assertNotIn("src=\"http", out)
+
+    def test_accessibility_and_print_contract(self) -> None:
+        out = render("# T\n\n## Summary\n\nbody\n")
+        self.assertIn('class="skip-link" href="#plan-content"', out)
+        self.assertIn('<main id="plan-content" tabindex="-1">', out)
+        self.assertIn(":focus-visible", out)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", out)
+        self.assertIn("@media print", out)
+
+    def test_fallback_without_title_or_sections(self) -> None:
+        out = render("A standalone planning note.\n")
+        self.assertIn("<title>Implementation plan</title>", out)
+        self.assertIn("<p>A standalone planning note.</p>", out)
+        self.assertIn("<strong>0</strong>", out)
+        self.assertNotIn('<nav class="plan-nav"', out)
+
+    def test_heading_and_navigation_text_are_escaped(self) -> None:
+        out = render("# T\n\n## Risks <script>alert(1)</script>\n")
+        self.assertNotIn("<script>", out)
+        self.assertIn("Risks &lt;script&gt;alert(1)&lt;/script&gt;", out)
+
+    def test_executable_link_schemes_are_not_rendered_as_links(self) -> None:
+        out = render_inline("[unsafe](javascript:evil)")
+        self.assertNotIn("javascript:", out)
+        self.assertEqual(out, "unsafe")
 
     def test_render_is_deterministic(self) -> None:
         source = "# T\n\n## S\n\n- a\n- b\n\n| H |\n| --- |\n| v |\n"

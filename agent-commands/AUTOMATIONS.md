@@ -48,7 +48,6 @@ agent-commands/
   cli_parse.py            argparse for shell commands
   prompt_render.py        {{variable}} template rendering
   prompts/                workflow prompts (.md + .tpl)
-  report-style.css        shared HTML stylesheet (inlined into plan HTML)
   test_plan_store.py      unit tests
 ```
 
@@ -105,11 +104,8 @@ python3 ~/Documents/ai-commands/agent-commands/plan_store.py patch-implementatio
 
 ## Shared HTML stylesheet
 
-Canonical copy: `~/Documents/ai-commands/workflow/report-style.css`. Both adapters
-inline that file into plan HTML.
-
-A copy remains at `agent-commands/report-style.css` for `workspace_cleanup`, which
-still loads that path. Do not let the two files drift.
+Canonical copy: `~/Documents/ai-commands/workflow/report-style.css`. Plan, digest, and
+cleanup renderers inline that file directly; there is no adapter-local copy.
 
 Inline it into generated HTML — Orca opens `file://` URLs and cannot load external CSS reliably.
 
@@ -120,3 +116,7 @@ Inline it into generated HTML — Orca opens `file://` URLs and cannot load exte
 | Confluence Reader's Digest | Orca annotation + digest terminal | `report-style.css` |
 | agent-session-cleanup | Copy apply command from review HTML | `report-style.css` |
 | agent-plan (this toolkit) | Orca annotation + planning terminal | `report-style.css` |
+
+Durable automation prompts live in `workflow/automation-prompts/`. Update those files and
+the corresponding Orca automation together; generated HTML is never the template for the
+next run.

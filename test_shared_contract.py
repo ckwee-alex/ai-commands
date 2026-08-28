@@ -47,11 +47,9 @@ class SharedContractTests(unittest.TestCase):
             self.assertEqual(report_style_css(), css)
             self.assertEqual(agent_store.report_style_css(), css)
             self.assertEqual(claude_runner.report_style_css(), css)
-        leftover = ROOT / "agent-commands" / "report-style.css"
-        self.assertEqual(
-            leftover.read_text(encoding="utf-8"),
-            (ROOT / "workflow" / "report-style.css").read_text(encoding="utf-8"),
-            "agent-commands/report-style.css must stay identical for workspace_cleanup",
+        self.assertFalse(
+            (ROOT / "agent-commands" / "report-style.css").exists(),
+            "report styles must have one source of truth under workflow/",
         )
 
     def test_write_prompts_share_house_rules_and_accept_the_same_plan(self) -> None:

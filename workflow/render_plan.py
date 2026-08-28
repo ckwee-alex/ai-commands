@@ -15,7 +15,10 @@ import argparse
 import html
 import re
 import sys
+import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 FENCE_RE = re.compile(r"^(?P<indent> *)(?P<ticks>`{3,})(?P<lang>[\w+-]*)\s*$")
 HEADING_RE = re.compile(r"^(?P<hashes>#{1,6})\s+(?P<text>.*?)\s*$")
@@ -29,6 +32,23 @@ ENTITY_RE = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{
 LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 BOLD_RE = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 ITALIC_RE = re.compile(r"(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])")
+LABEL_RE = re.compile(
+    r"^\s*(?:>\s*)?(?:\*\*)?"
+    r"(?P<label>Status|Verified(?:\s+locally)?|Proposed)"
+    r"\s*:\s*(?:\*\*)?\s*(?P<value>.*)$",
+    re.IGNORECASE,
+)
+
+CATEGORY_LABELS = (
+    ("summary", "Summary"),
+    ("decision", "Decision / design"),
+    ("implementation", "Milestones / implementation"),
+    ("risks", "Risks"),
+    ("open-questions", "Open questions"),
+    ("verification", "Verification / testing"),
+    ("rollback", "Rollback"),
+    ("files", "Key / affected files"),
+)
 
 PLAN_CSS = """
 /* Generated-plan additions: constructs report-style.css does not cover. */
@@ -48,7 +68,55 @@ pre { background: var(--gray-100); border: var(--border); border-radius: var(--r
       padding: .8rem 1rem; overflow-x: auto; margin: .8rem 0; }
 pre code { background: none; padding: 0; font-size: .85rem; line-height: 1.5; }
 a { color: var(--rust); }
+.skip-link {
+  position: fixed; left: 1rem; top: 1rem; z-index: 10; transform: translateY(-200%);
+  background: var(--slate); color: var(--white); padding: .55rem .8rem; border-radius: 4px;
+}
+.skip-link:focus { transform: translateY(0); }
+a:focus-visible { outline: 3px solid var(--clay); outline-offset: 3px; border-radius: 2px; }
+.plan-overview {
+  display: flex; flex-wrap: wrap; gap: .65rem 1.5rem; align-items: baseline;
+  margin: 0 0 1rem; padding: .8rem 1rem; background: var(--white);
+  border: var(--border); border-radius: var(--radius-panel); font-size: .85rem;
+}
+.overview-stat { display: flex; gap: .4rem; align-items: baseline; }
+.overview-label { color: var(--gray-500); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+.review-areas { display: flex; flex-wrap: wrap; gap: .35rem .65rem; margin: 0; padding: 0; list-style: none; }
+.review-areas a { text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.plan-nav { margin: 0 0 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--gray-300); }
+.plan-nav-title { margin: 0 0 .45rem; font-family: var(--sans); font-size: .72rem;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--gray-500); }
+.plan-nav ol { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: 0; padding: 0; list-style: none; }
+.plan-nav a { font-size: .85rem; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.heading-anchor { color: inherit; text-decoration: none; }
+.heading-anchor:hover::after { content: " #"; color: var(--gray-500); font-family: var(--mono); }
+.plan-label { padding: .6rem .75rem; background: var(--gray-100); border-left: 3px solid var(--gray-300); }
+.plan-label-name { display: inline-block; margin-right: .45rem; font-family: var(--mono);
+  font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.plan-label-status { border-left-color: var(--clay); }
+.plan-label-verified { border-left-color: var(--olive); }
+.plan-label-proposed { border-left-color: var(--rust); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+@media print {
+  body { padding: 0; background: var(--white); font-size: 11pt; }
+  .page { max-width: none; }
+  .skip-link, .plan-nav { display: none; }
+  .plan-overview { break-inside: avoid; }
+  section, pre, table { break-inside: avoid; }
+  a { color: var(--slate); text-decoration: none; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .8em; overflow-wrap: anywhere; }
+}
 """
+
+
+def safe_href(value: str) -> str | None:
+    """Return a link target unless it uses a browser-executable URL scheme."""
+    scheme = urlsplit(html.unescape(value)).scheme.casefold()
+    if scheme and scheme not in {"http", "https", "mailto", "file"}:
+        return None
+    return value
 
 
 def render_inline(text: str) -> str:
@@ -63,12 +131,14 @@ def render_inline(text: str) -> str:
     # A valid entity reference in the source is already an entity; re-escaping it
     # would surface the raw "&amp;" to the reader.
     text = ENTITY_RE.sub(lambda m: stash(m.group(0)), text)
-    text = LINK_RE.sub(
-        lambda m: stash(
-            f'<a href="{html.escape(m.group(2), quote=True)}">{html.escape(m.group(1))}</a>'
-        ),
-        text,
-    )
+    def render_link(match: re.Match[str]) -> str:
+        href = safe_href(match.group(2))
+        label = html.escape(match.group(1))
+        if href is None:
+            return stash(label)
+        return stash(f'<a href="{html.escape(href, quote=True)}">{label}</a>')
+
+    text = LINK_RE.sub(render_link, text)
     text = html.escape(text)
     text = BOLD_RE.sub(r"<strong>\1</strong>", text)
     text = ITALIC_RE.sub(r"<em>\1</em>", text)
@@ -83,6 +153,71 @@ def render_inline(text: str) -> str:
             break
         text = restored
     return text
+
+
+def plain_heading(text: str) -> str:
+    """Remove inline markdown notation for labels, anchors, and classification."""
+    text = CODE_RE.sub(r"\1", text)
+    text = LINK_RE.sub(r"\1", text)
+    text = html.unescape(text)
+    return re.sub(r"[*~]", "", text).strip()
+
+
+def normalized_heading_words(text: str) -> tuple[str, ...]:
+    normalized = unicodedata.normalize("NFKD", plain_heading(text)).casefold()
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii")
+    return tuple(re.findall(r"[a-z0-9]+", ascii_text))
+
+
+def classify_heading(text: str) -> tuple[str, ...]:
+    """Map only explicit, whole heading words and phrases to review categories."""
+    words = normalized_heading_words(text)
+    word_set = set(words)
+
+    def phrase(*parts: str) -> bool:
+        width = len(parts)
+        return any(words[i : i + width] == parts for i in range(len(words) - width + 1))
+
+    categories: list[str] = []
+    if "summary" in word_set or "tldr" in word_set or phrase("tl", "dr"):
+        categories.append("summary")
+    if word_set.intersection({"decision", "decisions", "design", "recommendation", "recommendations"}):
+        categories.append("decision")
+    if (
+        word_set.intersection({"milestone", "milestones", "implementation"})
+        or phrase("execution", "sequence")
+    ):
+        categories.append("implementation")
+    if word_set.intersection({"risk", "risks"}):
+        categories.append("risks")
+    if phrase("open", "question") or phrase("open", "questions"):
+        categories.append("open-questions")
+    if word_set.intersection({"verification", "testing"}):
+        categories.append("verification")
+    if "rollback" in word_set:
+        categories.append("rollback")
+    if (
+        phrase("key", "file")
+        or phrase("key", "files")
+        or phrase("affected", "file")
+        or phrase("affected", "files")
+    ):
+        categories.append("files")
+    return tuple(categories)
+
+
+def heading_slug(text: str) -> str:
+    words = normalized_heading_words(text)
+    return "-".join(words) or "section"
+
+
+@dataclass(frozen=True)
+class Heading:
+    source_level: int
+    render_level: int
+    text: str
+    anchor: str
+    categories: tuple[str, ...]
 
 
 def split_row(line: str) -> list[str]:
@@ -101,6 +236,45 @@ class Renderer:
         self.out: list[str] = []
         self.title = ""
         self.section_open = False
+        self.headings_by_line, self.headings = self.scan_headings()
+
+    def scan_headings(self) -> tuple[dict[int, Heading], list[Heading]]:
+        headings_by_line: dict[int, Heading] = {}
+        headings: list[Heading] = []
+        anchors: dict[str, int] = {}
+        title_seen = False
+        fence_ticks = 0
+        for index, line in enumerate(self.lines):
+            fence = FENCE_RE.match(line)
+            if fence:
+                ticks = len(fence.group("ticks"))
+                if not fence_ticks:
+                    fence_ticks = ticks
+                elif ticks >= fence_ticks and not fence.group("lang"):
+                    fence_ticks = 0
+                continue
+            if fence_ticks:
+                continue
+            match = HEADING_RE.match(line)
+            if not match:
+                continue
+            source_level = len(match.group("hashes"))
+            if source_level == 1 and not title_seen:
+                title_seen = True
+                continue
+            base = heading_slug(match.group("text"))
+            anchors[base] = anchors.get(base, 0) + 1
+            anchor = base if anchors[base] == 1 else f"{base}-{anchors[base]}"
+            heading = Heading(
+                source_level=source_level,
+                render_level=2 if source_level <= 2 else source_level,
+                text=plain_heading(match.group("text")),
+                anchor=anchor,
+                categories=classify_heading(match.group("text")),
+            )
+            headings_by_line[index] = heading
+            headings.append(heading)
+        return headings_by_line, headings
 
     def render(self) -> str:
         while self.i < len(self.lines):
@@ -133,17 +307,29 @@ class Renderer:
         assert match
         level = len(match.group("hashes"))
         text = render_inline(match.group("text"))
+        heading = self.headings_by_line.get(self.i)
         self.i += 1
         if level == 1 and not self.title:
             self.title = match.group("text")
             return
+        assert heading
+        category_attr = (
+            f' data-category="{html.escape(" ".join(heading.categories), quote=True)}"'
+            if heading.categories
+            else ""
+        )
+        rendered_heading = (
+            f'<h{heading.render_level} id="{html.escape(heading.anchor, quote=True)}"{category_attr}>'
+            f'<a class="heading-anchor" href="#{html.escape(heading.anchor, quote=True)}">'
+            f"{text}</a></h{heading.render_level}>"
+        )
         if level <= 2:
             self.close_section()
-            self.out.append("<section>")
+            self.out.append(f'<section aria-labelledby="{html.escape(heading.anchor, quote=True)}">')
             self.section_open = True
-            self.out.append(f"<h2>{text}</h2>")
+            self.out.append(rendered_heading)
             return
-        self.out.append(f"<h{level}>{text}</h{level}>")
+        self.out.append(rendered_heading)
 
     def code_block(self) -> None:
         opening = FENCE_RE.match(self.lines[self.i])
@@ -228,7 +414,61 @@ class Renderer:
             body.append(line.strip())
             self.i += 1
         if body:
-            self.out.append(f"<p>{render_inline(' '.join(body))}</p>")
+            while body:
+                label = LABEL_RE.match(body[0])
+                if not label:
+                    break
+                label_text = re.sub(r"\s+", " ", label.group("label")).strip()
+                kind = label_text.split()[0].casefold()
+                value = label.group("value")
+                suffix = f" {render_inline(value)}" if value else ""
+                self.out.append(
+                    f'<p class="plan-label plan-label-{kind}" data-label="{kind}">'
+                    f'<span class="plan-label-name">{html.escape(label_text)}</span>{suffix}</p>'
+                )
+                body.pop(0)
+            if body:
+                self.out.append(f"<p>{render_inline(' '.join(body))}</p>")
+
+    def overview(self) -> str:
+        primary = [heading for heading in self.headings if heading.render_level == 2]
+        category_links: list[str] = []
+        for category, label in CATEGORY_LABELS:
+            target = next(
+                (heading for heading in self.headings if category in heading.categories),
+                None,
+            )
+            if target:
+                category_links.append(
+                    f'<li><a href="#{html.escape(target.anchor, quote=True)}">{html.escape(label)}</a></li>'
+                )
+        areas = (
+            f'<ul class="review-areas">{"".join(category_links)}</ul>'
+            if category_links
+            else '<span class="overview-empty">None identified</span>'
+        )
+        return (
+            '<aside class="plan-overview" aria-label="Plan overview">'
+            '<div class="overview-stat"><span class="overview-label">Sections</span>'
+            f"<strong>{len(primary)}</strong></div>"
+            '<div class="overview-stat"><span class="overview-label">Review areas</span>'
+            f"{areas}</div></aside>"
+        )
+
+    def navigation(self) -> str:
+        primary = [heading for heading in self.headings if heading.render_level == 2]
+        if not primary:
+            return ""
+        links = "".join(
+            f'<li><a href="#{html.escape(heading.anchor, quote=True)}">'
+            f"{html.escape(heading.text)}</a></li>"
+            for heading in primary
+        )
+        return (
+            '<nav class="plan-nav" aria-label="Plan sections">'
+            '<h2 class="plan-nav-title">Plan sections</h2>'
+            f"<ol>{links}</ol></nav>"
+        )
 
 
 def render(markdown: str, *, css: str = "", title: str | None = None) -> str:
@@ -247,9 +487,12 @@ def render(markdown: str, *, css: str = "", title: str | None = None) -> str:
 </style>
 </head>
 <body>
+<a class="skip-link" href="#plan-content">Skip to plan content</a>
 <div class="page">
-<header><div class="header-top"><h1>{html.escape(page_title)}</h1></div></header>
-<main>
+<header><div class="header-top"><h1 id="top">{html.escape(page_title)}</h1></div></header>
+{renderer.overview()}
+{renderer.navigation()}
+<main id="plan-content" tabindex="-1">
 {body}
 </main>
 <footer>Generated from plan.md — edit the markdown and re-render.</footer>
