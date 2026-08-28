@@ -28,6 +28,11 @@ from plan_store import (
 from prompt_render import render_review_prompt, render_write_prompt
 
 SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
+AGENT_ADAPTER_HOME = Path(__file__).resolve().parent
+ADAPTER_ENV = {
+    "AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME),
+    "AGENT_COMMANDS_HOME": str(AGENT_ADAPTER_HOME),
+}
 
 
 class ResolvePlanInputsTests(unittest.TestCase):
@@ -109,7 +114,7 @@ class SharedWorkflowTests(unittest.TestCase):
                 self.assertEqual(plan_dir_for("LOAN-700"), Path(tmp) / "plans" / "LOAN-700")
 
     def test_write_and_review_include_shared_house_rules(self) -> None:
-        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+        with patch.dict(os.environ, ADAPTER_ENV):
             write = render_write_prompt()
             review = render_review_prompt()
         self.assertIn("Invoke `/implement`", write)
@@ -122,7 +127,7 @@ class SharedWorkflowTests(unittest.TestCase):
             plan = Path(tmp) / "plans" / "LOAN-701" / "plan.md"
             plan.parent.mkdir(parents=True)
             plan.write_text("# plan\n", encoding="utf-8")
-            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+            with patch.dict(os.environ, ADAPTER_ENV):
                 self.assertIn(str(plan.resolve()), render_review_prompt(plan_path=str(plan)))
                 self.assertIn(str(plan.resolve()), render_write_prompt(plan_path=str(plan)))
 

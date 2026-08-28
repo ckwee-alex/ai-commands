@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from plan_store import commands_home, plan_paths, write_meta
+from plan_store import commands_home, plan_paths, report_style_css, write_meta
 from prompt_render import render_house_rules, render_template
 
 
@@ -91,7 +91,7 @@ def render_html_block(ctx: PlanContext) -> str:
             "planPath": str(ctx.plan_path),
             "planHtmlPath": str(ctx.plan_html_path),
             "approvedPath": str(ctx.approved_path),
-            "reportStyleCss": str(commands_home() / "report-style.css"),
+            "reportStyleCss": str(report_style_css()),
             "ticketId": ctx.ticket_id,
         },
     )

@@ -49,6 +49,11 @@ from claude_runner import (
 
 VARIADIC_FLAGS = {"--add-dir", "--allowedTools", "--disallowedTools", "--betas"}
 SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
+CLAUDE_ADAPTER_HOME = Path(__file__).resolve().parent
+ADAPTER_ENV = {
+    "AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME),
+    "CLAUDE_COMMANDS_HOME": str(CLAUDE_ADAPTER_HOME),
+}
 
 
 class ResolvePlanInputsTests(unittest.TestCase):
@@ -411,7 +416,7 @@ class EnvPinningTests(unittest.TestCase):
             "metaPath": "",
             "commandsHome": str(commands_home()),
         }
-        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+        with patch.dict(os.environ, ADAPTER_ENV):
             prompt = render_workflow_prompt("write", values)
             review = read_house_rules("review")
         self.assertIn("Invoke `/implement`", prompt)
@@ -422,12 +427,13 @@ class EnvPinningTests(unittest.TestCase):
 
 class ReportStyleTests(unittest.TestCase):
     def test_bundled_stylesheet_exists(self) -> None:
-        css = Path(__file__).resolve().parent / "report-style.css"
-        self.assertTrue(css.is_file(), f"missing bundled stylesheet: {css}")
-        text = css.read_text(encoding="utf-8")
-        self.assertIn("color-scheme: light", text)
-        self.assertEqual(report_style_css().name, "report-style.css")
-        self.assertEqual(report_style_css().parent, commands_home())
+        with patch.dict(os.environ, ADAPTER_ENV):
+            css = workflow_home() / "report-style.css"
+            self.assertTrue(css.is_file(), f"missing bundled stylesheet: {css}")
+            text = css.read_text(encoding="utf-8")
+            self.assertIn("color-scheme: light", text)
+            self.assertEqual(report_style_css().name, "report-style.css")
+            self.assertEqual(report_style_css(), css)
 
 
 class ImplementationLogTests(unittest.TestCase):
@@ -587,7 +593,7 @@ class CommandCallSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "write.log"
             with (
-                patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}),
+                patch.dict(os.environ, ADAPTER_ENV),
                 patch("claude_runner.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
@@ -608,7 +614,7 @@ class CommandCallSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "review.log"
             with (
-                patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}),
+                patch.dict(os.environ, ADAPTER_ENV),
                 patch("claude_runner.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):

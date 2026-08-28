@@ -46,7 +46,7 @@ Canonical planning, implementation, and review rules live under
 `~/Documents/ai-commands/workflow/house-rules/`. Claude-specific orchestration remains in
 this directory's prompt templates.
 
-HTML plans inline `report-style.css` from this directory (not from `agent-commands`).
+HTML plans inline `report-style.css` from `~/Documents/ai-commands/workflow/`.
 
 Put command options before positional prompt text. Use `--prompt="-text"` when
 prompt text begins with a dash.

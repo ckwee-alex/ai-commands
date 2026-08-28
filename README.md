@@ -6,8 +6,10 @@ One repository for the Cursor and Claude Code workflow adapters plus the shared 
 ai-commands/
   agent-commands/   Cursor adapter (agent-plan, agent-write, agent-review, …)
   claude-commands/  Claude Code adapter (claude-plan, claude-write, …)
-  workflow/         Shared house rules and plan store
+  workflow/         Shared house rules, plan store, and stylesheet
     house-rules/
+    plan_store.py
+    report-style.css
     plans/<TICKET>/
 ```
 

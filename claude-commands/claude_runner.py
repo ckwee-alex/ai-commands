@@ -11,15 +11,30 @@ import shlex
 import subprocess
 import sys
 import threading
-import time
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
-TICKET_IN_TEXT_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
-META_CORE_KEYS = frozenset({"ticketId", "repoRoot", "branch", "store", "updatedAt"})
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from workflow.plan_store import (
+    PlanInputs,
+    is_valid_ticket,
+    merge_implementation_log,
+    plan_dir,
+    plan_paths,
+    read_meta,
+    report_style_css,
+    resolve_plan_inputs,
+    resolve_ticket,
+    store_mode,
+    ticket_from_plan_path,
+    workflow_home,
+    write_meta,
+)
+
 EXIT_ORCA_DOWN = 3
 WORKFLOW_USER_PROMPT = "Follow the workflow instructions and complete this task."
 TRUTHY = {"1", "true", "yes"}
@@ -47,71 +62,6 @@ def commands_home() -> Path:
     return Path(configured or Path.home() / "Documents" / "ai-commands" / "claude-commands")
 
 
-def workflow_home() -> Path:
-    configured = os.environ.get("AI_WORKFLOW_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "ai-commands" / "workflow")
-
-
-def store_mode() -> str:
-    return "shared"
-
-
-def plan_dir(ticket: str) -> Path:
-    return workflow_home() / "plans" / ticket
-
-
-def plan_paths(ticket: str) -> dict[str, str]:
-    directory = plan_dir(ticket).resolve()
-    return {
-        "ticketId": ticket,
-        "planDir": str(directory),
-        "planPath": str(directory / "plan.md"),
-        "planHtmlPath": str(directory / "plan.html"),
-        "approvedPath": str(directory / ".approved"),
-        "metaPath": str(directory / "meta.json"),
-        "implementationLogPath": str(directory / "implementation-log.json"),
-        "repoRoot": str(Path.cwd().resolve()),
-        "store": store_mode(),
-    }
-
-
-def current_branch() -> str:
-    return subprocess.run(
-        ["git", "branch", "--show-current"],
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout.strip()
-
-
-def is_valid_ticket(ticket: str) -> bool:
-    return bool(TICKET_RE.fullmatch(ticket))
-
-
-def report_style_css() -> Path:
-    return commands_home() / "report-style.css"
-
-
-def ticket_from_plan_path(plan_path: str | Path) -> str | None:
-    for part in Path(plan_path).resolve().parts:
-        if is_valid_ticket(part):
-            return part
-    return None
-
-
-def resolve_ticket(explicit: str | None, prompts: list[str]) -> str | None:
-    if explicit and is_valid_ticket(explicit):
-        return explicit
-    for prompt in prompts:
-        if is_valid_ticket(prompt):
-            return prompt
-        match = TICKET_IN_TEXT_RE.search(prompt)
-        if match:
-            return match.group(1)
-    match = TICKET_IN_TEXT_RE.search(current_branch())
-    return match.group(1) if match else None
-
-
 def validate_ticket(ticket: str | None) -> str:
     if not ticket:
         raise SystemExit("A ticket ID is required (for example, LOAN-12345).")
@@ -120,108 +70,11 @@ def validate_ticket(ticket: str | None) -> str:
     return ticket
 
 
-@dataclass(frozen=True)
-class PlanInputs:
-    ticket: str | None
-    prompts: list[str]
-    ticket_inferred: bool = False
-
-
 def read_stdin() -> str | None:
     if sys.stdin.isatty():
         return None
     text = sys.stdin.read()
     return text if text.strip() else None
-
-
-def resolve_plan_inputs(
-    *,
-    explicit_ticket: str | None,
-    positional: list[str],
-    prompt_file: str | None = None,
-    stdin_text: str | None = None,
-) -> PlanInputs:
-    prompts = list(positional)
-    if prompt_file:
-        path = Path(prompt_file)
-        if not path.is_file():
-            raise ValueError(f"prompt file not found: {prompt_file}")
-        prompts.append(path.read_text(encoding="utf-8"))
-
-    ticket = (explicit_ticket or "").strip() or None
-    if ticket and not is_valid_ticket(ticket):
-        raise ValueError(
-            f"'{ticket}' is not a valid ticket id (expected LOAN-12345). "
-            "Use --ticket LOAN-12345 or include a Jira browse URL in the prompt."
-        )
-
-    if not ticket and len(prompts) == 1 and is_valid_ticket(prompts[0]):
-        ticket = prompts[0]
-        prompts = []
-
-    if stdin_text is not None and stdin_text.strip():
-        prompts = prompts + [stdin_text] if prompts else [stdin_text]
-
-    ticket_inferred = False
-    if not ticket:
-        ticket = resolve_ticket(None, prompts)
-        if ticket:
-            ticket_inferred = True
-
-    return PlanInputs(ticket=ticket, prompts=prompts, ticket_inferred=ticket_inferred)
-
-
-def write_meta(paths: dict[str, str]) -> None:
-    path = Path(paths["metaPath"])
-    implementation_log = Path(paths["implementationLogPath"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    existing: dict[str, Any] = {}
-    if path.is_file():
-        try:
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                existing = loaded
-        except (json.JSONDecodeError, OSError):
-            pass
-    extras = {key: value for key, value in existing.items() if key not in META_CORE_KEYS}
-    if extras:
-        merge_log(implementation_log, extras)
-    payload = {
-        "ticketId": paths["ticketId"],
-        "repoRoot": paths["repoRoot"],
-        "branch": current_branch(),
-        "store": paths["store"],
-        "updatedAt": time.time(),
-    }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
-
-def merge_log(path: Path, updates: dict[str, Any]) -> dict[str, Any]:
-    existing: dict[str, Any] = {}
-    if path.is_file():
-        try:
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                existing = loaded
-        except (json.JSONDecodeError, OSError):
-            pass
-    merged = existing | updates
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
-    return merged
-
-
-def read_meta(paths: dict[str, str]) -> dict[str, Any]:
-    path = Path(paths["metaPath"])
-    if not path.is_file():
-        raise SystemExit(f"Plan metadata not found: {path}")
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"Invalid plan metadata at {path}: {error}") from error
-    if not isinstance(payload, dict):
-        raise SystemExit(f"Invalid plan metadata at {path}: expected an object")
-    return payload
 
 
 def read_prompt(name: str) -> str:
@@ -537,7 +390,7 @@ def run_plan(args: argparse.Namespace) -> int:
         return run_handoff_for(ticket) if not args.no_handoff else 0
     if args.replan:
         approved.unlink(missing_ok=True)
-    write_meta(paths)
+    write_meta(ticket)
     values = {
         **paths,
         "commandsHome": str(commands_home()),
@@ -740,7 +593,7 @@ def patch_log(args: argparse.Namespace) -> int:
     if not isinstance(updates, dict):
         raise SystemExit("--json must contain an object")
     path = plan.parent / "implementation-log.json"
-    merge_log(path, updates)
+    merge_implementation_log(path, updates)
     print(path)
     return 0
 

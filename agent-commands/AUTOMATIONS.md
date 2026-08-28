@@ -105,10 +105,11 @@ python3 ~/Documents/ai-commands/agent-commands/plan_store.py patch-implementatio
 
 ## Shared HTML stylesheet
 
-`report-style.css` is the house style for plan HTML and is also used by:
+Canonical copy: `~/Documents/ai-commands/workflow/report-style.css`. Both adapters
+inline that file into plan HTML.
 
-- Confluence Reader's Digest (`~/Documents/confluence_reader_digest/`)
-- Workspace session cleanup (`~/Documents/workspace_cleanup/build_cleanup_review.py`)
+A copy remains at `agent-commands/report-style.css` for `workspace_cleanup`, which
+still loads that path. Do not let the two files drift.
 
 Inline it into generated HTML — Orca opens `file://` URLs and cannot load external CSS reliably.
 

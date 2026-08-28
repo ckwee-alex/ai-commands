@@ -1,12 +1,31 @@
 # Shared implementation rules
 
-1. Invoke `/implement` and implement the requested change directly. Treat a supplied `plan.md` as the approved specification.
-2. Use TDD at pre-agreed seams. Before creating or editing `*Test.java`, `*WorkflowTest.java`, `*ComponentTest.java`, `*ComponentIntegrationTest.java`, or `*IntegrationTest.java`, invoke `/create-tests` and follow it completely.
-3. Touch only targeted paths and respect repository conventions and active `gh-stack` layering.
-4. Do not create commits, push, or open pull requests unless explicitly requested.
-5. Add comments only for non-obvious logic. Do not add redundant Javadocs, docstrings, or brittle ticket and Confluence references.
-6. When Java layout changes, apply every rule in `~/Documents/java-tools/reference/java-layout.md` and run its checker over changed files before finishing.
-7. Boolean helpers follow the predicate rule in `~/Documents/java-tools/reference/java-conventions.md`.
-8. Independent predicates driving one side effect follow the batch rule in the same conventions file.
-9. When implementing from a plan, record meaningful step, pull-request, and verification progress in `implementation-log.json` beside the plan, never in `meta.json`.
-10. Verify changes in proportion to risk and report changed behavior, verification, and blockers concisely.
+## Scope
+
+1. Implement the requested change directly. Treat a supplied `plan.md` as the approved specification; do not re-plan it.
+2. Touch only targeted paths. Respect repository conventions and active `gh-stack` layering.
+3. Do not create commits, push, or open pull requests unless explicitly requested. When a commit or PR title is requested, invoke `/conventional-commits`.
+4. Add comments only for non-obvious logic. No redundant Javadocs, docstrings, or brittle ticket and Confluence references.
+
+## Which conventions win
+
+5. Invoke `/repo-convention-precedence` before applying any generic pattern, layout, or test-structure rule. A repo's own documented conventions outrank the personal reference rules below.
+6. In repos owned by this team, Java layout changes follow every rule in `~/Documents/java-tools/reference/java-layout.md`. Run its checker over changed files before finishing.
+7. In repos owned by this team, boolean helpers follow the predicate rule in `~/Documents/java-tools/reference/java-conventions.md`, and independent predicates driving one side effect follow the batch rule in the same file.
+8. In a repo owned by another team, or one whose ownership is unclear, rules 6 and 7 are advisory. Follow the repo's own conventions and say which rule you set aside.
+
+## Tests
+
+9. Before creating or editing `*Test.java`, `*WorkflowTest.java`, `*ComponentTest.java`, `*ComponentIntegrationTest.java`, or `*IntegrationTest.java`, invoke `/create-tests` and follow it completely.
+10. Test at pre-agreed seams. When the plan named the seams, use those; when it did not, state the seams you chose and why.
+
+## When implementation goes sideways
+
+11. A test fails for a reason the change does not explain, or behaviour diverges from the plan → `/diagnosing-bugs`. Do not paper over it.
+12. A merge or rebase conflict blocks progress → `/resolving-merge-conflicts`.
+13. The plan turns out to be wrong or infeasible → stop, report what the plan assumed and what is actually true, and ask. Do not silently redesign.
+
+## Reporting
+
+14. When implementing from a plan, record meaningful step, pull-request, and verification progress in `implementation-log.json` beside the plan, never in `meta.json`.
+15. Verify changes in proportion to risk. Report changed behaviour, verification performed, and blockers concisely. Say plainly what you did not do.
