@@ -1,0 +1,121 @@
+# agent-commands
+
+Personal shell toolkit that routes five commands to `cursor-agent` with shared prompts, plan storage, Orca terminal handoff, and implementation tracking.
+
+Source from `~/.zshrc`:
+
+```bash
+[[ -f "$HOME/Documents/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/agent-commands/agent-commands.zsh"
+```
+
+## Commands
+
+| Command | Role |
+|---------|------|
+| `agent-plan` | Research + write `plan.md` / `plan.html`; stay in terminal for review |
+| `agent-write` | Implement from spec or `--plan` path |
+| `agent-review` | Read-only code review loop |
+| `agent-handoff` | Spawn `agent-write` or `claude-write` in a new Orca terminal after `.approved` |
+| `agent-plan-status` | Diagnostics: artifacts, running PIDs, stream logs |
+
+### Typical flow
+
+```
+agent-plan LOAN-14770
+  → interactive cursor-agent in Orca
+  → plan.md + plan.html written; HTML opened in Orca browser
+  → annotate HTML/markdown or type feedback in terminal
+  → agent creates .approved
+  → agent-handoff (or auto-handoff)
+  → orca_adapter spawns agent-write in new terminal
+  → agent patches implementation-log.json as PRs land
+```
+
+Feedback during planning: **Orca native HTML/markdown annotation** or **terminal messages**. Approval is an empty `.approved` marker file beside the plan.
+
+## Layout
+
+```
+agent-commands/
+  agent-commands.zsh      shell entry (five functions → agent_runner.py)
+  agent_runner.py         unified CLI dispatcher
+  plan_store.py           paths, ticket resolution, meta + implementation log
+  plan_lifecycle.py       plan workflow (start, post, handoff validation)
+  plan_status.py          agent-plan-status diagnostics
+  cursor_dispatch.py      interactive vs stream routing
+  cursor_stream.py        stream-json renderer (automations / non-TTY)
+  orca_adapter.py         spawn-write handoff via Orca terminal API
+  cli_parse.py            argparse for shell commands
+  prompt_render.py        {{variable}} template rendering
+  prompts/                workflow prompts (.md + .tpl)
+  report-style.css        shared HTML stylesheet (inlined into plan HTML)
+  test_plan_store.py      unit tests
+```
+
+Java layout/convention tools live separately in `~/Documents/java-tools/`.
+
+## Plan store
+
+Both toolkits use `~/Documents/ai-workflow/plans/<TICKET>/`. Override the shared
+root for both with `AI_WORKFLOW_HOME`.
+
+Shared implementation, review, and planning rules live under
+`~/Documents/ai-workflow/house-rules/`; adapter-specific instructions remain in
+each toolkit's `prompts/` directory.
+
+| File | Purpose |
+|------|---------|
+| `plan.md` | Source of truth for implementation |
+| `plan.html` | Orca browser review page (self-contained, CSS inlined from `report-style.css`) |
+| `.approved` | Empty marker = plan approved |
+| `meta.json` | Lifecycle only: `ticketId`, `repoRoot`, `branch`, `store`, `updatedAt` |
+| `implementation-log.json` | PR/step tracking during implementation |
+| `agent-run-*.log` | Stream-mode run output (gitignored) |
+
+### Implementation log
+
+`agent-write --plan` injects paths and patch instructions into the prompt. After milestones:
+
+```bash
+python3 ~/Documents/agent-commands/plan_store.py patch-implementation-log \
+  --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md \
+  --json '{"step1Status":"merged-pr-99","pr99":"https://github.com/..."}'
+```
+
+`write_meta()` keeps `meta.json` thin and auto-migrates stray tracking keys into `implementation-log.json`.
+
+## Environment
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `AGENT_COMMANDS_HOME` | `~/Documents/agent-commands` | Toolkit root |
+| `AI_WORKFLOW_HOME` | `~/Documents/ai-workflow` | Shared rules and plan artifacts for both adapters |
+| `AGENT_COMMANDS_FORCE_STREAM` | unset | Always use stream mode |
+| `AGENT_COMMANDS_STREAM_LOG` | unset | Set by `agent-plan` in stream mode |
+| `AGENT_COMMANDS_QUIET` | unset | Suppress one-line hints |
+| `CURSOR_AGENT_BIN` | `cursor-agent` | Agent binary |
+| `ORCA_BIN` | `orca` | Orca CLI for handoff |
+
+## cursor-agent modes
+
+| Mode | When | Behavior |
+|------|------|----------|
+| Interactive | Real TTY in Orca terminal | Native `cursor-agent` REPL on `/dev/tty` |
+| Stream | Non-TTY or `AGENT_COMMANDS_FORCE_STREAM=1` | `cursor_stream.py` renders JSON events; logs to `agent-run-*.log` |
+
+## Shared HTML stylesheet
+
+`report-style.css` is the house style for plan HTML and is also used by:
+
+- Confluence Reader's Digest (`~/Documents/confluence_reader_digest/`)
+- Workspace session cleanup (`~/Documents/workspace_cleanup/build_cleanup_review.py`)
+
+Inline it into generated HTML — Orca opens `file://` URLs and cannot load external CSS reliably.
+
+## Related Orca automations
+
+| Automation | Feedback | HTML style |
+|------------|----------|------------|
+| Confluence Reader's Digest | Orca annotation + digest terminal | `report-style.css` |
+| agent-session-cleanup | Copy apply command from review HTML | `report-style.css` |
+| agent-plan (this toolkit) | Orca annotation + planning terminal | `report-style.css` |

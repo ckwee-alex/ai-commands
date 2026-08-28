@@ -1,0 +1,29 @@
+# AI workflow
+
+Shared workflow contract for `agent-commands` and `claude-commands`.
+
+## Layout
+
+- `house-rules/plan.md` — planning skills and lifecycle rules
+- `house-rules/write.md` — implementation and testing rules
+- `house-rules/review.md` — read-only review and convergence rules
+- `plans/<TICKET>/` — shared plans, approval markers, metadata, and implementation logs
+
+Both adapters prepend the relevant house rules to their own binary-specific prompt.
+Set `AI_WORKFLOW_HOME` before sourcing either command file to relocate this directory.
+
+An approved plan can be consumed by either adapter:
+
+```zsh
+agent-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+claude-write --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+agent-review --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+claude-review --plan ~/Documents/ai-workflow/plans/LOAN-12345/plan.md
+```
+
+Handoffs use their own writer by default and can select the other adapter:
+
+```zsh
+agent-handoff --runner claude LOAN-12345
+claude-handoff --runner agent LOAN-12345
+```
