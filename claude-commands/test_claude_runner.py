@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -419,10 +420,42 @@ class EnvPinningTests(unittest.TestCase):
         with patch.dict(os.environ, ADAPTER_ENV):
             prompt = render_workflow_prompt("write", values)
             review = read_house_rules("review")
-        self.assertIn("Invoke `/implement`", prompt)
+        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertIn("invoke `/create-tests`", prompt)
         self.assertIn("# Claude Code adapter", prompt)
         self.assertIn("Invoke `/code-review`", review)
+
+
+class HouseRuleSkillTests(unittest.TestCase):
+    """House rules must not name skills the model cannot invoke."""
+
+    SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
+    # Named deliberately as human-invoked-only, never as an instruction to invoke.
+    ALLOWED_MENTIONS = {"wayfinder"}
+
+    def _skills_root(self) -> Path | None:
+        for candidate in (Path.home() / ".claude" / "skills", Path.home() / ".cursor" / "skills"):
+            if candidate.is_dir():
+                return candidate
+        return None
+
+    def test_house_rules_reference_only_model_invocable_skills(self) -> None:
+        root = self._skills_root()
+        if root is None:
+            self.skipTest("no personal skills directory on this machine")
+        with patch.dict(os.environ, ADAPTER_ENV):
+            rules = {name: read_house_rules(name) for name in ("plan", "write", "review")}
+        dead = []
+        for phase, text in rules.items():
+            for skill in sorted(set(self.SKILL_REF.findall(text))):
+                if skill in self.ALLOWED_MENTIONS:
+                    continue
+                path = root / skill / "SKILL.md"
+                if not path.is_file():
+                    continue  # built-in or plugin skill, not a personal one
+                if "disable-model-invocation: true" in path.read_text(encoding="utf-8"):
+                    dead.append(f"{phase}.md -> /{skill}")
+        self.assertEqual(dead, [], f"house rules name skills the model cannot invoke: {dead}")
 
 
 class ReportStyleTests(unittest.TestCase):

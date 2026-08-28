@@ -18,7 +18,7 @@
 - The change crosses a service, Temporal, Kafka, or SQS boundary → `/distributed-systems-patterns`.
 - Producing the HTML companion → `/impl-plan-html`.
 
-Work spanning more than one agent session is a `/wayfinder` job, but that skill is human-invoked only. Say so and stop rather than attempting it here.
+Work spanning more than one agent session is out of scope for a single plan. Say so, plan the first coherent slice, and name what is deferred.
 
 ## Plan contents
 

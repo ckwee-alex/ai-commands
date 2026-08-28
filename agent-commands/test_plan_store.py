@@ -7,6 +7,7 @@ import unittest
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -25,7 +26,7 @@ from plan_store import (
     workflow_home,
     META_CORE_KEYS,
 )
-from prompt_render import render_review_prompt, render_write_prompt
+from prompt_render import render_house_rules, render_review_prompt, render_write_prompt
 
 SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
 AGENT_ADAPTER_HOME = Path(__file__).resolve().parent
@@ -117,7 +118,7 @@ class SharedWorkflowTests(unittest.TestCase):
         with patch.dict(os.environ, ADAPTER_ENV):
             write = render_write_prompt()
             review = render_review_prompt()
-        self.assertIn("Invoke `/implement`", write)
+        self.assertIn("Invoke `/repo-convention-precedence`", write)
         self.assertIn("invoke `/create-tests`", write)
         self.assertIn("Invoke `/code-review`", review)
         self.assertIn("non-zero executed test count", review)
@@ -191,6 +192,38 @@ class ImplementationLogTests(unittest.TestCase):
         self.assertEqual(read_implementation_log(impl_path)["pr99"], "https://example.com/pr/99")
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.assertEqual(set(meta.keys()), META_CORE_KEYS)
+
+
+class HouseRuleSkillTests(unittest.TestCase):
+    """House rules must not name skills the model cannot invoke."""
+
+    SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
+    # Named deliberately as human-invoked-only, never as an instruction to invoke.
+    ALLOWED_MENTIONS = {"wayfinder"}
+
+    def _skills_root(self) -> Path | None:
+        for candidate in (Path.home() / ".claude" / "skills", Path.home() / ".cursor" / "skills"):
+            if candidate.is_dir():
+                return candidate
+        return None
+
+    def test_house_rules_reference_only_model_invocable_skills(self) -> None:
+        root = self._skills_root()
+        if root is None:
+            self.skipTest("no personal skills directory on this machine")
+        with patch.dict(os.environ, ADAPTER_ENV):
+            rules = {name: render_house_rules(name) for name in ("plan", "write", "review")}
+        dead = []
+        for phase, text in rules.items():
+            for skill in sorted(set(self.SKILL_REF.findall(text))):
+                if skill in self.ALLOWED_MENTIONS:
+                    continue
+                path = root / skill / "SKILL.md"
+                if not path.is_file():
+                    continue  # built-in or plugin skill, not a personal one
+                if "disable-model-invocation: true" in path.read_text(encoding="utf-8"):
+                    dead.append(f"{phase}.md -> /{skill}")
+        self.assertEqual(dead, [], f"house rules name skills the model cannot invoke: {dead}")
 
 
 if __name__ == "__main__":
