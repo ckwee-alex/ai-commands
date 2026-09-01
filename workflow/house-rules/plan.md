@@ -39,10 +39,15 @@ Every plan states, explicitly:
 2. Feature-flag state — which flags gate the change, and the behaviour under each.
 3. Verification — how the change will be proven, in proportion to its risk.
 4. Rollback — how the change is backed out if it misbehaves in production. State rollback per workstream when a ticket bundles more than one kind of change (a mechanical flag/dead-code cleanup has no toggle to fall back on once the flag is deleted; new flagged behavior does) — one rollback story should not stand in for both. When a ticket bundles a cleanup with new behavior-changing logic, recommend sequencing them as separate PRs, cleanup first, so a regression in either is easy to isolate.
-5. Open questions — anything unresolved, named rather than assumed.
+5. Open questions — anything unresolved, named rather than assumed. When an open question or risk hinges on how often something actually happens in production (a missing record, an edge case, a data shape), name the concrete data source needed to check it — table/collection name, key fields, filter, sort — not just that it should be confirmed. Trace it from the actual repository code (the repository/DAO call site), not from memory or convention.
 
 ## Lifecycle
 
 - Stay available for terminal or Orca annotation feedback.
 - After feedback, revise `plan.md`, then apply the corresponding forward edit to `plan.html`.
+- When asked what a named non-engineering audience (PM, product, business stakeholder) should
+  know, answer in plain English immediately, in the terminal response — don't wait to be asked
+  to simplify. Pull the substance from the plan's existing sections rather than re-deriving it;
+  this is the same plain-language bar `plan.html` holds for reviewers, applied to an ad hoc
+  chat answer instead of the HTML artifact.
 - Create `.approved` only after explicit human approval, then stop planning.
