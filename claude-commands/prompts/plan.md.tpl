@@ -17,6 +17,11 @@ Research the codebase and produce an implementation plan for:
    `orca tab create --url "file://{{planHtmlPath}}" --worktree active --json`
 4. Open the markdown with:
    `orca file open "{{planPath}}"`
+   If the plan store isn't inside the active worktree (e.g. a separate `ai-commands` checkout
+   from the implementation repo), this fails with `invalid_relative_path`. Resolve the plan
+   store's own worktree first — `orca worktree list --json`, matching a worktree's `path`
+   against `{{planPath}}`'s prefix — then use:
+   `orca file open --path "<path relative to that worktree>" --worktree "id:<repoId>::<worktreePath>" --json`
 
 # Review and approval
 
