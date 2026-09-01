@@ -23,15 +23,17 @@ Source from `~/.zshrc`:
 ```
 agent-plan LOAN-14770
   → interactive cursor-agent in Orca
-  → plan.md written, plan.html rendered from it; HTML opened in Orca browser
-  → annotate HTML/markdown or type feedback in terminal
+  → plan.md written, plan.html overview rendered from it; HTML opened in Orca browser
+  → scan the HTML, read detail in the .md tab; annotate either or type feedback in terminal
   → agent creates .approved
   → agent-handoff (or auto-handoff)
   → orca_adapter spawns agent-write in new terminal
   → agent patches implementation-log.json as PRs land
 ```
 
-Feedback during planning: **Orca native HTML/markdown annotation** or **terminal messages**. Approval is an empty `.approved` marker file beside the plan.
+Feedback during planning: **Orca native HTML/markdown annotation** or **terminal messages**. The
+HTML carries the overview, so detail-level annotation belongs on the `.md` tab; heading anchors
+match between the two. Approval is an empty `.approved` marker file beside the plan.
 
 ## Layout
 
@@ -64,8 +66,8 @@ each toolkit's `prompts/` directory.
 
 | File | Purpose |
 |------|---------|
-| `plan.md` | Source of truth for implementation |
-| `plan.html` | Orca browser review page, generated from `plan.md` by `render_plan.py` — regenerate freely, never hand-edit |
+| `plan.md` | Source of truth for implementation, and the artifact the agent reads — full detail |
+| `plan.html` | Hand-authored human review overview (via `impl-plan-html`), kept in forward sync with `plan.md`; edit directly, do not regenerate |
 | `.approved` | Empty marker = plan approved |
 | `meta.json` | Lifecycle only: `ticketId`, `repoRoot`, `branch`, `store`, `updatedAt` |
 | `implementation-log.json` | PR/step tracking during implementation |
@@ -108,6 +110,12 @@ Canonical copy: `~/Documents/ai-commands/workflow/report-style.css`. Plan, diges
 cleanup renderers inline that file directly; there is no adapter-local copy.
 
 Inline it into generated HTML — Orca opens `file://` URLs and cannot load external CSS reliably.
+
+Layout idioms come from [anthropics/html-effectiveness](https://github.com/anthropics/html-effectiveness):
+the plan overview follows `16-implementation-plan` (eyebrow/context header, numbered
+sections, milestone sequence, and severity treatments) and `17-pr-writeup` (sticky
+contents rail). Review depth uses native `<details>` drawers; the page remains
+self-contained and script-free.
 
 ## Related Orca automations
 

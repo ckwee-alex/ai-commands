@@ -3,14 +3,18 @@
 ## Scope
 
 - Planning only: research and produce the requested plan artifacts. Do not implement production changes.
-- Author `plan.md` only. `plan.html` is generated from it by `render_plan.py`, so it is safe to
-  delete and regenerate — never hand-edit it, and never let the two carry different content.
+- Author `plan.md` for the implementing agent: full detail, every command, every caveat.
+  Hand-author `plan.html` beside it via `/impl-plan-html` — a scan-first overview for the
+  human, showing less per section on purpose. Update it forward when `plan.md` changes: edit
+  the section(s) implied by the diff, don't regenerate the whole document. Do not thin the
+  markdown to make the page read better.
 - Keep durable detail in the artifacts and terminal output concise.
 
 ## Inputs
 
 - When the plan is keyed to a ticket id and an issue-tracker tool is available, read the ticket before planning. Do not re-derive from the prompt what the ticket already states.
 - Invoke `/gh-stack` when the branch is part of a stack. Preserve active stacked-branch constraints and record them in the plan.
+- Treat a causal or historical claim from a ticket or linked doc — a migration, deploy, or rollout *caused* code behavior X — as unverified until checked against `git log --follow`/`git blame` on the file(s) it names. Code is the source of truth for what the code does or did; a source's own labeled hypothesis does not become fact by being repeated next to a code observation. When they diverge, say so and cite each separately rather than merging them into one stated fact.
 
 ## Skills — invoke on these conditions, not on judgement
 
@@ -18,8 +22,11 @@
 - The change requires a non-trivial design decision in Java or Spring (logic varying by segment or tier, status transitions, audit trails, composable rules, wrapping an external SDK) → `/java-spring-patterns`. Decide the pattern here, in the plan, not mid-implementation.
 - The change crosses a service, Temporal, Kafka, or SQS boundary → `/distributed-systems-patterns`.
 
-The HTML companion is renderer-owned: author only `plan.md`, then run
-`workflow/render_plan.py` to derive the review page from that markdown.
+The HTML companion is agent-authored via `/impl-plan-html`: numbered sections, a sticky
+contents rail, and progressive disclosure. For milestone or gate sequences, keep names
+visible while responsibilities and related PR links open on demand in a drawer — never
+surface live PR/review status or CI state in the overview; that stays in `plan.md`. Omit
+mechanical verification and internal review-log detail from the human overview the same way.
 
 Work spanning more than one agent session is out of scope for a single plan. Say so, plan the first coherent slice, and name what is deferred.
 
@@ -30,11 +37,11 @@ Every plan states, explicitly:
 1. Blast radius — the packages, endpoints, and consumers the change touches.
 2. Feature-flag state — which flags gate the change, and the behaviour under each.
 3. Verification — how the change will be proven, in proportion to its risk.
-4. Rollback — how the change is backed out if it misbehaves in production.
+4. Rollback — how the change is backed out if it misbehaves in production. State rollback per workstream when a ticket bundles more than one kind of change (a mechanical flag/dead-code cleanup has no toggle to fall back on once the flag is deleted; new flagged behavior does) — one rollback story should not stand in for both. When a ticket bundles a cleanup with new behavior-changing logic, recommend sequencing them as separate PRs, cleanup first, so a regression in either is easy to isolate.
 5. Open questions — anything unresolved, named rather than assumed.
 
 ## Lifecycle
 
 - Stay available for terminal or Orca annotation feedback.
-- After feedback, revise `plan.md` and re-render.
+- After feedback, revise `plan.md`, then apply the corresponding forward edit to `plan.html`.
 - Create `.approved` only after explicit human approval, then stop planning.

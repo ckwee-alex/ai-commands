@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 
 try:
-    from .render_plan import PLAN_CSS, Renderer
+    from .markdown_render import PLAN_CSS, Renderer
 except ImportError:  # Script execution from workflow/.
-    from render_plan import PLAN_CSS, Renderer
+    from markdown_render import PLAN_CSS, Renderer
 
 DIGEST_CSS = """
 /* Digest additions: optimize for action scanning and source inspection. */

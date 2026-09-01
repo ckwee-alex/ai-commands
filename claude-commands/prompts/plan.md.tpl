@@ -9,9 +9,10 @@ Research the codebase and produce an implementation plan for:
 
 # Required artifacts
 
-1. Write the plan to `{{planPath}}`. This is the only artifact you author.
-2. Generate the review page — it is derived from the markdown, never hand-written:
-   `python3 {{workflowHome}}/render_plan.py --plan "{{planPath}}"`
+1. Write the plan to `{{planPath}}`. This is the only artifact you author for the implementing agent — write it for full detail.
+2. Author or update `{{planHtmlPath}}` using the `impl-plan-html` skill: inline `{{reportStyleCss}}`'s tokens, and produce a scan-first review page (numbered sections, gate/milestone drawers, progressive disclosure) from the plan's content — never dump the markdown as-is.
+   - First write for this ticket: author the page fresh.
+   - Later plan.md edits: update the existing `{{planHtmlPath}}` forward — edit only the section(s) implied by what changed in the markdown, don't regenerate the whole document.
 3. Open the review page with:
    `orca tab create --url "file://{{planHtmlPath}}" --worktree active --json`
 4. Open the markdown with:
@@ -19,8 +20,8 @@ Research the codebase and produce an implementation plan for:
 
 # Review and approval
 
-- Stay available for terminal or Orca annotation feedback.
-- On feedback, revise `{{planPath}}` and re-run the renderer.
-- When the human explicitly approves, re-render once more and create the empty marker `{{approvedPath}}`.
+- Stay available for terminal or Orca annotation feedback. The HTML tab is the overview; the `.md` tab holds the detail.
+- On feedback, revise `{{planPath}}` and apply the corresponding forward edit to `{{planHtmlPath}}`.
+- When the human explicitly approves, apply any final edit to `{{planHtmlPath}}` and create the empty marker `{{approvedPath}}`.
 - Do not implement after approval.
 - The implementation handoff command is `claude-handoff {{ticketId}}`.

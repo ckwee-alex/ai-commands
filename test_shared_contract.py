@@ -83,7 +83,7 @@ class SharedContractTests(unittest.TestCase):
 
 
 class PlanRenderContractTests(unittest.TestCase):
-    """Both adapters must delegate plan.html to the renderer, not author it."""
+    """Both adapters must hand-author plan.html via impl-plan-html and keep it in forward sync."""
 
     def _values(self) -> dict[str, str]:
         import claude_runner
@@ -109,7 +109,7 @@ class PlanRenderContractTests(unittest.TestCase):
             with self.subTest(adapter=name):
                 self.assertNotIn("{{", rendered, f"unresolved variable in {name} plan template")
 
-    def test_plan_templates_call_the_renderer(self) -> None:
+    def test_plan_templates_reference_impl_plan_html(self) -> None:
         import claude_runner
         import prompt_render
 
@@ -119,11 +119,9 @@ class PlanRenderContractTests(unittest.TestCase):
             cursor = prompt_render.render_template("plan-html.md.tpl", values)
         for name, rendered in (("claude", claude), ("cursor", cursor)):
             with self.subTest(adapter=name):
-                self.assertIn("render_plan.py", rendered)
-
-    def test_renderer_ships_beside_the_house_rules(self) -> None:
-        with patch.dict(os.environ, HOMES):
-            self.assertTrue((workflow_home() / "render_plan.py").is_file())
+                self.assertIn("impl-plan-html", rendered)
+                self.assertIn("forward", rendered)
+                self.assertNotIn("render_plan.py", rendered)
 
 if __name__ == "__main__":
     unittest.main()

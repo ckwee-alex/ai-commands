@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Implementation plan — LOAN-14668 On-demand QDS paid-off document delivery</title>
+<style>
+:root {
+  /* Orca's embedded browser can report a dark colour-scheme preference; pinning
+     it to light keeps every surface below on its declared colours. */
+  color-scheme: light;
+
+  --ivory:    #FAF9F5;
+  --slate:    #141413;
+  --clay:     #D97757;
+  --oat:      #E3DACC;
+  --olive:    #788C5D;
+  --gray-150: #F0EEE6;
+  --gray-300: #D1CFC5;
+  --gray-500: #87867F;
+  --gray-700: #3D3D3A;
+  --white:    #FFFFFF;
+
+  --serif: ui-serif, Georgia, 'Times New Roman', serif;
+  --sans:  system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono:  ui-monospace, 'SF Mono', Menlo, Monaco, monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--sans);
+  background: var(--ivory);
+  color: var(--gray-700);
+  line-height: 1.55;
+  padding: 56px 32px 120px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page { max-width: 1120px; margin: 0 auto; }
+
+.skip-link {
+  position: fixed; left: 1rem; top: 1rem; z-index: 10; transform: translateY(-200%);
+  background: var(--slate); color: var(--white); padding: .55rem .8rem; border-radius: 4px;
+  font-size: 13px; text-decoration: none;
+}
+.skip-link:focus { transform: translateY(0); }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 48px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .toc { display: none; }
+}
+
+.toc {
+  position: sticky;
+  top: 32px;
+  border-left: 1.5px solid var(--gray-300);
+  padding-left: 18px;
+  font-size: 12.5px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+.toc .t-head {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gray-500);
+  margin: 0 0 10px;
+}
+.toc a {
+  display: block;
+  color: var(--gray-700);
+  text-decoration: none;
+  padding: 4px 0;
+  line-height: 1.3;
+}
+.toc a:hover { color: var(--clay); }
+
+section { margin-bottom: 64px; scroll-margin-top: 24px; }
+
+/* ---------- Page header ---------- */
+header.page-head { margin-bottom: 64px; max-width: 820px; }
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gray-500);
+  margin-bottom: 12px;
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 38px;
+  line-height: 1.15;
+  color: var(--slate);
+  margin-bottom: 18px;
+  letter-spacing: -0.01em;
+}
+
+.prompt-box {
+  background: var(--gray-150);
+  border: 1.5px solid var(--gray-300);
+  border-radius: 12px;
+  padding: 16px 20px;
+  font-size: 14.5px;
+  color: var(--gray-700);
+}
+.prompt-box .label {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gray-500);
+  display: block;
+  margin-bottom: 6px;
+}
+
+/* ---------- Section wrapper ---------- */
+
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.sec-head .num {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--oat);
+  color: var(--slate);
+  padding: 3px 9px;
+  border-radius: 8px;
+}
+.sec-head h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 26px;
+  color: var(--slate);
+  letter-spacing: -0.01em;
+}
+
+.sec-intro {
+  font-size: 14.5px;
+  color: var(--gray-500);
+  max-width: 720px;
+  margin-bottom: 28px;
+}
+.sec-intro ul {
+  margin: 8px 0 0 18px;
+  list-style: none;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.sec-intro ul li {
+  font-size: 14.5px;
+  font-family: var(--sans);
+  color: var(--gray-500);
+  line-height: 1.5;
+  padding-left: 14px;
+  position: relative;
+}
+.sec-intro ul li::before {
+  content: "–";
+  position: absolute; left: 0;
+  color: var(--gray-300);
+}
+.sec-intro .hint {
+  display: block; margin-top: 10px;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--gray-500);
+}
+code { font-family: var(--mono); font-size: 0.9em; color: var(--gray-700); }
+
+/* ---------- Milestones timeline ---------- */
+.milestones { display: flex; flex-direction: column; gap: 0; }
+.milestone {
+  display: grid;
+  grid-template-columns: 120px 28px 1fr;
+  gap: 0 18px;
+}
+.milestone .when {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--gray-500);
+  padding-top: 4px;
+}
+.milestone .dot-col {
+  display: flex; flex-direction: column; align-items: center;
+}
+.milestone .dot {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 3px solid var(--clay);
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.milestone .line {
+  width: 2px; flex: 1;
+  background: var(--gray-300);
+  margin: 4px 0;
+}
+.milestone:last-child .line { display: none; }
+.milestone .body { padding-bottom: 36px; }
+.milestone .body h3 {
+  font-family: var(--serif);
+  font-weight: 500; font-size: 19px;
+  color: var(--slate); margin-bottom: 4px;
+}
+.milestone .body p { font-size: 14px; color: var(--gray-500); margin-bottom: 10px; max-width: 620px; }
+.milestone .body ul {
+  list-style: none; margin: 0 0 10px 0; max-width: 620px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.milestone .body ul li {
+  font-size: 14px; font-family: var(--sans); color: var(--gray-500);
+  line-height: 1.5; padding-left: 14px; position: relative;
+}
+.milestone .body ul li::before { content: "–"; position: absolute; left: 0; color: var(--gray-300); }
+/* A gate shows only its name until opened, so the sequence stays scannable while
+ * responsibilities and pull requests remain one click away. */
+.gate-detail { margin-top: 9px; border-left: 1.5px solid var(--gray-300); }
+.gate-detail > summary {
+  width: fit-content; padding: 2px 0 2px 13px; cursor: pointer; list-style: none;
+  font-family: var(--mono); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--gray-500);
+}
+.gate-detail > summary::-webkit-details-marker { display: none; }
+.gate-detail > summary::after { content: " +"; }
+.gate-detail[open] > summary::after { content: " –"; }
+.gate-detail > summary:hover { color: var(--clay); }
+.gate-detail > summary:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
+.gate-body { padding: 8px 0 0 13px; color: var(--gray-700); font-size: 14px; }
+.gate-body ul { margin-top: 0; }
+
+.pr-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.pr-tag {
+  display: inline-block; padding: 2px 8px; border: 1px solid var(--gray-300);
+  border-radius: 6px; background: var(--gray-150); font-family: var(--mono);
+  font-size: 11px; color: var(--gray-700); text-decoration: none;
+}
+.pr-tag:hover { color: var(--clay); }
+
+/* ---------- SVG data-flow diagram ---------- */
+.diagram {
+  background: var(--white); border: 1.5px solid var(--gray-300);
+  border-radius: 12px; padding: 28px; overflow-x: auto;
+}
+.diagram svg { display: block; min-width: 900px; }
+.diagram text { font-family: var(--mono); }
+.caption { font-size: 13px; color: var(--gray-500); margin-top: 12px; max-width: 820px; }
+
+/* ---------- Repository scope cards ---------- */
+.repo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 900px) { .repo-grid { grid-template-columns: 1fr; } }
+.repo-card {
+  background: var(--white); border: 1.5px solid var(--gray-300);
+  border-radius: 12px; padding: 18px 20px;
+}
+.repo-card .rname {
+  font-family: var(--mono); font-size: 13px; color: var(--slate);
+  font-weight: 600; margin-bottom: 4px;
+}
+.repo-card .rrole {
+  font-size: 12.5px; color: var(--gray-500); margin-bottom: 12px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--gray-300);
+}
+.repo-card ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.repo-card ul li {
+  font-size: 12.5px; color: var(--gray-700); line-height: 1.45;
+  padding-left: 12px; position: relative;
+}
+.repo-card ul li::before { content: "–"; position: absolute; left: 0; color: var(--gray-300); }
+
+/* ---------- Disclosure drawer ----------
+ * Generalised from components-research.md "Two-audience disclosure": the scan
+ * line stays visible, the detail opens on click. Native <details>, so this needs
+ * no script and still works from a file:// URL. */
+.drawers { display: flex; flex-direction: column; gap: 10px; }
+
+.drawer {
+  border: 1.5px solid var(--gray-300);
+  border-radius: 10px;
+  background: var(--white);
+  overflow: hidden;
+}
+.drawer > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  color: var(--slate);
+}
+.drawer > summary::-webkit-details-marker { display: none; }
+.drawer > summary:hover { background: var(--gray-150); }
+.drawer > summary:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: -2px;
+}
+.drawer > summary::after {
+  content: "+";
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--gray-500);
+  flex-shrink: 0;
+  padding-left: 12px;
+}
+.drawer[open] > summary::after { content: "–"; }
+.drawer[open] > summary {
+  border-bottom: 1.5px solid var(--gray-300);
+  background: var(--gray-150);
+}
+
+/* Summary furniture: a mono identifier, the label, and an optional pill. */
+.drawer .did {
+  font-family: var(--mono); font-size: 12px; color: var(--gray-500);
+  flex-shrink: 0; min-width: 52px;
+}
+.drawer .dlabel { font-weight: 600; }
+.drawer .dnote { color: var(--gray-500); font-weight: 400; }
+
+.drawer .dbody {
+  padding: 15px 18px;
+  font-size: 13.5px;
+  color: var(--gray-700);
+  line-height: 1.55;
+}
+.drawer .dbody p + p { margin-top: 8px; }
+.drawer .dbody pre {
+  margin: 10px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--slate);
+  color: #E8E6DE;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.drawer .dbody pre code { color: inherit; font-size: inherit; }
+.drawer .dbody ul {
+  list-style: none; margin: 6px 0 0;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.drawer .dbody ul li { padding-left: 14px; position: relative; }
+.drawer .dbody ul li::before { content: "–"; position: absolute; left: 0; color: var(--gray-300); }
+.drawer .dlabel-sm {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--gray-500);
+  margin: 12px 0 4px;
+}
+.drawer .dbody > .dlabel-sm:first-child { margin-top: 0; }
+.drawer.ref { border-left: 4px solid var(--olive); }
+.repo-grid + .drawers { margin-top: 16px; }
+
+.method {
+  display: inline-block;
+  min-width: 46px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  flex-shrink: 0;
+}
+.method.get { background: #E4E9DC; color: #4B5C39; }
+.method.post { background: #F3D9CC; color: #8A3B1E; }
+.method.error { background: var(--oat); color: var(--slate); }
+.drawer.api .dnote {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.contract-routes {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 5px 12px;
+  margin-bottom: 12px;
+}
+.contract-routes .owner {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--gray-500);
+}
+.contract-routes code { overflow-wrap: anywhere; }
+
+.map-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  font-size: 12.5px;
+}
+.map-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gray-500);
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--gray-300);
+}
+.map-table td {
+  padding: 8px 10px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--gray-300);
+}
+.map-table tr:last-child td { border-bottom: none; }
+.map-table .hop { font-family: var(--mono); font-size: 11px; color: var(--gray-500); white-space: nowrap; }
+
+.code-list { list-style: none; margin: 8px 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.code-list li { padding-left: 0; }
+.code-list li::before { content: none; }
+.code-list .code-id { font-family: var(--mono); font-size: 12px; color: var(--slate); }
+
+.sev {
+  display: inline-block; font-family: var(--mono); font-size: 11px;
+  padding: 2px 8px; border-radius: 6px; font-weight: 600;
+  flex-shrink: 0; min-width: 48px; text-align: center;
+}
+.sev.high { background: #F3D9CC; color: #8A3B1E; }
+.sev.med  { background: var(--oat); color: var(--slate); }
+.sev.low  { background: #E4E9DC; color: #4B5C39; }
+
+.pill {
+  font-family: var(--mono); font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  background: #E4E9DC; color: #4B5C39;
+  border-radius: 5px; padding: 2px 7px; flex-shrink: 0;
+}
+a { color: var(--clay); }
+
+/* A collapsed drawer would otherwise print as a bare heading. */
+@media print {
+  .skip-link, .toc { display: none; }
+  .layout { grid-template-columns: 1fr; }
+  .drawer:not([open]) > *:not(summary) { display: block; }
+  .gate-detail:not([open]) > *:not(summary) { display: block; }
+  .drawer > summary::after { content: ""; }
+  .gate-detail > summary::after { content: ""; }
+  .drawer, .milestone, .repo-card, .diagram { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#plan-content">Skip to plan content</a>
+<div class="page">
+
+  <header class="page-head">
+    <div class="eyebrow">LOAN-14668 · Implementation plan</div>
+    <h1>On-demand QDS paid-off document delivery</h1>
+    <div class="prompt-box">
+      <span class="label">Context</span>
+      Let a CSR email a Michigan Credit&nbsp;Builder&nbsp;Plus customer their paid-off TILA agreement on
+      demand from the QDS loan page, instead of waiting for the D60 cron. Eligibility and delivery are
+      owned by <code>loan</code>; <code>qdsportal-api</code> is a permissioned facade and thin PDF proxy;
+      <code>qdsportal-react</code> renders the action, confirmation, and preview.
+    </div>
+  </header>
+
+  <div class="layout">
+  <main id="plan-content" tabindex="-1">
+
+  <section aria-labelledby="delivery-gates">
+    <div class="sec-head"><span class="num">01</span><h2 id="delivery-gates">Delivery gates</h2></div>
+    <div class="sec-intro">
+      Gates land in forward order with a hard stop between repositories: the React preview calls the
+      qdsportal-api proxy, which calls the loan-owned routes.
+      <span class="hint">5 gates · expand one for responsibilities and pull requests</span>
+    </div>
+    <div class="milestones">
+
+      <div class="milestone">
+        <div class="when">Gate 1</div>
+        <div class="dot-col"><span class="dot"></span><span class="line"></span></div>
+        <div class="body">
+          <h3><code>loan</code> — eligibility, delivery, persistence</h3>
+          <details class="gate-detail">
+            <summary>View responsibilities and pull requests</summary>
+            <div class="gate-body">
+              <ul>
+                <li>Eligibility policy shared by the button, delivery, and cron — <code>PaidOffDocumentService.evaluateWaitingPeriod</code>.</li>
+                <li>Delivery always emails, returning <code>200</code> with <code>DocumentDisposition</code>.</li>
+                <li>Atomic DocumentDB append guards the cron/QDS race.</li>
+                <li>Provider provenance via nullable <code>documentProvider</code>, plus esign PDF content and display metadata.</li>
+              </ul>
+              <div class="pr-tags">
+                <a class="pr-tag" href="https://github.com/MoneyLion/loan/pull/2446">PR #2446</a>
+                <a class="pr-tag" href="https://github.com/MoneyLion/loan/pull/2450">PR #2450</a>
+                <a class="pr-tag" href="https://github.com/MoneyLion/loan/pull/2453">PR #2453</a>
+                <a class="pr-tag" href="https://github.com/MoneyLion/loan/pull/2456">PR #2456</a>
+                <a class="pr-tag" href="https://github.com/MoneyLion/loan/pull/2460">PR #2460</a>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="milestone">
+        <div class="when">Gate 2a</div>
+        <div class="dot-col"><span class="dot"></span><span class="line"></span></div>
+        <div class="body">
+          <h3><code>qdsportal-api</code> — facade and CSR note</h3>
+          <details class="gate-detail">
+            <summary>View responsibilities and pull requests</summary>
+            <div class="gate-body">
+              <ul>
+                <li>Eligibility and delivery endpoints behind existing active-loan permissions.</li>
+                <li>Customer note written here only, on a successful <code>200</code> — the void-loan precedent.</li>
+              </ul>
+              <div class="pr-tags">
+                <a class="pr-tag" href="https://github.com/MoneyLion/qdsportal-api/pull/1555">PR #1555</a>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="milestone">
+        <div class="when">Gate 2b</div>
+        <div class="dot-col"><span class="dot"></span><span class="line"></span></div>
+        <div class="body">
+          <h3><code>qdsportal-api</code> — PDF proxy and search enrichment</h3>
+          <details class="gate-detail">
+            <summary>View responsibilities and pull requests</summary>
+            <div class="gate-body">
+              <ul>
+                <li><code>LoanEsignDocumentContentController</code> proxies <code>loan</code> bytes; no LionSign call here.</li>
+                <li>Search enrichment passes <code>agreementDate</code> and <code>signerName</code> through.</li>
+                <li>Gate 3 cannot ship before this, because the preview path it calls lands here.</li>
+              </ul>
+              <div class="pr-tags">
+                <a class="pr-tag" href="https://github.com/MoneyLion/qdsportal-api/pull/1556">PR #1556</a>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="milestone">
+        <div class="when">Gate 3</div>
+        <div class="dot-col"><span class="dot"></span><span class="line"></span></div>
+        <div class="body">
+          <h3><code>qdsportal-react</code> — action, confirmation, preview</h3>
+          <details class="gate-detail">
+            <summary>View responsibilities and pull requests</summary>
+            <div class="gate-body">
+              <ul>
+                <li>Typed eligibility and delivery state; action stays visible and fails closed while loading.</li>
+                <li>Figma action, confirmation, and ineligible-tooltip states.</li>
+                <li>Provider-neutral preview through <code>fetchEsignDocumentContent</code>.</li>
+              </ul>
+              <div class="pr-tags">
+                <a class="pr-tag" href="https://github.com/MoneyLion/qdsportal-react/pull/1473">PR #1473</a>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="milestone">
+        <div class="when">Step 4</div>
+        <div class="dot-col"><span class="dot"></span><span class="line"></span></div>
+        <div class="body">
+          <h3>Rollout and staging E2E</h3>
+          <details class="gate-detail">
+            <summary>View responsibilities</summary>
+            <div class="gate-body">
+              <ul>
+                <li>Deploy in dependency order: <code>loan</code> → <code>qdsportal-api</code> → <code>qdsportal-react</code>.</li>
+                <li>Confirm LOAN-14889 stamps <code>AGREEMENT_API</code> on backfilled rows before rolling out — a peer-owned dependency, not a code change here.</li>
+                <li>Exercise eligibility, authorization, reused and new delivery, duplicate send, and both PDF providers on staging.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section aria-labelledby="request-flow">
+    <div class="sec-head"><span class="num">02</span><h2 id="request-flow">Request flow</h2></div>
+    <div class="sec-intro">
+      Three independent paths. <code>loan</code> (clay) owns every decision; <code>qdsportal-api</code>
+      permissions and forwards, and never talks to LionSign or agreement-api for document bytes.
+    </div>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three request paths: eligibility check, on-demand delivery, and document preview.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#87867F"></path>
+          </marker>
+        </defs>
+
+        <!-- Lane 1 — eligibility -->
+        <text x="16" y="22" font-size="11" fill="#3D3D3A">1 · Eligibility check</text>
+        <rect x="16" y="34" width="140" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="86" y="54" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-react</text>
+        <text x="86" y="68" text-anchor="middle" font-size="9.5" fill="#87867F">CSR loan page</text>
+        <line x1="156" y1="58" x2="190" y2="58" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="194" y="34" width="150" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="269" y="54" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-api</text>
+        <text x="269" y="68" text-anchor="middle" font-size="9.5" fill="#87867F">permission check</text>
+        <line x1="344" y1="58" x2="378" y2="58" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="382" y="34" width="160" height="48" rx="10" fill="#FFF" stroke="#D97757" stroke-width="1.5"></rect>
+        <text x="462" y="54" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">loan</text>
+        <text x="462" y="68" text-anchor="middle" font-size="9.5" fill="#87867F">eligibility policy</text>
+        <line x1="542" y1="58" x2="576" y2="58" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="580" y="34" width="196" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="678" y="54" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">reason code</text>
+        <text x="678" y="68" text-anchor="middle" font-size="9.5" fill="#87867F">+ eligibleOn when waiting</text>
+
+        <!-- Lane 2 — delivery -->
+        <text x="16" y="120" font-size="11" fill="#3D3D3A">2 · On-demand delivery</text>
+        <rect x="16" y="132" width="140" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="86" y="152" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-react</text>
+        <text x="86" y="166" text-anchor="middle" font-size="9.5" fill="#87867F">confirmation modal</text>
+        <line x1="156" y1="156" x2="190" y2="156" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="194" y="132" width="150" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="269" y="152" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-api</text>
+        <text x="269" y="166" text-anchor="middle" font-size="9.5" fill="#87867F">POST + CSR note</text>
+        <line x1="344" y1="156" x2="378" y2="156" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="382" y="132" width="160" height="48" rx="10" fill="#FFF" stroke="#D97757" stroke-width="1.5"></rect>
+        <text x="462" y="152" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">loan</text>
+        <text x="462" y="166" text-anchor="middle" font-size="9.5" fill="#87867F">delivery orchestration</text>
+        <line x1="542" y1="156" x2="576" y2="156" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="580" y="132" width="196" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="678" y="152" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">agreement-api</text>
+        <text x="678" y="166" text-anchor="middle" font-size="9.5" fill="#87867F">signed PDF · atomic append</text>
+        <line x1="776" y1="156" x2="810" y2="156" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="814" y="132" width="164" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="896" y="152" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">email-api</text>
+        <text x="896" y="166" text-anchor="middle" font-size="9.5" fill="#87867F">accepted → 200</text>
+
+        <!-- Lane 3 — preview -->
+        <text x="16" y="218" font-size="11" fill="#3D3D3A">3 · Document preview</text>
+        <rect x="16" y="230" width="140" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="86" y="250" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-react</text>
+        <text x="86" y="264" text-anchor="middle" font-size="9.5" fill="#87867F">opens PDF blob</text>
+        <line x1="156" y1="254" x2="190" y2="254" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="194" y="230" width="150" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="269" y="250" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">qdsportal-api</text>
+        <text x="269" y="264" text-anchor="middle" font-size="9.5" fill="#87867F">thin PDF proxy</text>
+        <line x1="344" y1="254" x2="378" y2="254" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="382" y="230" width="160" height="48" rx="10" fill="#FFF" stroke="#D97757" stroke-width="1.5"></rect>
+        <text x="462" y="250" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">loan</text>
+        <text x="462" y="264" text-anchor="middle" font-size="9.5" fill="#87867F">GET …/content</text>
+        <line x1="542" y1="254" x2="576" y2="254" stroke="#87867F" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="580" y="230" width="196" height="48" rx="10" fill="#FFF" stroke="#D1CFC5" stroke-width="1.5"></rect>
+        <text x="678" y="250" text-anchor="middle" font-size="11.5" font-weight="600" fill="#141413">LionSign or agreement</text>
+        <text x="678" y="264" text-anchor="middle" font-size="9.5" fill="#87867F">chosen by documentProvider</text>
+      </svg>
+      <div class="caption">
+        Provider routing for document bytes lives in <code>loan</code>, selected by
+        <code>documentProvider</code> — never by template ID.
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="api-contracts">
+    <div class="sec-head"><span class="num">03</span><h2 id="api-contracts">API contracts as shipped</h2></div>
+    <div class="sec-intro">
+      The public QDS routes mirror the loan-owned contract. Scan the method and purpose here; expand a
+      row for routes, payload shape, and failure semantics.
+      <span class="hint">5 rows · hop mapping last</span>
+    </div>
+    <div class="drawers">
+
+      <details class="drawer api">
+        <summary>
+          <span class="method get">GET</span>
+          <span class="dlabel">Eligibility</span>
+          <span class="dnote">separate compliance read</span>
+        </summary>
+        <div class="dbody">
+          <div class="contract-routes">
+            <span class="owner">loan</span>
+            <code>/repayment/{loanId}/paid-off-document/eligibility</code>
+            <span class="owner">QDS</span>
+            <code>/loans/{loanId}/paid-off-document/eligibility</code>
+          </div>
+          <pre><code>{
+  "eligible": false,
+  "reasonCode": "WAITING_PERIOD",
+  "eligibleOn": "2026-08-20"
+}</code></pre>
+          <p>
+            An eligible loan returns <code>{"eligible": true}</code>. <code>eligibleOn</code> is present
+            only for <code>WAITING_PERIOD</code>, represents the first eligible
+            <code>America/New_York</code> calendar date, and remains API-only in v1. D60 is inclusive.
+            The UI fails closed while this read is unavailable.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer api">
+        <summary>
+          <span class="method post">POST</span>
+          <span class="dlabel">On-demand delivery</span>
+          <span class="dnote">explicit email request</span>
+        </summary>
+        <div class="dbody">
+          <div class="contract-routes">
+            <span class="owner">loan</span>
+            <code>/repayment/{loanId}/paid-off-document/deliveries</code>
+            <span class="owner">QDS</span>
+            <code>/loans/{loanId}/paid-off-document/deliveries</code>
+          </div>
+          <pre><code>HTTP/1.1 200 OK
+{
+  "documentId": "agreement-id",
+  "documentDisposition": "REUSED",
+  "delivery": {
+    "status": "ACCEPTED",
+    "requestId": "email-request-id"
+  }
+}</code></pre>
+          <p>
+            No request body and no caller-supplied destination email. The handler waits until email-api
+            accepts, so the correct response is <code>200</code>, not <code>202</code>, and there is no
+            status resource to poll. Every explicit POST requests another email; document generation
+            remains idempotent.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer api">
+        <summary>
+          <span class="method error">4xx/5xx</span>
+          <span class="dlabel">RFC 9457 error contract</span>
+          <span class="dnote">loan owns CSR-facing detail</span>
+        </summary>
+        <div class="dbody">
+          <pre><code>{
+  "type": "urn:loan-service:paid-off-document:blocked",
+  "status": 400,
+  "detail": "Loan is not eligible to send paid off document",
+  "reasonCode": "WAITING_PERIOD",
+  "eligibleOn": "2026-08-20"
+}</code></pre>
+          <ul class="code-list">
+            <li><span class="code-id">BLOCKED · 400</span> — ineligible. One type covers all six reasons; <code>reasonCode</code> names the reason and <code>eligibleOn</code> is added only for <code>WAITING_PERIOD</code>.</li>
+            <li><span class="code-id">LOAN_NOT_FOUND · 400</span> — missing loan, or a blank <code>loanId</code>. Status is 400, not 404, to match every other <code>LoanQdsController</code> route.</li>
+            <li><span class="code-id">INVALID_REQUEST · 400</span> — the loan loaded but the request is unusable (for example a blank <code>userId</code>).</li>
+            <li><span class="code-id">GENERAL_ERROR · 500</span> — agreement-api, email-api, CB+, LionSign, DocumentDB, or a blank provider id. A CSR cannot fix these by changing the request, so they must not read as 4xx.</li>
+          </ul>
+          <p>
+            Visible extensions are only <code>reasonCode</code> and <code>eligibleOn</code>. qdsportal-api
+            passes <code>detail</code> through as the CSR message and keeps the reason code for logs.
+            React displays <code>error.message</code> only.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer api">
+        <summary>
+          <span class="method error">hop</span>
+          <span class="dlabel">loan → qdsportal-api → React</span>
+          <span class="dnote">status and copy mapping</span>
+        </summary>
+        <div class="dbody">
+          <p>
+            QDS is a permissioned proxy, not a second policy. The interesting hops are where status
+            changes, or where delivery and preview treat loan <code>5xx</code> differently.
+          </p>
+          <table class="map-table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>loan</th>
+                <th>qdsportal-api</th>
+                <th>React</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Ineligible eligibility read</td>
+                <td><code>200</code> body, <code>eligible: false</code></td>
+                <td>Same <code>200</code> body</td>
+                <td>Action stays visible; generic tooltip. Does not render <code>eligibleOn</code>.</td>
+              </tr>
+              <tr>
+                <td>Ineligible delivery</td>
+                <td><code>400 BLOCKED</code> ProblemDetail</td>
+                <td>Keeps <code>400</code>. <code>detail</code> → CSR <code>message</code>. Copies <code>reasonCode</code> for logs.</td>
+                <td><code>error.message</code> toast only.</td>
+              </tr>
+              <tr>
+                <td>Missing loan / invalid request</td>
+                <td><code>400</code> <code>LOAN_NOT_FOUND</code> or <code>INVALID_REQUEST</code></td>
+                <td>Pass-through <code>detail</code></td>
+                <td><code>error.message</code> only.</td>
+              </tr>
+              <tr>
+                <td>Upstream failure on delivery</td>
+                <td><code>500 GENERAL_ERROR</code></td>
+                <td>Must stay <code>500</code> — a retry signal. Never flatten to QDS <code>400</code>.</td>
+                <td>Negative toast; CSR may retry.</td>
+              </tr>
+              <tr>
+                <td>Preview 4xx</td>
+                <td>ProblemDetail</td>
+                <td>Pass-through</td>
+                <td>Unavailable preview; no provider branch.</td>
+              </tr>
+              <tr>
+                <td>Preview 5xx</td>
+                <td>loan <code>5xx</code></td>
+                <td>Maps to <code>LOAN_API_CONNECTION_FAILED</code> — not the delivery pass-through.</td>
+                <td>Unavailable preview.</td>
+              </tr>
+              <tr>
+                <td>Successful delivery</td>
+                <td><code>200</code> + <code>ACCEPTED</code></td>
+                <td>Same <code>200</code>, then customer note (warning-only if the note fails).</td>
+                <td>Toast <code>Paid off document email sent to ${userEmail}</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Permission denial happens in qdsportal-api before loan is called. An unparseable loan body
+            uses one generic QDS fallback so a loan-side change cannot dump a stack trace to a CSR.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer api">
+        <summary>
+          <span class="method get">GET</span>
+          <span class="dlabel">Provider-neutral PDF preview</span>
+          <span class="dnote">application/pdf</span>
+        </summary>
+        <div class="dbody">
+          <div class="contract-routes">
+            <span class="owner">QDS</span>
+            <code>/loans/{loanId}/esign-documents/{documentId}/content</code>
+            <span class="owner">loan</span>
+            <code>/repayment/{loanId}/esign-documents/{documentId}/content?loanAgent=</code>
+          </div>
+          <p>
+            qdsportal-api is a thin byte proxy and React always opens a PDF blob. Provider routing lives
+            in <code>loan</code>: <code>AGREEMENT_API</code> selects agreement-api, while legacy and
+            LionSign rows use LionSign. The earlier mode-discriminated
+            <code>POST .../preview</code> facade did not ship.
+          </p>
+          <ul>
+            <li>React never selects a provider and never sends <code>ssnLast4</code>; loan derives fallback authorization server-side.</li>
+            <li>Do not gate clicks on a search-time <code>previewAvailable</code> flag. A failed request uses the existing <strong>Unable to preview document</strong> notification.</li>
+          </ul>
+        </div>
+      </details>
+
+    </div>
+  </section>
+
+  <section aria-labelledby="scope-by-repository">
+    <div class="sec-head"><span class="num">04</span><h2 id="scope-by-repository">Scope by repository</h2></div>
+    <div class="sec-intro">
+      Where to look in each codebase, and what each repository is responsible for.
+    </div>
+    <div class="repo-grid">
+
+      <div class="repo-card">
+        <div class="rname">loan</div>
+        <div class="rrole">Owns eligibility, delivery, persistence, and provider routing.</div>
+        <ul>
+          <li><code>PaidOffDocumentService.evaluateWaitingPeriod</code> — returns <code>eligibleOn</code>, not a boolean.</li>
+          <li><code>PaidOffDocumentException</code> rendered by the existing <code>CustomExceptionHandler</code>.</li>
+          <li><code>PaidOffDocumentCode.ClientMessages</code> — CSR-facing copy lives here.</li>
+          <li><code>PaidOffEsignDocumentFinder.PAID_OFF_TEMPLATE_IDS</code> — duplicate-generation identity.</li>
+          <li><code>PaidOffDocumentGenerationCron</code> — retained, generation only.</li>
+        </ul>
+      </div>
+
+      <div class="repo-card">
+        <div class="rname">qdsportal-api</div>
+        <div class="rrole">Permissioned facade, CSR note, and thin PDF proxy.</div>
+        <ul>
+          <li><code>LoanPaidOffDocumentController</code> — eligibility and delivery endpoints.</li>
+          <li><code>LoanEsignDocumentContentController</code> — proxies <code>loan</code> PDF bytes.</li>
+          <li><code>createPaidOffDocumentNote</code> → <code>internalRecordsService.createNote</code>, subject <em>Paid Off Document Emailed</em>, warning-only on failure.</li>
+          <li><code>PaidOffDocumentProblemDetail</code> passes <code>detail</code> through; <code>reasonCode</code> kept for logs.</li>
+          <li>Provider-aware search enrichment with metadata pass-through.</li>
+        </ul>
+      </div>
+
+      <div class="repo-card">
+        <div class="rname">qdsportal-react</div>
+        <div class="rrole">Action, confirmation, toast, and preview.</div>
+        <ul>
+          <li><code>fetchEsignDocumentContent</code> — provider-neutral preview path.</li>
+          <li><code>notificationActions.addNotification</code> renders <code>error.message</code> only.</li>
+          <li>Success toast follows the <code>send-forgot-password-email-modal</code> convention.</li>
+          <li>No <code>documentProvider</code> reference anywhere — provider-neutrality is verified.</li>
+        </ul>
+      </div>
+
+    </div>
+    <div class="drawers">
+      <details class="drawer">
+        <summary>
+          <span class="dlabel">Provider provenance — why <code>documentProvider</code>, not <code>isAgreementApi</code>?</span>
+        </summary>
+        <div class="dbody">
+          <ul>
+            <li>A boolean <code>false</code> conflates LionSign, absent legacy data, and any future provider.</li>
+            <li>Template ID identifies document content and duplicate-generation identity; it does not identify provider ownership.</li>
+            <li><code>AGREEMENT_API</code> is an explicit opt-in written by the paid-off agreement path. Null or blank remains LionSign; unexpected non-null values fail closed.</li>
+            <li>React stays provider-neutral and never receives an <code>isAgreementApi</code> branch.</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section aria-labelledby="confirmed-decisions">
+    <div class="sec-head"><span class="num">05</span><h2 id="confirmed-decisions">Confirmed decisions</h2></div>
+    <div class="sec-intro">
+      All twelve owner decisions closed on 2026-08-19. Two were reversed while building Gate 1, so the
+      shipped contract differs from the original plan:
+      <ul>
+        <li>Delivery returns <code>200</code>, not <code>202</code> — nothing is left for the caller to poll.</li>
+        <li>Errors are RFC 9457 <code>ProblemDetail</code>, not a bespoke <code>PaidOffDocumentErrorResp</code>.</li>
+      </ul>
+      <span class="hint">12 decisions · plus policy and engineering constraints · click any row to expand</span>
+    </div>
+    <div class="drawers">
+
+      <details class="drawer">
+        <summary>
+          <span class="did">Policy</span>
+          <span class="dlabel">Eligibility reason precedence</span>
+        </summary>
+        <div class="dbody">
+          <p>
+            One ordered policy serves GET, delivery, and cron. Chargeback disables the QDS button, not
+            send-time only. Settlement Paid Off and Charged Off Paid Off are out of scope and surface
+            as <code>NOT_PAID_OFF</code>.
+          </p>
+          <div class="dlabel-sm">Order</div>
+          <p>
+            <code>NOT_MICHIGAN</code> → <code>NOT_CREDIT_BUILDER_PLUS</code> → <code>NOT_PAID_OFF</code>
+            → <code>UNRESOLVED_CHARGEBACK</code> → <code>DATA_INCOMPLETE</code> → <code>WAITING_PERIOD</code>.
+          </p>
+          <div class="dlabel-sm">DATA_INCOMPLETE rungs</div>
+          <ul>
+            <li>A missing paid-off <code>effectiveOn</code> is checked always.</li>
+            <li>Original-payment row and CB+ template lookup run only when no paid-off document exists yet, so a re-delivery of an already persisted document survives a CB+ outage.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">Build</span>
+          <span class="dlabel">Engineering fixes incorporated during implementation</span>
+        </summary>
+        <div class="dbody">
+          <ul>
+            <li><strong>Always-email delivery:</strong> remove the <code>newlyGenerated</code> skip. <code>PaidOffDocumentDeliveryResult</code> and <code>DocumentDisposition</code> replace <code>PaidOffTilaSendResult</code>.</li>
+            <li><strong>Race reconciliation:</strong> an append loser reloads the canonical paid-off row. If the winner's document is absent, fail closed with <code>GENERAL_ERROR</code> 500; never trust the orphaned candidate agreement ID.</li>
+            <li><strong>Loan ID validation:</strong> reject blank IDs only. A prefix does not gate eligibility, delivery, or cron service paths.</li>
+            <li><strong>Unified identity:</strong> finder, cron query, atomic append guard, and loser reconciliation all use <code>PaidOffEsignDocumentFinder.PAID_OFF_TEMPLATE_IDS</code>.</li>
+            <li><strong>Domain wire:</strong> <code>LoanInfoEsignDocument</code> carries only <code>documentId</code> and normalized <code>documentProvider</code>; persistence rows retain display fields for QDS enrichment.</li>
+            <li><strong>QA support:</strong> retain <code>mock-paid-off-document-generation</code> and <code>set-paid-off-effective-on</code> for staging and ongoing QA.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-01</span>
+          <span class="dlabel">Waiting-period anchor</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            <code>loan</code> uses the paid-off <code>effectiveOn</code> from the latest
+            <em>Paid Off Loan</em> row, converted to an <code>America/New_York</code> calendar date, plus 60
+            days. D59 is ineligible and D60 is eligible. The Figma tooltip stays as-is; true last-payment
+            logic is LOAN-14674.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 1 and compliance.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-02</span>
+          <span class="dlabel">Jira acceptance criteria</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            Updated additively on 2026-08-19 as items 5–12, then corrected in place on 2026-08-20 to the
+            shipped <code>200</code> and <code>ProblemDetail</code> contract. A dated ticket comment records
+            what changed, for anyone who read the earlier version.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>QA and Jira hygiene.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-03</span>
+          <span class="dlabel">Ineligible tooltip</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>One generic Figma tooltip covers every <code>eligible=false</code> state. No per-reason copy.</p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 3 UX.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-04</span>
+          <span class="dlabel">Show <code>eligibleOn</code> in the UI</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            Out of scope for v1. The API returns <code>eligibleOn</code> for <code>WAITING_PERIOD</code>, but
+            Figma shows only the static tooltip and no date. Optional v2 enhancement.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 3 UX, optional.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-05</span>
+          <span class="dlabel">D60 automated email removal</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            Cron and backfill are generation-only in <code>loan</code>; email is on demand through QDS. The
+            Jira request is satisfied — no scheduled <code>sendPaidOffTila</code> caller and no paid-off
+            Iterable or Segment journey in this repo.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 1 gate.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-06</span>
+          <span class="dlabel">LOAN-14889 backfill stamping</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>No concern raised. The coordination itself still gates Step 4 — see the Step 4 gate in section 01.</p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 4 rollout.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-07</span>
+          <span class="dlabel">LOAN-14889 rollback trigger</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>No concern raised.</p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 4 rollout.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-08</span>
+          <span class="dlabel">Success UX — toast versus Figma "Email Sent"</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            No concern. On a <code>200</code>, show <code>Paid off document email sent to ${userEmail}</code>
+            using the profile email already in the confirmation modal. This supersedes the Figma
+            "Email Sent" placeholder.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 3 and design QA.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-09</span>
+          <span class="dlabel">Delivery error contract</span>
+          <span class="dnote">— re-decided during Gate 1</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            <code>loan</code> owns the CSR-facing copy in <code>PaidOffDocumentCode.ClientMessages</code> and
+            returns it as <code>ProblemDetail.detail</code>. qdsportal-api passes that string through and keeps
+            <code>reasonCode</code> for logs; React displays <code>error.message</code> only.
+          </p>
+          <div class="dlabel-sm">What changed</div>
+          <p>
+            The original answer put the copy in qdsportal-api behind a <code>reasonCode</code> map, with a
+            bespoke <code>PaidOffDocumentErrorResp</code>. Neither shipped.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Steps 2 and 3.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-10</span>
+          <span class="dlabel">QDS customer note</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            Written in qdsportal-api only, after a successful <code>200</code>, following the void-loan
+            precedent. <code>loan</code> never writes notes and performs delivery only.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 2.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-11</span>
+          <span class="dlabel">Disabled info icon</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>Noted — v1 uses a hover tooltip only, with no visible icon.</p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 3 and Figma.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="did">D-12</span>
+          <span class="dlabel">Staging DocumentDB probe</span>
+          <span class="pill">resolved</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Decision</div>
+          <p>
+            Done at merge of <a href="https://github.com/MoneyLion/loan/pull/2446">#2446</a> on 2026-08-21.
+            The local docker <code>docdb</code> integration test (4/4) is the accepted compatibility stand-in;
+            it does not replace managed-engine verification.
+          </p>
+          <div class="dlabel-sm">Blocks</div>
+          <p>Step 1 PR.</p>
+        </div>
+      </details>
+
+    </div>
+  </section>
+
+  <section aria-labelledby="risks">
+    <div class="sec-head"><span class="num">06</span><h2 id="risks">Risks</h2></div>
+    <div class="sec-intro">
+      Two high risks, both about ordering: a write race between cron and QDS, and provider stamping
+      across a peer-owned backfill.
+      <span class="hint">9 risks · severity is visible collapsed, mitigation opens on click</span>
+    </div>
+    <div class="drawers">
+
+      <details class="drawer">
+        <summary>
+          <span class="sev high">HIGH</span>
+          <span class="dlabel">Cron and QDS race around find → generate → append.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <ul>
+            <li>Static AWS compatibility check passed for primary <code>findAndModify</code> with a guarded <code>$push</code>.</li>
+            <li>Re-read the winner after the append.</li>
+            <li>Concurrency component test proving one-winner and one-loser against disposable staging data.</li>
+            <li>Log any unreferenced losing agreement for cleanup.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev high">HIGH</span>
+          <span class="dlabel">Provider or backfill ordering makes paid-off rows disappear or route incorrectly.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <ul>
+            <li>This ticket stamps <code>AGREEMENT_API</code> on on-demand and cron writes.</li>
+            <li>LOAN-14889 stamps the same marker on backfill rows — confirm before Step 4, then verify on staging that a sample backfilled loan appears in Active Esign and previews correctly.</li>
+            <li>Never infer the provider from a template ID, and never route unexpected non-null values.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Email accepted but the response is lost, causing a second CSR delivery.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>
+            Disable in-flight duplicate submits, perform no automatic retries, and log a correlation-safe
+            outcome. Email-api v2 has no confirmed idempotency key.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Eligibility goes stale between the GET and the POST.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>
+            Revalidate in <code>loan</code> on every delivery. The POST result is authoritative, and the UI
+            surfaces its reason code through the qdsportal-api message.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Preview lookup latency on click.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>
+            qdsportal-api thin-proxies the <code>loan</code> PDF bytes and search enrichment stays for
+            display. Monitor loan, LionSign, and agreement-api latency.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Permission mismatch enables the UI while the backend denies delivery or preview.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>Use the same active-loan permissions in the UI and in qdsportal-api, and cover denial with tests.</p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Orphaned agreement-api artifacts after a race loss.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <ul>
+            <li>Structured orphan warnings with a metric and alert threshold.</li>
+            <li>Ops playbook agreed with the agreement-api owner — there is no verified delete seam.</li>
+            <li>Covered by the Step 1 concurrent-generation test, not an append-only test.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev med">MED</span>
+          <span class="dlabel">Duplicate CSR emails, since delivery is not idempotent.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>
+            The UI disables in-flight submit and never auto-retries. Repeat sends are accepted: the same
+            <code>documentId</code> with a new email-api request each time, and a QDS customer note on every
+            success. Optional "already sent" modal copy is UX-only and out of v1 scope.
+          </p>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>
+          <span class="sev low">LOW</span>
+          <span class="dlabel">Agreement rows lack display metadata for paid-off <code>AGREEMENT_API</code> documents.</span>
+        </summary>
+        <div class="dbody">
+          <div class="dlabel-sm">Mitigation</div>
+          <p>
+            <a href="https://github.com/MoneyLion/loan/pull/2460">#2460</a> exposes <code>agreementDate</code>
+            and <code>signerName</code> when <code>esignDate</code> is present, and
+            <a href="https://github.com/MoneyLion/qdsportal-api/pull/1556">#1556</a> passes them through.
+            Legacy <code>esignedDate</code>-only and LionSign rows keep their existing enrichment.
+          </p>
+        </div>
+      </details>
+
+    </div>
+  </section>
+
+  <section aria-labelledby="references">
+    <div class="sec-head"><span class="num">07</span><h2 id="references">References</h2></div>
+    <div class="sec-intro">
+      <span class="hint">6 references · click to expand</span>
+    </div>
+    <div class="drawers">
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">LOAN-14668 — Jira ticket</span></summary>
+        <div class="dbody">
+          <p>Original acceptance criteria 1–4 plus additive clarifications 5–12, corrected 2026-08-20.</p>
+          <p><a href="https://moneylion.atlassian.net/browse/LOAN-14668">moneylion.atlassian.net/browse/LOAN-14668</a></p>
+        </div>
+      </details>
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">QDS Figma — action and eligibility states</span></summary>
+        <div class="dbody">
+          <p>Button states and the single generic ineligible tooltip.</p>
+          <p><a href="https://www.figma.com/design/WVYSR0OUgJPc2ejgDTJDpH/QDS-Tickets-3.0?node-id=9828-108624">Open in Figma</a></p>
+        </div>
+      </details>
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">QDS Figma — paid-off confirmation modal</span></summary>
+        <div class="dbody">
+          <p>Confirmation copy. The success toast supersedes the "Email Sent" placeholder.</p>
+          <p><a href="https://www.figma.com/design/WVYSR0OUgJPc2ejgDTJDpH/QDS-Tickets-3.0?node-id=7269-8303">Open in Figma</a></p>
+        </div>
+      </details>
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">LOAN-14889 — paid-off document backfill</span></summary>
+        <div class="dbody">
+          <p>Peer-owned. Stamps <code>AGREEMENT_API</code> on backfill rows, which Step 4 depends on.</p>
+          <p><a href="https://moneylion.atlassian.net/browse/LOAN-14889">moneylion.atlassian.net/browse/LOAN-14889</a></p>
+        </div>
+      </details>
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">LOAN-14674 — configurable waiting period</span></summary>
+        <div class="dbody">
+          <p>Follow-up that replaces the paid-off anchor with true last-payment logic.</p>
+          <p><a href="https://moneylion.atlassian.net/browse/LOAN-14674">moneylion.atlassian.net/browse/LOAN-14674</a></p>
+        </div>
+      </details>
+
+      <details class="drawer ref">
+        <summary><span class="dlabel">DocumentDB parity research note</span></summary>
+        <div class="dbody">
+          <p>Static parity findings behind the atomic append design.</p>
+          <p><a href="documentdb-parity-research.md">documentdb-parity-research.md</a></p>
+        </div>
+      </details>
+
+    </div>
+  </section>
+
+  </main>
+  <nav class="toc" aria-label="Plan sections">
+    <p class="t-head">On this page</p>
+    <a href="#delivery-gates">Delivery gates</a>
+    <a href="#request-flow">Request flow</a>
+    <a href="#api-contracts">API contracts</a>
+    <a href="#scope-by-repository">Scope by repository</a>
+    <a href="#confirmed-decisions">Confirmed decisions</a>
+    <a href="#risks">Risks</a>
+    <a href="#references">References</a>
+  </nav>
+  </div>
+
+</div>
+
+
+</body></html>
