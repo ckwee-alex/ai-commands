@@ -1,8 +1,15 @@
-# Shared implementation rules
+# Implementation
+
+Implement the requested change:
+
+{{userRequest}}
+
+When `{{planPath}}` is non-empty, use that markdown plan as the approved specification; do not
+re-plan it.
 
 ## Scope
 
-1. Implement the requested change directly. Treat a supplied `plan.md` as the approved specification; do not re-plan it.
+1. Implement the requested change directly.
 2. Touch only targeted paths. Respect repository conventions and active `gh-stack` layering.
 3. Do not create commits, push, or open pull requests unless explicitly requested. When a commit or PR title is requested, invoke `/conventional-commits`.
 4. Add comments only for non-obvious logic. No redundant Javadocs, docstrings, or brittle ticket and Confluence references.
@@ -25,7 +32,19 @@
 12. A merge or rebase conflict blocks progress → `/resolving-merge-conflicts`.
 13. The plan turns out to be wrong or infeasible → stop, report what the plan assumed and what is actually true, and ask. Do not silently redesign.
 
+## Approved-plan tracking
+
+Plan: `{{planPath}}`
+Plan directory: `{{planDir}}`
+Implementation log: `{{implementationLogPath}}`
+Lifecycle metadata: `{{metaPath}}`
+
+14. When implementing from a plan, record meaningful step, pull-request, and verification progress in `{{implementationLogPath}}`, never in `{{metaPath}}`:
+
+`{{patchLogCommand}}`
+
+Use flat keys for simple fields; nest objects only when the data is naturally grouped (e.g. `step1TestCounts`). Read the existing file first and preserve unrelated keys.
+
 ## Reporting
 
-14. When implementing from a plan, record meaningful step, pull-request, and verification progress in `implementation-log.json` beside the plan, never in `meta.json`.
 15. Verify changes in proportion to risk. Report changed behaviour, verification performed, and blockers concisely. Say plainly what you did not do.

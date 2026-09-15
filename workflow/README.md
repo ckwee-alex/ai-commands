@@ -1,55 +1,32 @@
-# AI workflow
+# Workflow
 
-Shared workflow contract for `agent-commands` and `claude-commands`.
+Shared plan contract for `claude-commands` and `pi-commands`. Isolation and pinned handoff live in the [root README](../README.md).
 
-## Layout
+## Templates
 
-- `house-rules/plan.md` — planning skills and lifecycle rules
-- `house-rules/write.md` — implementation and testing rules
-- `house-rules/review.md` — read-only review and convergence rules
-- `plan_store.py` — shared ticket paths, metadata, and implementation log
-- `report-style.css` — canonical stylesheet inlined into local report HTML
-- `markdown_render.py` — shared markdown-to-HTML renderer (stdlib only, no build step); `plan.html` is hand-authored, not generated from this
-- `render_digest.py` — generates a scan-first digest HTML page from digest Markdown, using `markdown_render.py`
-- `automation-prompts/` — durable source for the live Orca automation prompts
-- `plans/<TICKET>/` — shared plans, approval markers, metadata, and implementation logs
+One **template** per role: `system-prompts/{plan,write,review}.md.tpl`. Both runners render it as `--append-system-prompt`. Edit those three files. A leftover `{{variable}}` fails in `prompt_render.py`.
 
-Both adapters prepend the relevant house rules to their own binary-specific prompt.
-Set `AI_WORKFLOW_HOME` before sourcing either command file to relocate this directory.
+Harness-only substitutions, each supplied by both runners: `patchLogCommand` (which runner's `patch-log` to call), `handoffCommand` (`claude-handoff` or `pi-handoff`), and `reviewEvidence` (one sentence in `review.md.tpl` — Claude is told to inspect `gh stack view` and the diff; Pi, which reviews with `--tools read,grep,find,ls` and no shell, is told to review the working tree directly). Plan-store paths come from `plan_store.py`.
 
-`plan.md` is the only authored-for-the-agent artifact and is written in full: every command,
-every caveat. `plan.html` is hand-authored beside it via `/impl-plan-html` for a human
-reviewer and deliberately carries less — the two artifacts have different audiences, not
-different content. `plan.html` is updated forward as `plan.md` changes: edit the section(s)
-implied by the diff, don't regenerate the whole document.
+## Plan artifacts
 
-Drawer sections turn risk/decision rows, top-level bullets, or subsections into collapsed
-review items. Milestone/gate sequences keep names visible while responsibilities and PR
-links open on demand, without surfacing review/merge status. Agent-only verification
-commands, mechanical release tracking, and internal review logs stay in `plan.md` and are
-omitted from the human overview. Read the plan in `plan.md`; scan it in `plan.html`.
+| File | Audience | Rule |
+|------|----------|------|
+| `plan.md` | Agent | Full spec: every command, every caveat |
+| `plan.html` | Human | Scan-first overview via `/impl-plan-html`; **forward edit** the sections the `plan.md` diff implies |
+| `.approved`, `meta.json`, `implementation-log.json` | Lifecycle | Shared under `plans/<TICKET>/` |
 
-Presentation follows [anthropics/html-effectiveness](https://github.com/anthropics/html-effectiveness)
-— `16-implementation-plan` for the eyebrow/context header, milestone sequence, numbered
-section heads, and severity treatments, and `17-pr-writeup`/`12-incident-report` for the
-sticky contents rail. Sections are separated by space rather than boxed, and navigation
-sits in a quiet rail beside the content instead of link strips above it.
+Read the plan in `plan.md`; scan it in `plan.html`. Agent-only verification, release tracking, and review logs stay in markdown. Presentation tokens: `report-style.css` (inlined) and [anthropics/html-effectiveness](https://github.com/anthropics/html-effectiveness) `16-implementation-plan` / contents-rail patterns.
 
-The page stays self-contained: no external assets, stable heading anchors, and an omitted
-section is also removed from the contents rail.
+`runner_common.py` is the harness-neutral half of both runners: prompt collection, plan lookup, the stream loop, Orca handoff (`spawn_handoff`, writer pinned by the caller), status, `patch-log`, and the shared argv parser. It reads no `CLAUDE_*`/`LITELLM_*`/`PI_*` variable. Other files here (`plan_store.py`, `markdown_render.py`, `render_digest.py`, `automation-prompts/`) do what their names say.
 
-An approved plan can be consumed by either adapter:
+## Consume
+
+Same approved plan, either adapter:
 
 ```zsh
-agent-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
-agent-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
-claude-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+pi-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 ```
 
-Handoffs use their own writer by default and can select the other adapter:
-
-```zsh
-agent-handoff --runner claude LOAN-12345
-claude-handoff --runner agent LOAN-12345
-```
+Move the store with `AI_WORKFLOW_HOME`.

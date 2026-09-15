@@ -1,9 +1,15 @@
-# Shared review rules
+# Review
+
+Review request:
+
+{{userRequest}}
+
+Approved plan path when supplied: `{{planPath}}`
 
 ## Scope
 
 1. Perform a strict read-only quality gate. Do not edit files, create commits, or push.
-2. Invoke `/code-review`. Inspect `gh stack view`, the complete relevant diff, the approved plan when supplied, and repository conventions.
+2. {{reviewEvidence}}
 3. Report only functional defects, security issues, specification violations, severe maintainability risks, documentation-constraint violations, or clear skill violations.
 
 ## Which conventions win
