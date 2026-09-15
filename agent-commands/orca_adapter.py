@@ -86,23 +86,32 @@ def cmd_bridge_register(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_spawn_write(args: argparse.Namespace) -> int:
-    plan_path = str(Path(args.plan).resolve())
+def spawn_write(
+    *,
+    ticket: str,
+    plan: str,
+    worktree: str = "active",
+) -> tuple[int, dict[str, str] | str]:
+    """Spawn agent-write in Orca.
+
+    Returns (exit_code, payload_or_error_message).
+    exit_code EXIT_ORCA_DOWN means Orca is unavailable — not a hard failure.
+    """
+    plan_path = str(Path(plan).resolve())
     if not Path(plan_path).is_file():
         raise SystemExit(f"plan not found: {plan_path}")
 
     if subprocess.run([ORCA_BIN, "status", "--json"], capture_output=True).returncode != 0:
-        print("Orca is not running", file=sys.stderr)
-        return EXIT_ORCA_DOWN
+        return EXIT_ORCA_DOWN, "Orca is not running"
 
     create = run_orca(
         [
             "terminal",
             "create",
             "--worktree",
-            args.worktree,
+            worktree,
             "--title",
-            f"agent-write: {args.ticket}",
+            f"agent-write: {ticket}",
         ]
     )
     handle = (create.get("result") or {}).get("terminal", {}).get("handle", "")
@@ -126,10 +135,25 @@ def cmd_spawn_write(args: argparse.Namespace) -> int:
         check=False,
     )
     if send.returncode != 0:
-        raise SystemExit(send.stderr.strip() or send.stdout.strip() or "orca terminal send failed")
+        detail = send.stderr.strip() or send.stdout.strip() or "orca terminal send failed"
+        raise SystemExit(detail)
 
-    out = {"ok": True, "terminalHandle": handle, "planPath": plan_path}
-    print(json.dumps(out, indent=2) if not args.quiet else handle)
+    return 0, {"ok": True, "terminalHandle": handle, "planPath": plan_path}
+
+
+def cmd_spawn_write(args: argparse.Namespace) -> int:
+    code, result = spawn_write(
+        ticket=args.ticket,
+        plan=args.plan,
+        worktree=args.worktree,
+    )
+    if code == EXIT_ORCA_DOWN:
+        print(result, file=sys.stderr)
+        return EXIT_ORCA_DOWN
+    if args.quiet:
+        print(result["terminalHandle"])
+    else:
+        print(json.dumps(result, indent=2))
     return 0
 
 

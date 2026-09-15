@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
@@ -74,6 +75,46 @@ def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
     ).stdout.strip()
     m = TICKET_IN_TEXT_RE.search(branch or "")
     return m.group(1) if m else None
+
+
+@dataclass(frozen=True)
+class PlanInputs:
+    ticket: str | None
+    prompts: list[str]
+
+
+def resolve_plan_inputs(
+    *,
+    explicit_ticket: str | None,
+    positional: list[str],
+    prompt_file: str | None = None,
+    stdin_text: str | None = None,
+) -> PlanInputs:
+    prompts = list(positional)
+    if prompt_file:
+        path = Path(prompt_file)
+        if not path.is_file():
+            raise ValueError(f"prompt file not found: {prompt_file}")
+        prompts.append(path.read_text(encoding="utf-8"))
+
+    ticket = (explicit_ticket or "").strip() or None
+    if ticket and not is_valid_ticket(ticket):
+        raise ValueError(
+            f"'{ticket}' is not a valid ticket id (expected LOAN-12345). "
+            "Use --ticket LOAN-12345 or include a Jira browse URL in the prompt."
+        )
+
+    if not ticket and len(prompts) == 1 and is_valid_ticket(prompts[0]):
+        ticket = prompts[0]
+        prompts = []
+
+    if stdin_text is not None and stdin_text.strip():
+        prompts = prompts + [stdin_text] if prompts else [stdin_text]
+
+    if not ticket:
+        ticket = resolve_ticket(None, prompts)
+
+    return PlanInputs(ticket=ticket, prompts=prompts)
 
 
 def write_meta(ticket: str) -> None:
