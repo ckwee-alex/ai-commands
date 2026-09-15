@@ -6,3 +6,4 @@ workflow/plans/
 **/*.log
 **/.approved
 pi-commands/litellm.env
+.idea/

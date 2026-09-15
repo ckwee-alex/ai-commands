@@ -18,7 +18,7 @@ Harness-only substitutions, each supplied by both runners: `patchLogCommand` (wh
 
 Read the plan in `plan.md`; scan it in `plan.html`. Agent-only verification, release tracking, and review logs stay in markdown. Presentation tokens: `report-style.css` (inlined) and [anthropics/html-effectiveness](https://github.com/anthropics/html-effectiveness) `16-implementation-plan` / contents-rail patterns.
 
-`runner_common.py` is the harness-neutral half of both runners: prompt collection, plan lookup, the stream loop, Orca handoff (`spawn_handoff`, writer pinned by the caller), status, `patch-log`, and the shared argv parser. It reads no `CLAUDE_*`/`LITELLM_*`/`PI_*` variable. Other files here (`plan_store.py`, `markdown_render.py`, `render_digest.py`, `automation-prompts/`) do what their names say.
+`runner_common.py` is the harness-neutral half of both runners: prompt collection, plan lookup, the three phase flows (`plan_phase`, `write_phase`, `review_phase` — each renders the template and hands the runner one `PhaseInvocation`), the stream loop, Orca handoff (`spawn_handoff`, writer pinned by the caller), status, `patch-log`, and the shared argv parser including every `--help` text. It reads no `CLAUDE_*`/`LITELLM_*`/`PI_*` variable: a runner describes itself with an `Adapter` (name, log root, patch-log command, review sentence) and passes in the values it read (`debug_argv(..., enabled=)`, `stream_mode(forced)`). Plan artifacts are addressed through `plan_store.PlanPaths`, never string-keyed dicts. Other files here (`plan_store.py`, `markdown_render.py`, `render_digest.py`, `automation-prompts/`, `testing.py` for shared test fixtures) do what their names say.
 
 ## Consume
 

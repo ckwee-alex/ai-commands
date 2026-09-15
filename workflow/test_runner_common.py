@@ -9,20 +9,36 @@ import os
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from runner_common import (
     EXIT_ORCA_DOWN,
+    Adapter,
+    PhaseInvocation,
     build_parser,
+    command_log_path,
+    debug_argv,
     existing_plan,
+    patch_log,
+    plan_phase,
+    positional_prompts,
+    resolve_commands_home,
     resolve_plan_request,
+    review_phase,
     spawn_handoff,
-    write_prompt_values,
+    status,
+    stream_mode,
+    validate_ticket,
+    write_context,
+    write_phase,
     write_user_prompt,
 )
+from testing import approved_plan
+
+WORKFLOW_HOME = Path(__file__).resolve().parent
 
 
 def _handlers() -> dict[str, object]:
@@ -30,6 +46,16 @@ def _handlers() -> dict[str, object]:
         name: (lambda args, name=name: 0)
         for name in ("plan", "write", "review", "handoff", "status", "patch-log")
     }
+
+
+def _adapter(log_root: Path) -> Adapter:
+    return Adapter(
+        name="x",
+        label="X Harness",
+        log_root=log_root,
+        patch_log_command=lambda path: f"patch {path}",
+        review_evidence="EVIDENCE SENTENCE",
+    )
 
 
 class ExistingPlanTests(unittest.TestCase):
@@ -44,27 +70,82 @@ class ExistingPlanTests(unittest.TestCase):
             existing_plan("/no/such/plan.md")
 
 
-class WritePromptValuesTests(unittest.TestCase):
-    def test_without_plan_leaves_paths_empty_and_no_ticket(self) -> None:
-        values, ticket = write_prompt_values(
-            None, ["do it"], patch_log_command=lambda path: f"patch {path!r}"
+class TicketValidationTests(unittest.TestCase):
+    def test_validate_ticket_rejects_missing(self) -> None:
+        with self.assertRaises(SystemExit):
+            validate_ticket(None)
+
+    def test_validate_ticket_rejects_malformed(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "Invalid ticket ID"):
+            validate_ticket("loan-1")
+
+    def test_validate_ticket_returns_valid(self) -> None:
+        self.assertEqual(validate_ticket("LOAN-1"), "LOAN-1")
+
+
+class RunnerValueHelperTests(unittest.TestCase):
+    """The runner reads its own env var; these helpers only see the value."""
+
+    def test_commands_home_uses_configured_value_or_default(self) -> None:
+        self.assertEqual(resolve_commands_home(" /x/home ", "pi-commands"), Path("/x/home"))
+        self.assertEqual(
+            resolve_commands_home("", "pi-commands"),
+            Path.home() / "Documents" / "ai-commands" / "pi-commands",
         )
-        self.assertIsNone(ticket)
-        self.assertEqual(values["planPath"], "")
-        self.assertEqual(values["userRequest"], "do it")
-        self.assertEqual(values["patchLogCommand"], "patch ''")
-        self.assertEqual(write_user_prompt(ticket), "Implement the request according to the workflow instructions.")
+
+    def test_stream_mode_is_forced_by_truthy_value_or_non_tty(self) -> None:
+        with patch("runner_common.sys.stdout") as stdout:
+            stdout.isatty.return_value = True
+            self.assertTrue(stream_mode("1"))
+            self.assertTrue(stream_mode(" TRUE "))
+            self.assertFalse(stream_mode(""))
+            self.assertFalse(stream_mode("0"))
+            stdout.isatty.return_value = False
+            self.assertTrue(stream_mode(""))
+
+    def test_debug_argv_redacts_the_system_prompt_only_when_enabled(self) -> None:
+        command = ["pi", "--append-system-prompt", "SECRET PROMPT", "user text"]
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            debug_argv(command, enabled=False)
+        self.assertEqual(stderr.getvalue(), "")
+        with redirect_stderr(stderr):
+            debug_argv(command, enabled=True)
+        self.assertIn("<system-prompt:13-chars>", stderr.getvalue())
+        self.assertNotIn("SECRET PROMPT", stderr.getvalue())
+        self.assertIn("'user text'", stderr.getvalue())
+
+    def test_command_log_path_prefers_plan_dir_over_adapter_log_root(self) -> None:
+        adapter = _adapter(Path("/logs"))
+        beside_plan = command_log_path(adapter, "plan", Path("/plans/LOAN-1"))
+        self.assertEqual(beside_plan.parent, Path("/plans/LOAN-1"))
+        self.assertTrue(beside_plan.name.startswith("x-plan-"))
+        self.assertEqual(command_log_path(adapter, "write", None).parent, Path("/logs"))
+
+
+class WriteContextTests(unittest.TestCase):
+    def test_without_plan_leaves_paths_empty_and_no_ticket(self) -> None:
+        context = write_context(None, ["do it"], patch_log_command=lambda path: f"patch {path!r}")
+        self.assertIsNone(context.ticket)
+        self.assertIsNone(context.plan_dir)
+        self.assertEqual(context.values["planPath"], "")
+        self.assertEqual(context.values["userRequest"], "do it")
+        self.assertEqual(context.values["patchLogCommand"], "patch ''")
+        self.assertEqual(
+            write_user_prompt(context.ticket),
+            "Implement the request according to the workflow instructions.",
+        )
 
     def test_with_plan_fills_every_plan_store_path_and_the_ticket(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plan = Path(tmp) / "plans" / "LOAN-777" / "plan.md"
             plan.parent.mkdir(parents=True)
             plan.write_text("# plan\n", encoding="utf-8")
-            values, ticket = write_prompt_values(
-                str(plan), [], patch_log_command=lambda path: f"patch {path}"
-            )
+            context = write_context(str(plan), [], patch_log_command=lambda path: f"patch {path}")
         resolved = plan.resolve()
-        self.assertEqual(ticket, "LOAN-777")
+        values = context.values
+        self.assertEqual(context.ticket, "LOAN-777")
+        self.assertEqual(context.plan_dir, resolved.parent)
         self.assertEqual(values["planPath"], str(resolved))
         self.assertEqual(values["planDir"], str(resolved.parent))
         self.assertEqual(values["implementationLogPath"], str(resolved.parent / "implementation-log.json"))
@@ -72,7 +153,10 @@ class WritePromptValuesTests(unittest.TestCase):
         self.assertEqual(values["userRequest"], f"Implement the approved plan at {resolved}.")
         self.assertEqual(values["patchLogCommand"], f"patch {resolved}")
         self.assertNotIn("ticketId", values, "ticketId is not a template variable")
-        self.assertEqual(write_user_prompt(ticket), "Implement LOAN-777 according to the workflow instructions.")
+        self.assertEqual(
+            write_user_prompt(context.ticket),
+            "Implement LOAN-777 according to the workflow instructions.",
+        )
 
 
 class ResolvePlanRequestTests(unittest.TestCase):
@@ -100,8 +184,105 @@ class ResolvePlanRequestTests(unittest.TestCase):
         self.assertEqual(request.ticket, "LOAN-401")
         self.assertIn("Resolved ticket ID: LOAN-401", stdout.getvalue())
         self.assertEqual(
-            request.approved, (Path(tmp) / "plans" / "LOAN-401" / ".approved").resolve()
+            request.paths.approved, (Path(tmp) / "plans" / "LOAN-401" / ".approved").resolve()
         )
+
+
+class PhaseFlowTests(unittest.TestCase):
+    """The shared flows render the shared templates and hand the runner one invocation."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        # Templates come from the real workflow/ tree. The plan-phase tests below
+        # redirect the plan store to the temp dir by patching plan_store.workflow_home
+        # (prompt_render binds its own copy, so templates still resolve).
+        self.env = patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(WORKFLOW_HOME)})
+        self.env.start()
+        self.invocations: list[PhaseInvocation] = []
+
+    def tearDown(self) -> None:
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def _run_phase(self, invocation: PhaseInvocation) -> int:
+        self.invocations.append(invocation)
+        return 0
+
+    def test_review_phase_renders_the_adapters_evidence_sentence_and_logs_beside_plan(self) -> None:
+        plan = approved_plan(self.home, "LOAN-500", repo=self.home)
+        args = argparse.Namespace(prompts=["look"], prompt_options=[], prompt_file=None, plan=str(plan))
+        with patch("runner_common.read_stdin", return_value=None):
+            code = review_phase(args, _adapter(self.home / "logs"), run_phase=self._run_phase)
+        self.assertEqual(code, 0)
+        [invocation] = self.invocations
+        self.assertEqual(invocation.phase, "review")
+        self.assertIn("EVIDENCE SENTENCE", invocation.system_prompt)
+        self.assertNotIn("{{", invocation.system_prompt)
+        self.assertEqual(invocation.plan_dir, plan.parent.resolve())
+        self.assertEqual(invocation.log_path.parent, plan.parent.resolve())
+        self.assertTrue(invocation.log_path.name.startswith("x-review-"))
+
+    def test_write_phase_without_plan_logs_under_the_adapter_root(self) -> None:
+        args = argparse.Namespace(prompts=["build"], prompt_options=[], prompt_file=None, plan=None)
+        with patch("runner_common.read_stdin", return_value=None):
+            write_phase(args, _adapter(self.home / "logs"), run_phase=self._run_phase)
+        [invocation] = self.invocations
+        self.assertEqual(invocation.phase, "write")
+        self.assertIsNone(invocation.plan_dir)
+        self.assertEqual(invocation.log_path.parent, self.home / "logs")
+        self.assertIn("patch ", invocation.system_prompt)
+        self.assertEqual(
+            invocation.user_prompt, "Implement the request according to the workflow instructions."
+        )
+
+    def test_plan_phase_writes_meta_renders_pinned_handoff_and_awaits_approval(self) -> None:
+        args = argparse.Namespace(
+            ticket="LOAN-501", prompts=["plan it"], prompt_options=[], prompt_file=None,
+            no_handoff=False, replan=False,
+        )
+        stdout = StringIO()
+        with (
+            patch("plan_store.workflow_home", return_value=self.home),
+            patch("runner_common.render_system_prompt", return_value="RENDERED") as render,
+            patch("runner_common.read_stdin", return_value=None),
+            redirect_stdout(stdout),
+        ):
+            code = plan_phase(
+                args,
+                _adapter(self.home / "logs"),
+                run_phase=self._run_phase,
+                handoff=lambda ticket: self.fail("must not hand off an unapproved plan"),
+            )
+        self.assertEqual(code, 0)
+        self.assertTrue((self.home / "plans" / "LOAN-501" / "meta.json").is_file())
+        self.assertEqual(render.call_args.args[1]["handoffCommand"], "x-handoff LOAN-501")
+        [invocation] = self.invocations
+        self.assertEqual(invocation.phase, "plan")
+        self.assertEqual(invocation.plan_dir, (self.home / "plans" / "LOAN-501").resolve())
+        self.assertIn("Awaiting approval marker", stdout.getvalue())
+
+    def test_plan_phase_with_existing_approval_hands_off_without_running(self) -> None:
+        approved_plan(self.home, "LOAN-502", repo=self.home)
+        args = argparse.Namespace(
+            ticket="LOAN-502", prompts=[], prompt_options=[], prompt_file=None,
+            no_handoff=False, replan=False,
+        )
+        handed_off: list[str] = []
+        with (
+            patch("plan_store.workflow_home", return_value=self.home),
+            patch("runner_common.read_stdin", return_value=None),
+            redirect_stdout(StringIO()),
+        ):
+            code = plan_phase(
+                args,
+                _adapter(self.home / "logs"),
+                run_phase=self._run_phase,
+                handoff=lambda ticket: handed_off.append(ticket) or 7,
+            )
+        self.assertEqual(code, 7)
+        self.assertEqual(handed_off, ["LOAN-502"])
+        self.assertEqual(self.invocations, [])
 
 
 class SpawnHandoffTests(unittest.TestCase):
@@ -110,15 +291,7 @@ class SpawnHandoffTests(unittest.TestCase):
         home = Path(self.tmp.name)
         self.repo = home / "repo"
         self.repo.mkdir()
-        plan_dir = home / "plans" / "LOAN-778"
-        plan_dir.mkdir(parents=True)
-        self.plan = plan_dir / "plan.md"
-        self.plan.write_text("# approved\n", encoding="utf-8")
-        (plan_dir / ".approved").touch()
-        (plan_dir / "meta.json").write_text(
-            json.dumps({"ticketId": "LOAN-778", "repoRoot": str(self.repo), "branch": "main"}),
-            encoding="utf-8",
-        )
+        self.plan = approved_plan(home, "LOAN-778", repo=self.repo)
         self.env = patch.dict(os.environ, {"AI_WORKFLOW_HOME": self.tmp.name})
         self.env.start()
 
@@ -142,10 +315,55 @@ class SpawnHandoffTests(unittest.TestCase):
         self.assertIn(f"any-write --plan '{self.plan.resolve()}'", stdout.getvalue())
 
 
+class StatusTests(unittest.TestCase):
+    def test_status_json_lists_only_this_adapters_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            approved_plan(home, "LOAN-779", repo=home)
+            plan_dir = home / "plans" / "LOAN-779"
+            (plan_dir / "x-write-1.log").touch()
+            (plan_dir / "y-write-1.log").touch()
+            stdout = StringIO()
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}), redirect_stdout(stdout):
+                code = status(argparse.Namespace(ticket="LOAN-779", json=True), adapter=_adapter(home))
+            payload = json.loads(stdout.getvalue())
+        self.assertEqual(code, 0)
+        self.assertTrue(payload["approved"])
+        self.assertEqual(payload["branch"], "main")
+        self.assertEqual([Path(p).name for p in payload["logs"]], ["x-write-1.log"])
+
+
+class ImplementationLogTests(unittest.TestCase):
+    def test_patch_log_merges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_dir = Path(tmp) / "plans" / "LOAN-900"
+            plan_dir.mkdir(parents=True)
+            plan_path = plan_dir / "plan.md"
+            plan_path.write_text("# plan\n", encoding="utf-8")
+            args = argparse.Namespace(
+                plan=str(plan_path),
+                json='{"step1Status":"open","pr1":"https://example.com/pr/1"}',
+            )
+            with redirect_stdout(StringIO()):
+                self.assertEqual(patch_log(args), 0)
+                args.json = '{"step1Status":"merged"}'
+                patch_log(args)
+            payload = json.loads((plan_dir / "implementation-log.json").read_text(encoding="utf-8"))
+        self.assertEqual(payload["step1Status"], "merged")
+        self.assertEqual(payload["pr1"], "https://example.com/pr/1")
+
+    def test_patch_log_rejects_non_object_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_path = Path(tmp) / "plan.md"
+            plan_path.write_text("# plan\n", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "must contain an object"):
+                patch_log(argparse.Namespace(plan=str(plan_path), json="[1]"))
+
+
 class BuildParserTests(unittest.TestCase):
     def test_every_subcommand_is_wired_and_none_takes_a_runner(self) -> None:
         handlers = _handlers()
-        root = build_parser("x-commands", handlers)  # type: ignore[arg-type]
+        root = build_parser("x", handlers)  # type: ignore[arg-type]
         for argv, name in (
             (["plan", "--ticket", "LOAN-1"], "plan"),
             (["write", "--plan", "p"], "write"),
@@ -160,9 +378,27 @@ class BuildParserTests(unittest.TestCase):
                 self.assertFalse(hasattr(args, "runner"))
 
     def test_dash_prefixed_prompt_via_explicit_option(self) -> None:
-        root = build_parser("x-commands", _handlers())  # type: ignore[arg-type]
+        root = build_parser("x", _handlers())  # type: ignore[arg-type]
         args = root.parse_args(["plan", "--ticket", "LOAN-1", "--prompt=-starts-with-dash"])
-        self.assertEqual(args.prompt_options, ["-starts-with-dash"])
+        self.assertEqual(positional_prompts(args), ["-starts-with-dash"])
+
+    def test_explicit_and_positional_prompts_are_preserved(self) -> None:
+        root = build_parser("x", _handlers())  # type: ignore[arg-type]
+        args = root.parse_args(["review", "--prompt", "first", "second"])
+        self.assertEqual(positional_prompts(args), ["first", "second"])
+
+    def test_help_shows_the_shell_command_name_and_adapter_notes(self) -> None:
+        root = build_parser("x", _handlers(), notes={"plan": "ADAPTER NOTE"})  # type: ignore[arg-type]
+        stdout = StringIO()
+        with redirect_stdout(stdout), self.assertRaises(SystemExit) as ctx:
+            root.parse_args(["plan", "--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("usage: x-plan", stdout.getvalue())
+        self.assertIn("ADAPTER NOTE", stdout.getvalue())
+        stdout = StringIO()
+        with redirect_stdout(stdout), self.assertRaises(SystemExit):
+            root.parse_args(["status", "--help"])
+        self.assertIn("usage: x-plan-status", stdout.getvalue())
 
 
 if __name__ == "__main__":

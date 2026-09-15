@@ -2,12 +2,14 @@
 """Harness-neutral runner plumbing shared by claude_runner.py and pi_runner.py.
 
 Everything here is credential-free. It knows the plan store, argv parsing, prompt
-collection, the JSON-lines stream loop, Orca handoff, and status reporting. It
-never reads CLAUDE_*, LITELLM_*, or PI_* variables: each runner keeps its own
-credentials, argv builder, child environment, and stream-event renderer, and
-pins its own handoff target at the call site (`write_command="pi-write"` or
-`write_command="claude-write"`). Nothing in this module can select the other
-harness.
+collection, the three phase flows (plan, write, review), the JSON-lines stream
+loop, Orca handoff, and status reporting. It never reads CLAUDE_*, LITELLM_*, or
+PI_* variables: where a behaviour depends on one (debug output, stream mode, the
+adapter's home directory) the runner reads the variable and passes the value in.
+Each runner keeps its own credentials, argv builder, child environment, and
+stream-event renderer, and pins its own handoff target at the call site
+(`write_command="pi-write"` or `write_command="claude-write"`). Nothing in this
+module can select the other harness.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from typing import Any, Callable, TextIO
 
 try:
     from .plan_store import (
+        PlanPaths,
         is_valid_ticket,
         merge_implementation_log,
         plan_context_from_path,
@@ -34,9 +37,12 @@ try:
         report_style_css,
         resolve_plan_inputs,
         resolve_ticket,
+        write_meta,
     )
+    from .prompt_render import render_system_prompt
 except ImportError:  # executed as a top-level module, not a package
     from plan_store import (  # type: ignore[no-redef]
+        PlanPaths,
         is_valid_ticket,
         merge_implementation_log,
         plan_context_from_path,
@@ -45,7 +51,9 @@ except ImportError:  # executed as a top-level module, not a package
         report_style_css,
         resolve_plan_inputs,
         resolve_ticket,
+        write_meta,
     )
+    from prompt_render import render_system_prompt  # type: ignore[no-redef]
 
 EXIT_ORCA_DOWN = 3
 WORKFLOW_USER_PROMPT = "Follow the workflow instructions and complete this task."
@@ -54,6 +62,74 @@ TRUTHY = {"1", "true", "yes"}
 
 CommandHandler = Callable[[argparse.Namespace], int]
 EventRenderer = Callable[[dict[str, Any], dict[str, bool], TextIO | None], None]
+
+
+# --- the adapter's identity ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Adapter:
+    """What the shared phase flows need to know about the harness calling them.
+
+    `name` is both the command prefix (`pi-handoff`, `claude-write`) and the log
+    file prefix (`pi-plan-*.log`). The runner builds this from its own environment
+    reads; nothing here is read from the environment.
+    """
+
+    name: str
+    label: str
+    log_root: Path
+    patch_log_command: Callable[[str], str]
+    review_evidence: str
+
+
+@dataclass(frozen=True)
+class PhaseInvocation:
+    """One rendered phase, ready for the runner to turn into a child process."""
+
+    phase: str
+    system_prompt: str
+    user_prompt: str
+    log_path: Path
+    plan_dir: Path | None
+
+
+PhaseRunner = Callable[[PhaseInvocation], int]
+
+
+# --- adapter-neutral helpers over runner-supplied values -------------------------
+
+
+def resolve_commands_home(configured: str, adapter_dir: str) -> Path:
+    return Path(configured.strip() or Path.home() / "Documents" / "ai-commands" / adapter_dir)
+
+
+def stream_mode(forced: str) -> bool:
+    return forced.strip().lower() in TRUTHY or not sys.stdout.isatty()
+
+
+def debug_argv(command: list[str], *, enabled: bool) -> None:
+    """Print argv on stderr with the system prompt replaced by its length."""
+    if not enabled:
+        return
+    parts = [
+        f"<system-prompt:{len(arg)}-chars>"
+        if index and command[index - 1] == "--append-system-prompt"
+        else arg
+        for index, arg in enumerate(command)
+    ]
+    print("-> argv: " + " ".join(shlex.quote(part) for part in parts), file=sys.stderr)
+
+
+def patch_log_shell_command(runner_script: Path, plan_path: str) -> str:
+    return shlex.join(
+        ["python3", str(runner_script), "patch-log", "--plan", plan_path, "--json", '{"step":"status"}']
+    )
+
+
+def command_log_path(adapter: Adapter, kind: str, directory: Path | None) -> Path:
+    root = directory if directory else adapter.log_root
+    return root / f"{adapter.name}-{kind}-{datetime.now():%Y%m%d-%H%M%S-%f}.log"
 
 
 # --- tickets, prompts, stdin -------------------------------------------------
@@ -88,10 +164,9 @@ def read_user_prompts(args: argparse.Namespace) -> list[str]:
         if not path.is_file():
             raise SystemExit(f"Prompt file not found: {path}")
         prompts.append(path.read_text(encoding="utf-8"))
-    if not sys.stdin.isatty():
-        stdin = sys.stdin.read()
-        if stdin.strip():
-            prompts.append(stdin)
+    stdin = read_stdin()
+    if stdin is not None:
+        prompts.append(stdin)
     return prompts
 
 
@@ -109,15 +184,7 @@ def existing_plan(plan_path: str) -> Path:
 class PlanRequest:
     ticket: str
     prompts: list[str]
-    paths: dict[str, str]
-
-    @property
-    def approved(self) -> Path:
-        return Path(self.paths["approvedPath"])
-
-    @property
-    def plan_dir(self) -> str:
-        return self.paths["planDir"]
+    paths: PlanPaths
 
 
 def resolve_plan_request(args: argparse.Namespace) -> PlanRequest:
@@ -138,7 +205,7 @@ def resolve_plan_request(args: argparse.Namespace) -> PlanRequest:
 
 def plan_prompt_values(request: PlanRequest, *, handoff_command: str) -> dict[str, str]:
     return {
-        **request.paths,
+        **request.paths.as_template_values(),
         "reportStyleCss": str(report_style_css()),
         "userRequest": "\n\n".join(request.prompts) or f"Research and plan {request.ticket}.",
         "handoffCommand": handoff_command,
@@ -149,13 +216,14 @@ def plan_user_prompt(ticket: str) -> str:
     return f"Plan {ticket} according to the workflow instructions."
 
 
-def after_plan(
+def handoff_when_approved(
     code: int,
     approved: Path,
     *,
     no_handoff: bool,
     handoff: Callable[[], int],
 ) -> int:
+    """After a planning run: hand off if the plan was approved, else say what is awaited."""
     if code == 0 and approved.is_file() and not no_handoff:
         return handoff()
     if code == 0 and not approved.is_file():
@@ -163,13 +231,21 @@ def after_plan(
     return code
 
 
-def write_prompt_values(
+@dataclass(frozen=True)
+class WriteContext:
+    """Template values for the write phase plus what the plan path implied."""
+
+    values: dict[str, str]
+    ticket: str | None
+    plan_dir: Path | None
+
+
+def write_context(
     plan_arg: str | None,
     prompts: list[str],
     *,
     patch_log_command: Callable[[str], str],
-) -> tuple[dict[str, str], str | None]:
-    """Template values for the write phase plus the ticket the plan path implies."""
+) -> WriteContext:
     values = {
         "planPath": "",
         "planDir": "",
@@ -179,7 +255,7 @@ def write_prompt_values(
         "patchLogCommand": patch_log_command(""),
     }
     if not plan_arg:
-        return values, None
+        return WriteContext(values=values, ticket=None, plan_dir=None)
     plan = existing_plan(plan_arg)
     context = plan_context_from_path(plan)
     ticket = context.pop("ticketId") or None
@@ -188,7 +264,7 @@ def write_prompt_values(
         "userRequest": "\n\n".join(prompts) or f"Implement the approved plan at {plan}.",
         "patchLogCommand": patch_log_command(str(plan)),
     }
-    return values, ticket
+    return WriteContext(values=values, ticket=ticket, plan_dir=plan.parent)
 
 
 def write_user_prompt(ticket: str | None) -> str:
@@ -215,6 +291,81 @@ def review_prompt_values(
     }
 
 
+# --- phase flows ------------------------------------------------------------------
+
+
+def plan_phase(
+    args: argparse.Namespace,
+    adapter: Adapter,
+    *,
+    run_phase: PhaseRunner,
+    handoff: Callable[[str], int],
+) -> int:
+    """Plan: resolve the ticket, render the plan prompt, run it, hand off when approved.
+
+    `handoff` is the runner's pinned writer launcher (`run_handoff_for`); this
+    function never chooses a writer.
+    """
+    request = resolve_plan_request(args)
+    ticket, paths = request.ticket, request.paths
+    if paths.approved.exists() and not args.replan:
+        print(f"-> Approved plan already exists: {paths.plan}")
+        return handoff(ticket) if not args.no_handoff else 0
+    if args.replan:
+        paths.approved.unlink(missing_ok=True)
+    write_meta(ticket)
+    prompt = render_system_prompt(
+        "plan", plan_prompt_values(request, handoff_command=f"{adapter.name}-handoff {ticket}")
+    )
+    code = run_phase(
+        PhaseInvocation(
+            phase="plan",
+            system_prompt=prompt,
+            user_prompt=plan_user_prompt(ticket),
+            log_path=command_log_path(adapter, "plan", paths.plan_dir),
+            plan_dir=paths.plan_dir,
+        )
+    )
+    return handoff_when_approved(
+        code, paths.approved, no_handoff=args.no_handoff, handoff=lambda: handoff(ticket)
+    )
+
+
+def write_phase(args: argparse.Namespace, adapter: Adapter, *, run_phase: PhaseRunner) -> int:
+    prompts = read_user_prompts(args)
+    context = write_context(
+        getattr(args, "plan", None), prompts, patch_log_command=adapter.patch_log_command
+    )
+    return run_phase(
+        PhaseInvocation(
+            phase="write",
+            system_prompt=render_system_prompt("write", context.values),
+            user_prompt=write_user_prompt(context.ticket),
+            log_path=command_log_path(adapter, "write", context.plan_dir),
+            plan_dir=context.plan_dir,
+        )
+    )
+
+
+def review_phase(args: argparse.Namespace, adapter: Adapter, *, run_phase: PhaseRunner) -> int:
+    prompts = read_user_prompts(args)
+    plan_path = review_plan_path(args)
+    plan_dir = Path(plan_path).parent if plan_path else None
+    prompt = render_system_prompt(
+        "review",
+        review_prompt_values(prompts, plan_path, review_evidence=adapter.review_evidence),
+    )
+    return run_phase(
+        PhaseInvocation(
+            phase="review",
+            system_prompt=prompt,
+            user_prompt=REVIEW_USER_PROMPT,
+            log_path=command_log_path(adapter, "review", plan_dir),
+            plan_dir=plan_dir,
+        )
+    )
+
+
 # --- output -------------------------------------------------------------------
 
 
@@ -235,7 +386,7 @@ def emit_stderr(text: str, log: TextIO | None) -> None:
 # --- child processes ----------------------------------------------------------
 
 
-def run_interactive(command: list[str], env: dict[str, str], *, harness: str) -> int:
+def run_interactive(command: list[str], env: dict[str, str], *, harness_label: str) -> int:
     # A TUI only attaches its keyboard handler to a read-write terminal descriptor.
     # Inheriting our own stdin gives it the same fd zsh gave us, which is what a bare
     # invocation gets. Reopening /dev/tty read-only produced a session that rendered
@@ -247,7 +398,7 @@ def run_interactive(command: list[str], env: dict[str, str], *, harness: str) ->
         tty = open("/dev/tty", "r+")
     except OSError as error:
         raise SystemExit(
-            f"Interactive {harness} needs a terminal, but stdin is not a TTY and "
+            f"Interactive {harness_label} needs a terminal, but stdin is not a TTY and "
             f"/dev/tty could not be opened: {error}"
         ) from error
     with tty:
@@ -258,7 +409,7 @@ def run_streamed(
     command: list[str],
     env: dict[str, str],
     *,
-    harness: str,
+    harness_label: str,
     log_path: Path | None,
     render_event: EventRenderer,
 ) -> int:
@@ -271,7 +422,7 @@ def run_streamed(
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log = log_path.open("a", encoding="utf-8")
-        log.write(f"\n--- {harness} run {datetime.now().isoformat()} ---\n")
+        log.write(f"\n--- {harness_label} run {datetime.now().isoformat()} ---\n")
     process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -284,7 +435,7 @@ def run_streamed(
     stderr_chunks: list[str] = []
     stderr_thread = threading.Thread(
         target=lambda: stderr_chunks.append(process.stderr.read()),
-        name=f"{harness}-stderr-drain",
+        name="stderr-drain",
         daemon=True,
     )
     stderr_thread.start()
@@ -329,28 +480,26 @@ def spawn_handoff(ticket: str, *, write_command: str) -> int:
     environment variable, or flag that lets one adapter start the other's writer.
     """
     paths = plan_paths(ticket)
-    plan = Path(paths["planPath"])
-    approved = Path(paths["approvedPath"])
-    if not plan.is_file():
-        raise SystemExit(f"Plan not found: {plan}")
-    if not approved.is_file():
-        raise SystemExit(f"Plan is not approved; missing {approved}")
-    meta = read_meta(paths)
+    if not paths.plan.is_file():
+        raise SystemExit(f"Plan not found: {paths.plan}")
+    if not paths.approved.is_file():
+        raise SystemExit(f"Plan is not approved; missing {paths.approved}")
+    meta = read_meta(paths.meta)
     if meta.get("ticketId") != ticket:
         raise SystemExit(
             f"Plan metadata ticket mismatch: expected {ticket}, found {meta.get('ticketId')!r}"
         )
     repo_root_value = meta.get("repoRoot")
     if not isinstance(repo_root_value, str) or not repo_root_value.strip():
-        raise SystemExit(f"Plan metadata has no repoRoot: {paths['metaPath']}")
+        raise SystemExit(f"Plan metadata has no repoRoot: {paths.meta}")
     repo_root = Path(repo_root_value).expanduser().resolve()
     if not repo_root.is_dir():
         raise SystemExit(f"Plan repository no longer exists: {repo_root}")
     if run_orca(["status", "--json"]).returncode != 0:
         print("-> Orca is unavailable; run manually:")
-        print(f"   {write_command} --plan '{plan}'")
+        print(f"   {write_command} --plan '{paths.plan}'")
         return EXIT_ORCA_DOWN
-    command = shlex.join([write_command, "--plan", str(plan)])
+    command = shlex.join([write_command, "--plan", str(paths.plan)])
     created = run_orca(
         [
             "terminal",
@@ -377,28 +526,26 @@ def handoff_ticket(args: argparse.Namespace) -> str:
 # --- status and implementation log ------------------------------------------
 
 
-def run_status(args: argparse.Namespace, *, log_glob: str) -> int:
+def status(args: argparse.Namespace, *, adapter: Adapter) -> int:
     ticket = validate_ticket(args.ticket)
     paths = plan_paths(ticket)
-    metadata: dict[str, Any] = {}
-    if Path(paths["metaPath"]).is_file():
-        metadata = read_meta(paths)
+    metadata: dict[str, Any] = read_meta(paths.meta) if paths.meta.is_file() else {}
     payload = {
-        **paths,
-        "repoRoot": metadata.get("repoRoot", paths["repoRoot"]),
+        **paths.as_template_values(),
+        "repoRoot": metadata.get("repoRoot", str(paths.repo_root)),
         "branch": metadata.get("branch"),
-        "hasPlan": Path(paths["planPath"]).is_file(),
-        "hasHtml": Path(paths["planHtmlPath"]).is_file(),
-        "approved": Path(paths["approvedPath"]).is_file(),
-        "hasImplementationLog": Path(paths["implementationLogPath"]).is_file(),
-        "logs": [str(path) for path in sorted(Path(paths["planDir"]).glob(log_glob))],
+        "hasPlan": paths.plan.is_file(),
+        "hasHtml": paths.plan_html.is_file(),
+        "approved": paths.approved.is_file(),
+        "hasImplementationLog": paths.implementation_log.is_file(),
+        "logs": [str(path) for path in sorted(paths.plan_dir.glob(f"{adapter.name}-*.log"))],
     }
     if args.json:
         print(json.dumps(payload, indent=2))
     else:
         print(f"Ticket: {ticket}")
-        print(f"Plan: {paths['planPath']} ({'present' if payload['hasPlan'] else 'missing'})")
-        print(f"HTML: {paths['planHtmlPath']} ({'present' if payload['hasHtml'] else 'missing'})")
+        print(f"Plan: {paths.plan} ({'present' if payload['hasPlan'] else 'missing'})")
+        print(f"HTML: {paths.plan_html} ({'present' if payload['hasHtml'] else 'missing'})")
         print(f"Approval: {'approved' if payload['approved'] else 'pending'}")
         print(f"Implementation log: {'present' if payload['hasImplementationLog'] else 'missing'}")
         print(f"Stream logs: {len(payload['logs'])}")
@@ -421,56 +568,88 @@ def patch_log(args: argparse.Namespace) -> int:
 
 # --- argv -----------------------------------------------------------------------
 
+# Shell-facing names for each subcommand; `{prefix}` is the adapter name.
+COMMAND_NAMES = {
+    "plan": "{prefix}-plan",
+    "write": "{prefix}-write",
+    "review": "{prefix}-review",
+    "handoff": "{prefix}-handoff",
+    "status": "{prefix}-plan-status",
+    "patch-log": "{prefix}-patch-log",
+}
+
 
 def _add_prompt_arguments(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--prompt-file")
+    command.add_argument("--prompt-file", metavar="PATH", help="read prompt text from a file")
     command.add_argument(
         "--prompt",
         dest="prompt_options",
         action="append",
         default=[],
-        help="Prompt text; use --prompt=-text when it begins with a dash",
+        metavar="TEXT",
+        help="prompt text; repeatable. Use --prompt=-text when it begins with a dash",
     )
-    command.add_argument("prompts", nargs="*")
+    command.add_argument("prompts", nargs="*", help="prompt text")
 
 
-def build_parser(prog: str, handlers: dict[str, CommandHandler]) -> argparse.ArgumentParser:
+def build_parser(
+    prefix: str,
+    handlers: dict[str, CommandHandler],
+    *,
+    notes: dict[str, str] | None = None,
+) -> argparse.ArgumentParser:
     """The six subcommands both adapters expose, wired to that adapter's handlers.
 
-    `handlers` maps plan/write/review/handoff/status/patch-log to callables. No
-    subcommand accepts a runner or harness selector.
+    `prefix` names the adapter (`pi`, `claude`) so `--help` shows the shell command
+    the user typed. `notes` adds an adapter-specific epilog per subcommand; this is
+    the only place harness-specific help text lives, so the shell wrappers carry
+    none. No subcommand accepts a runner or harness selector.
     """
-    root = argparse.ArgumentParser(prog=prog)
+    notes = notes or {}
+    root = argparse.ArgumentParser(prog=f"{prefix}-commands")
     commands = root.add_subparsers(dest="command", required=True)
 
-    plan = commands.add_parser("plan")
-    plan.add_argument("--ticket")
+    def subparser(name: str, description: str) -> argparse.ArgumentParser:
+        return commands.add_parser(
+            name,
+            prog=COMMAND_NAMES[name].format(prefix=prefix),
+            description=description,
+            epilog=notes.get(name),
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+
+    plan = subparser("plan", "Research and write plan.md + plan.html for a ticket, then hand off once approved.")
+    plan.add_argument(
+        "--ticket",
+        metavar="TICKET",
+        help="Jira ticket id (e.g. LOAN-12345); inferred from a Jira URL, the prompt, or the branch when omitted",
+    )
     _add_prompt_arguments(plan)
-    plan.add_argument("--no-handoff", action="store_true")
-    plan.add_argument("--replan", action="store_true")
+    plan.add_argument("--no-handoff", action="store_true", help="plan only; never start the writer")
+    plan.add_argument("--replan", action="store_true", help="clear the approval marker and plan again")
     plan.set_defaults(run=handlers["plan"])
 
-    write = commands.add_parser("write")
-    write.add_argument("--plan")
+    write = subparser("write", "Implement a request or an approved plan.")
+    write.add_argument("--plan", metavar="PATH", help="approved plan.md to implement")
     _add_prompt_arguments(write)
     write.set_defaults(run=handlers["write"])
 
-    review = commands.add_parser("review")
-    review.add_argument("--plan")
+    review = subparser("review", "Read-only review of the current branch, optionally against a plan.")
+    review.add_argument("--plan", metavar="PATH", help="approved plan.md to review against")
     _add_prompt_arguments(review)
     review.set_defaults(run=handlers["review"])
 
-    handoff = commands.add_parser("handoff")
-    handoff.add_argument("ticket", nargs="?")
+    handoff = subparser("handoff", f"Start {prefix}-write for an approved plan in an Orca terminal.")
+    handoff.add_argument("ticket", nargs="?", help="ticket id; inferred from the branch when omitted")
     handoff.set_defaults(run=handlers["handoff"])
 
-    status = commands.add_parser("status")
+    status = subparser("status", "Show plan artifacts and stream-mode logs for a ticket.")
     status.add_argument("ticket")
-    status.add_argument("--json", action="store_true")
+    status.add_argument("--json", action="store_true", help="machine-readable output")
     status.set_defaults(run=handlers["status"])
 
-    patch = commands.add_parser("patch-log")
-    patch.add_argument("--plan", required=True)
-    patch.add_argument("--json", required=True)
+    patch = subparser("patch-log", "Merge keys into plans/<TICKET>/implementation-log.json.")
+    patch.add_argument("--plan", required=True, metavar="PATH")
+    patch.add_argument("--json", required=True, metavar="OBJECT")
     patch.set_defaults(run=handlers["patch-log"])
     return root

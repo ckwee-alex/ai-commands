@@ -15,29 +15,101 @@ try:
         META_CORE_KEYS,
         PlanInputs,
         implementation_log_path_for_plan,
+        is_valid_ticket,
         merge_implementation_log,
         migrate_meta_extras_to_implementation_log,
         plan_context_from_path,
         plan_dir_for,
+        plan_paths,
         read_implementation_log,
+        read_meta,
         resolve_plan_inputs,
+        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
+        write_meta,
     )
 except ImportError:  # Direct execution from workflow/.
     from plan_store import (
         META_CORE_KEYS,
         PlanInputs,
         implementation_log_path_for_plan,
+        is_valid_ticket,
         merge_implementation_log,
         migrate_meta_extras_to_implementation_log,
         plan_context_from_path,
         plan_dir_for,
+        plan_paths,
         read_implementation_log,
+        read_meta,
         resolve_plan_inputs,
+        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
+        write_meta,
     )
+
+
+class TicketTests(unittest.TestCase):
+    def test_is_valid_ticket(self) -> None:
+        self.assertTrue(is_valid_ticket("LOAN-12345"))
+        self.assertFalse(is_valid_ticket("loan-12345"))
+        self.assertFalse(is_valid_ticket("LOAN"))
+
+    def test_resolve_ticket_prefers_explicit(self) -> None:
+        self.assertEqual(resolve_ticket("LOAN-1", ["LOAN-2"]), "LOAN-1")
+
+    def test_resolve_ticket_ignores_invalid_explicit(self) -> None:
+        self.assertEqual(resolve_ticket("nope", ["see LOAN-77 in notes"]), "LOAN-77")
+
+
+class PlanPathsTests(unittest.TestCase):
+    def test_every_artifact_sits_under_the_ticket_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
+                paths = plan_paths("LOAN-710")
+        plan_dir = (Path(tmp) / "plans" / "LOAN-710").resolve()
+        self.assertEqual(paths.plan_dir, plan_dir)
+        self.assertEqual(paths.plan, plan_dir / "plan.md")
+        self.assertEqual(paths.plan_html, plan_dir / "plan.html")
+        self.assertEqual(paths.approved, plan_dir / ".approved")
+        self.assertEqual(paths.meta, plan_dir / "meta.json")
+        self.assertEqual(paths.implementation_log, plan_dir / "implementation-log.json")
+        self.assertEqual(paths.store, "shared")
+
+    def test_template_values_are_the_camel_case_view(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
+                values = plan_paths("LOAN-711").as_template_values()
+        self.assertEqual(
+            set(values),
+            {
+                "ticketId", "planDir", "planPath", "planHtmlPath", "approvedPath",
+                "metaPath", "implementationLogPath", "repoRoot", "workflowHome", "store",
+            },
+        )
+        self.assertEqual(values["ticketId"], "LOAN-711")
+        self.assertTrue(values["approvedPath"].endswith("/LOAN-711/.approved"))
+        self.assertTrue(all(isinstance(v, str) for v in values.values()))
+
+    def test_write_meta_then_read_meta_round_trips_core_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
+                write_meta("LOAN-712")
+                paths = plan_paths("LOAN-712")
+                meta = read_meta(paths.meta)
+        self.assertEqual(meta["ticketId"], "LOAN-712")
+        self.assertEqual(meta["repoRoot"], str(paths.repo_root))
+        self.assertLessEqual(set(meta), META_CORE_KEYS)
+
+    def test_read_meta_reports_missing_and_malformed_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "meta.json"
+            with self.assertRaisesRegex(SystemExit, "not found"):
+                read_meta(missing)
+            missing.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "expected an object"):
+                read_meta(missing)
 
 
 class ResolvePlanInputsTests(unittest.TestCase):
@@ -106,6 +178,11 @@ class ResolvePlanInputsTests(unittest.TestCase):
                 prompt_file="/no/such/file.md",
             )
         self.assertIn("prompt file not found", str(ctx.exception))
+
+    def test_invalid_explicit_ticket(self) -> None:
+        with self.assertRaises(ValueError) as ctx:
+            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=[])
+        self.assertIn("not a valid ticket id", str(ctx.exception))
 
 
 class SharedWorkflowTests(unittest.TestCase):
