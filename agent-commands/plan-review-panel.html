@@ -1,0 +1,169 @@
+<!-- Plan review panel for agent-plan HTML output.
+     Required on <body>:
+       data-feedback-session="<sessionId from feedback_bridge.py register>"
+       data-feedback-prefix="[Plan feedback]"
+       data-plan-path="/absolute/or/relative/path/to/plan.md" (optional, for accept message)
+
+     READABILITY RULE: every color below is explicit. Orca's embedded browser can
+     report a dark color-scheme preference; UA defaults render white-on-white.
+-->
+<section id="orca-plan-review-panel">
+  <h2>Review this plan</h2>
+  <p class="hint">
+    Propose changes in the box below, or accept the plan to hand off to implementation.
+    Feedback routes to the planning agent terminal via the local Orca bridge.
+  </p>
+
+  <div class="plan-actions">
+    <button type="button" id="orca-plan-accept" class="accept">Accept plan &amp; hand off</button>
+    <button type="button" id="orca-plan-revise" class="ghost">Request revision (send below)</button>
+  </div>
+
+  <textarea id="orca-feedback-text" rows="5" placeholder="Propose changes, ask clarifying questions, or note risks to address before implementation…"></textarea>
+  <br />
+  <button type="button" id="orca-feedback-submit">Send feedback to planning agent</button>
+  <p id="orca-feedback-status" aria-live="polite"></p>
+</section>
+
+<style>
+  #orca-plan-review-panel {
+    color-scheme: light;
+    margin-top: 2.5rem;
+    padding: 22px 24px;
+    background: #FFFFFF;
+    color: #141413;
+    border: 1.5px solid #D1CFC5;
+    border-radius: 12px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  #orca-plan-review-panel h2 { margin: 0 0 4px; color: #141413; font-size: 20px; font-weight: 600; }
+  #orca-plan-review-panel .hint { margin: 0 0 16px; color: #87867F; font-size: 13px; }
+  #orca-plan-review-panel .plan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  #orca-plan-review-panel button {
+    font: inherit;
+    font-size: 14px;
+    border-radius: 8px;
+    padding: 9px 16px;
+    cursor: pointer;
+    border: none;
+  }
+  #orca-plan-review-panel button.accept {
+    color: #FFFFFF;
+    background: #788C5D;
+  }
+  #orca-plan-review-panel button.accept:hover { background: #657748; }
+  #orca-plan-review-panel button.ghost {
+    color: #141413;
+    background: #F0EEE6;
+    border: 1.5px solid #D1CFC5;
+  }
+  #orca-plan-review-panel button.ghost:hover { background: #E3DACC; }
+  #orca-plan-review-panel #orca-feedback-submit {
+    margin-top: 12px;
+    color: #FFFFFF;
+    background: #141413;
+  }
+  #orca-plan-review-panel #orca-feedback-submit:hover { background: #3D3D3A; }
+  #orca-plan-review-panel button:disabled { background: #87867F; cursor: default; }
+  #orca-feedback-text {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    color: #141413;
+    background: #FAF9F5;
+    border: 1.5px solid #D1CFC5;
+    border-radius: 8px;
+    padding: 10px 12px;
+    resize: vertical;
+  }
+  #orca-feedback-text::placeholder { color: #87867F; }
+  #orca-feedback-text:focus { outline: 2px solid #D97757; outline-offset: 1px; }
+  #orca-feedback-status { min-height: 1.3rem; margin: 10px 0 0; font-size: 13px; color: #87867F; }
+  #orca-feedback-status.ok { color: #788C5D; }
+  #orca-feedback-status.err { color: #B04A3F; }
+</style>
+
+<script>
+(function () {
+  const BRIDGE = "http://127.0.0.1:18743/feedback";
+  const acceptBtn = document.getElementById("orca-plan-accept");
+  const reviseBtn = document.getElementById("orca-plan-revise");
+  const submitBtn = document.getElementById("orca-feedback-submit");
+  const box = document.getElementById("orca-feedback-text");
+  const status = document.getElementById("orca-feedback-status");
+  const sessionId = document.body.dataset.feedbackSession || "";
+  const prefix = document.body.dataset.feedbackPrefix || "[Plan feedback]";
+  const planPath = document.body.dataset.planPath || "the plan file";
+
+  function setStatus(msg, kind) {
+    status.textContent = msg;
+    status.className = kind || "";
+  }
+
+  if (!sessionId) {
+    setStatus("Feedback unavailable: missing data-feedback-session on <body>.", "err");
+    acceptBtn.disabled = true;
+    reviseBtn.disabled = true;
+    submitBtn.disabled = true;
+    return;
+  }
+
+  async function sendFeedback(text) {
+    const trimmed = (text || "").trim();
+    if (!trimmed) {
+      setStatus("Type feedback first.", "err");
+      return false;
+    }
+    acceptBtn.disabled = true;
+    reviseBtn.disabled = true;
+    submitBtn.disabled = true;
+    setStatus("Sending…");
+    try {
+      const res = await fetch(BRIDGE, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, prefix, text: trimmed })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Bridge error");
+      setStatus("Sent to the planning agent terminal.", "ok");
+      box.value = "";
+      return true;
+    } catch (err) {
+      setStatus("Could not send. Is feedback-bridge running? " + err.message, "err");
+      return false;
+    } finally {
+      acceptBtn.disabled = false;
+      reviseBtn.disabled = false;
+      submitBtn.disabled = false;
+    }
+  }
+
+  acceptBtn.addEventListener("click", async () => {
+    const msg =
+      "[Plan approved] The implementation plan is approved at " +
+      planPath +
+      ". Update plan files if needed, write the approval marker file, confirm approval, and finish planning. Do not implement code in this session.";
+    await sendFeedback(msg);
+  });
+
+  reviseBtn.addEventListener("click", () => {
+    box.focus();
+    if (!box.value.trim()) {
+      box.value = "Please revise the plan: ";
+    }
+    setStatus("Edit the message above, then click Send feedback.", "");
+  });
+
+  submitBtn.addEventListener("click", async () => {
+    await sendFeedback(box.value);
+  });
+})();
+</script>
