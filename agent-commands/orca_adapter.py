@@ -89,7 +89,10 @@ def cmd_spawn_write(args: argparse.Namespace) -> int:
         raise SystemExit(f"plan not found: {plan_path}")
 
     if subprocess.run([ORCA_BIN, "status", "--json"], capture_output=True).returncode != 0:
-        raise SystemExit("orca is not running")
+        raise SystemExit(
+            "orca is not running; run manually: agent-write --plan "
+            f"'{plan_path}'"
+        )
 
     create = run_orca(
         [

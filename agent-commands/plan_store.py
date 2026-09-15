@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Plan store helpers for agent-commands (paths, ticket resolution, meta.json)."""
+"""Plan store — paths, ticket resolution, meta.json (library module)."""
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -24,18 +22,22 @@ def commands_home() -> Path:
 
 
 def plan_store_mode() -> str:
-    return os.environ.get("AGENT_PLAN_STORE", "documents")
+    return os.environ.get("AGENT_COMMANDS_PLAN_STORE", "documents")
+
+
+def is_valid_ticket(ticket: str) -> bool:
+    return bool(TICKET_RE.match(ticket))
 
 
 def plan_dir_for(ticket: str) -> Path:
     if plan_store_mode() == "repo":
         return Path("docs/plans") / ticket
     if plan_store_mode() != "documents":
-        raise SystemExit(f"unknown AGENT_PLAN_STORE={plan_store_mode()!r}")
+        raise ValueError(f"unknown AGENT_COMMANDS_PLAN_STORE={plan_store_mode()!r}")
     return commands_home() / "plans" / ticket
 
 
-def plan_context(ticket: str) -> dict:
+def plan_paths(ticket: str) -> dict[str, str]:
     plan_dir = plan_dir_for(ticket)
     plan_md = (plan_dir / "plan.md").resolve()
     return {
@@ -51,10 +53,10 @@ def plan_context(ticket: str) -> dict:
 
 
 def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
-    if explicit and TICKET_RE.match(explicit):
+    if explicit and is_valid_ticket(explicit):
         return explicit
     for arg in args:
-        if TICKET_RE.match(arg):
+        if is_valid_ticket(arg):
             return arg
         m = TICKET_IN_TEXT_RE.search(arg)
         if m:
@@ -75,7 +77,7 @@ def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
 
 
 def write_meta(ticket: str) -> None:
-    ctx = plan_context(ticket)
+    ctx = plan_paths(ticket)
     path = Path(ctx["metaPath"])
     path.parent.mkdir(parents=True, exist_ok=True)
     branch = subprocess.run(
@@ -97,37 +99,3 @@ def write_meta(ticket: str) -> None:
         except (json.JSONDecodeError, OSError):
             pass
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Plan store for agent-commands")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    p_ctx = sub.add_parser("context", help="print plan paths json for a ticket")
-    p_ctx.add_argument("ticket")
-    p_ctx.set_defaults(
-        func=lambda a: print(json.dumps(plan_context(a.ticket), indent=2)) or 0
-    )
-
-    p_res = sub.add_parser("resolve-ticket", help="resolve ticket from args")
-    p_res.add_argument("--ticket", default="")
-    p_res.add_argument("rest", nargs="*")
-    p_res.set_defaults(
-        func=lambda a: (
-            print(t)
-            if (t := resolve_ticket(a.ticket or None, a.rest))
-            else sys.exit(1)
-        )
-        or 0
-    )
-
-    p_meta = sub.add_parser("write-meta", help="write meta.json for ticket")
-    p_meta.add_argument("ticket")
-    p_meta.set_defaults(func=lambda a: write_meta(a.ticket) or 0)
-
-    args = parser.parse_args()
-    return args.func(args)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

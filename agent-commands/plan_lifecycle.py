@@ -13,7 +13,7 @@ from pathlib import Path
 
 from plan_store import (
     commands_home,
-    plan_context,
+    plan_paths,
     resolve_ticket,
     write_meta,
 )
@@ -38,7 +38,7 @@ class PlanContext:
 
     @classmethod
     def for_ticket(cls, ticket: str) -> PlanContext:
-        raw = plan_context(ticket)
+        raw = plan_paths(ticket)
         bridge_env = os.environ.get("ORCA_FEEDBACK_BRIDGE", "").strip()
         bridge = Path(bridge_env) if bridge_env else DEFAULT_BRIDGE
         return cls(
