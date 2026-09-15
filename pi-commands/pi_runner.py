@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import argparse
 import os
-import shlex
 import sys
-from datetime import datetime
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -26,32 +26,30 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from workflow.plan_store import write_meta
-from workflow.prompt_render import render_system_prompt
 from workflow.runner_common import (
-    REVIEW_USER_PROMPT,
     TRUTHY,
     WORKFLOW_USER_PROMPT,
-    after_plan,
+    Adapter,
+    PhaseInvocation,
     build_parser,
+    debug_argv,
     emit,
     handoff_ticket,
     patch_log,
-    plan_prompt_values,
-    plan_user_prompt,
-    read_user_prompts,
-    resolve_plan_request,
-    review_plan_path,
-    review_prompt_values,
+    patch_log_shell_command,
+    plan_phase,
+    resolve_commands_home,
+    review_phase,
     run_interactive,
     run_streamed,
     spawn_handoff,
-    write_prompt_values,
-    write_user_prompt,
+    status,
+    stream_mode,
+    write_phase,
 )
-from workflow.runner_common import run_status as _run_status
 
 HARNESS = "pi"
+HARNESS_LABEL = "Pi"
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PHASE_THINKING_DEFAULTS = {"plan": "high", "write": "medium", "review": "high"}
 # The provider is a constant, not a setting: pi-commands exists to run Pi through
@@ -73,18 +71,56 @@ REVIEW_EVIDENCE = (
 # in the runbook. Pi reads it directly, so argv carries no skill path and editing
 # that file is the whole change.
 
+# Adapter-specific --help epilogs. The shell wrapper delegates --help here, so
+# this is the only copy of the Pi-specific usage notes.
+HELP_NOTES = {
+    "plan": (
+        "Model/thinking: PI_PLAN_MODEL / PI_PLAN_THINKING in pi-commands/litellm.env.\n"
+        "Interactive on a TTY; PI_COMMANDS_FORCE_STREAM=1 or a non-TTY streams `--mode json`\n"
+        "events to plans/<TICKET>/pi-plan-*.log. Isolation and unsandboxed tools:\n"
+        "pi-commands/README.md."
+    ),
+    "write": "Model/thinking: PI_WRITE_MODEL / PI_WRITE_THINKING in pi-commands/litellm.env.",
+    "review": (
+        "Model/thinking: PI_REVIEW_MODEL / PI_REVIEW_THINKING in pi-commands/litellm.env.\n"
+        f"Runs Pi with `--tools {REVIEW_TOOLS}` — no bash, so no git/gh; Pi reviews the\n"
+        "working tree directly. Pi itself is unsandboxed (pi-commands/README.md)."
+    ),
+    "handoff": "Pinned: always starts pi-write for the approved plan.",
+}
+
 
 def commands_home() -> Path:
-    configured = os.environ.get("PI_COMMANDS_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "ai-commands" / "pi-commands")
+    return resolve_commands_home(os.environ.get("PI_COMMANDS_HOME", ""), "pi-commands")
 
 
 def use_stream_mode() -> bool:
-    forced = os.environ.get("PI_COMMANDS_FORCE_STREAM", "").lower()
-    return forced in TRUTHY or not sys.stdout.isatty()
+    return stream_mode(os.environ.get("PI_COMMANDS_FORCE_STREAM", ""))
+
+
+def patch_log_command(plan_path: str) -> str:
+    return patch_log_shell_command(commands_home() / "pi_runner.py", plan_path)
+
+
+def adapter() -> Adapter:
+    return Adapter(
+        name=HARNESS,
+        label=HARNESS_LABEL,
+        log_root=commands_home() / "logs",
+        patch_log_command=patch_log_command,
+        review_evidence=REVIEW_EVIDENCE,
+    )
 
 
 # --- LiteLLM configuration ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PhaseConfig:
+    """The gateway settings one phase needs, validated once at the entry point."""
+
+    model: str
+    thinking: str
 
 
 def _require_env(name: str, *, hint: str) -> str:
@@ -131,16 +167,16 @@ def phase_thinking(phase: str) -> str:
     return value
 
 
-def require_litellm_config(phase: str) -> None:
+def litellm_phase_config(phase: str) -> PhaseConfig:
     """Fail before any side effect (meta.json, logs, prompts) when config is missing.
 
     The URL is only consumed by models.json, and the key only by Pi's env
-    interpolation, but both must exist for the run to be able to succeed.
+    interpolation, but both must exist for the run to be able to succeed. Each
+    command calls this exactly once and threads the result through to `run_pi`.
     """
     litellm_base_url()
     litellm_virtual_key()
-    phase_model(phase)
-    phase_thinking(phase)
+    return PhaseConfig(model=phase_model(phase), thinking=phase_thinking(phase))
 
 
 # --- argv and environment -------------------------------------------------------
@@ -195,18 +231,6 @@ def pi_environment() -> dict[str, str]:
     }
 
 
-def debug_argv(command: list[str]) -> None:
-    if os.environ.get("PI_COMMANDS_DEBUG", "").lower() not in TRUTHY:
-        return
-    parts = [
-        f"<system-prompt:{len(arg)}-chars>"
-        if index and command[index - 1] == "--append-system-prompt"
-        else arg
-        for index, arg in enumerate(command)
-    ]
-    print("-> argv: " + " ".join(shlex.quote(part) for part in parts), file=sys.stderr)
-
-
 # --- stream events (schema: pi docs/json.md, AgentSessionEvent) -----------------
 
 
@@ -237,120 +261,67 @@ def render_stream_event(event: dict[str, Any], state: dict[str, bool], log: Text
 def run_pi(
     *,
     prompt: str,
-    phase: str,
+    config: PhaseConfig,
     log_path: Path | None = None,
     tools: str | None = None,
     user_prompt: str = WORKFLOW_USER_PROMPT,
 ) -> int:
-    require_litellm_config(phase)
-    model = phase_model(phase)
-    thinking = phase_thinking(phase)
     stream = use_stream_mode()
     command = build_pi_argv(
         binary=os.environ.get("PI_BIN", "pi"),
-        model=model,
-        thinking=thinking,
+        model=config.model,
+        thinking=config.thinking,
         system_prompt=prompt,
         user_prompt=user_prompt,
         tools=tools,
         stream=stream,
     )
-    debug_argv(command)
+    debug_argv(command, enabled=os.environ.get("PI_COMMANDS_DEBUG", "").lower() in TRUTHY)
     env = pi_environment()
     if not stream:
-        print(f"-> Interactive Pi ({PROVIDER}/{model}, thinking={thinking})")
-        return run_interactive(command, env, harness="Pi")
+        print(f"-> Interactive Pi ({PROVIDER}/{config.model}, thinking={config.thinking})")
+        return run_interactive(command, env, harness_label=HARNESS_LABEL)
     return run_streamed(
         command,
         env,
-        harness=HARNESS,
+        harness_label=HARNESS_LABEL,
         log_path=log_path,
         render_event=render_stream_event,
     )
 
 
-def patch_log_command(plan_path: str) -> str:
-    return shlex.join(
-        [
-            "python3",
-            str(commands_home() / "pi_runner.py"),
-            "patch-log",
-            "--plan",
-            plan_path,
-            "--json",
-            '{"step":"status"}',
-        ]
+def _run_phase(invocation: PhaseInvocation, *, config: PhaseConfig) -> int:
+    return run_pi(
+        prompt=invocation.system_prompt,
+        config=config,
+        log_path=invocation.log_path,
+        tools=REVIEW_TOOLS if invocation.phase == "review" else None,
+        user_prompt=invocation.user_prompt,
     )
-
-
-def command_log_path(kind: str, directory: str | Path | None = None) -> Path:
-    root = Path(directory) if directory else commands_home() / "logs"
-    return root / f"{HARNESS}-{kind}-{datetime.now():%Y%m%d-%H%M%S-%f}.log"
 
 
 # --- commands -------------------------------------------------------------------
 
 
 def run_plan(args: argparse.Namespace) -> int:
-    # First, before the plan store is consulted: every path through this function
-    # needs the gateway (a fresh plan runs Pi, an approved plan hands off to
+    # Config first, before the plan store is consulted: every path through the plan
+    # flow needs the gateway (a fresh plan runs Pi, an approved plan hands off to
     # pi-write, --replan unlinks .approved). A missing setting therefore fails
     # here, naming the variable, before any side effect or spawned terminal.
-    require_litellm_config("plan")
-    request = resolve_plan_request(args)
-    ticket = request.ticket
-    approved = request.approved
-    if approved.exists() and not args.replan:
-        print(f"-> Approved plan already exists: {request.paths['planPath']}")
-        return run_handoff_for(ticket) if not args.no_handoff else 0
-    if args.replan:
-        approved.unlink(missing_ok=True)
-    write_meta(ticket)
-    prompt = render_system_prompt(
-        "plan", plan_prompt_values(request, handoff_command=f"pi-handoff {ticket}")
-    )
-    code = run_pi(
-        prompt=prompt,
-        phase="plan",
-        log_path=command_log_path("plan", request.plan_dir),
-        user_prompt=plan_user_prompt(ticket),
-    )
-    return after_plan(
-        code,
-        approved,
-        no_handoff=args.no_handoff,
-        handoff=lambda: run_handoff_for(ticket),
+    config = litellm_phase_config("plan")
+    return plan_phase(
+        args, adapter(), run_phase=partial(_run_phase, config=config), handoff=run_handoff_for
     )
 
 
 def run_write(args: argparse.Namespace) -> int:
-    require_litellm_config("write")
-    prompts = read_user_prompts(args)
-    values, ticket = write_prompt_values(
-        getattr(args, "plan", None), prompts, patch_log_command=patch_log_command
-    )
-    return run_pi(
-        prompt=render_system_prompt("write", values),
-        phase="write",
-        log_path=command_log_path("write", values["planDir"] or None),
-        user_prompt=write_user_prompt(ticket),
-    )
+    config = litellm_phase_config("write")
+    return write_phase(args, adapter(), run_phase=partial(_run_phase, config=config))
 
 
 def run_review(args: argparse.Namespace) -> int:
-    require_litellm_config("review")
-    prompts = read_user_prompts(args)
-    plan_path = review_plan_path(args)
-    prompt = render_system_prompt(
-        "review", review_prompt_values(prompts, plan_path, review_evidence=REVIEW_EVIDENCE)
-    )
-    return run_pi(
-        prompt=prompt,
-        phase="review",
-        log_path=command_log_path("review", Path(plan_path).parent if plan_path else None),
-        tools=REVIEW_TOOLS,
-        user_prompt=REVIEW_USER_PROMPT,
-    )
+    config = litellm_phase_config("review")
+    return review_phase(args, adapter(), run_phase=partial(_run_phase, config=config))
 
 
 def run_handoff_for(ticket: str) -> int:
@@ -361,7 +332,7 @@ def run_handoff_for(ticket: str) -> int:
     here, in the terminal the user is looking at, so a missing PI_WRITE_MODEL is
     reported by name before any terminal is opened.
     """
-    require_litellm_config("write")
+    litellm_phase_config("write")
     return spawn_handoff(ticket, write_command="pi-write")
 
 
@@ -369,21 +340,18 @@ def run_handoff(args: argparse.Namespace) -> int:
     return run_handoff_for(handoff_ticket(args))
 
 
-def run_status(args: argparse.Namespace) -> int:
-    return _run_status(args, log_glob=f"{HARNESS}-*.log")
-
-
 def parser() -> argparse.ArgumentParser:
     return build_parser(
-        "pi-commands",
+        HARNESS,
         {
             "plan": run_plan,
             "write": run_write,
             "review": run_review,
             "handoff": run_handoff,
-            "status": run_status,
+            "status": partial(status, adapter=adapter()),
             "patch-log": patch_log,
         },
+        notes=HELP_NOTES,
     )
 
 

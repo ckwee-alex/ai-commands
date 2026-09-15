@@ -6,7 +6,7 @@ Pi coding agent on a remote LiteLLM gateway. Plans and templates: [`workflow/REA
 
 ## Commands
 
-Flags: `pi-plan --help` (and the sibling `--help` texts, answered by the wrapper without loading the gateway config). Defaults: `litellm.env.example`.
+Flags: `pi-plan --help` (and the sibling `--help` texts — the wrapper hands `--help` to `pi_runner.py` before loading the gateway config, so the runner's argparse is the one copy of the usage text). Defaults: `litellm.env.example`.
 
 | Command | Role |
 |---------|------|

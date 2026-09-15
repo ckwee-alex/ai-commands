@@ -21,49 +21,34 @@ from pi_runner import (
     PROVIDER,
     REVIEW_EVIDENCE,
     REVIEW_TOOLS,
+    PhaseConfig,
     build_pi_argv,
-    commands_home,
     litellm_base_url,
+    litellm_phase_config,
     litellm_virtual_key,
     parser,
     phase_model,
     phase_thinking,
     pi_environment,
     render_stream_event,
-    require_litellm_config,
     run_handoff_for,
     run_pi,
     run_plan,
     run_review,
-    run_status,
     run_write,
 )
 from workflow.plan_store import plan_paths
 from workflow.prompt_render import render_system_prompt
 from workflow.runner_common import patch_log
+from workflow.testing import LITELLM_ENV, approved_plan, env_without, rewrite_meta
 
 SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
 PI_ADAPTER_HOME = Path(__file__).resolve().parent
-LITELLM_ENV = {
-    "LITELLM_BASE_URL": "https://litellm.internal.example.com",
-    "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
-    "PI_PLAN_MODEL": "litellm-claude-sonnet",
-    "PI_PLAN_THINKING": "high",
-    "PI_WRITE_MODEL": "litellm-claude-sonnet",
-    "PI_WRITE_THINKING": "medium",
-    "PI_REVIEW_MODEL": "litellm-gpt-5",
-    "PI_REVIEW_THINKING": "high",
-}
 ADAPTER_ENV = {
     "AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME),
     "PI_COMMANDS_HOME": str(PI_ADAPTER_HOME),
     **LITELLM_ENV,
 }
-
-
-def _without(*names: str) -> dict[str, str]:
-    """A copy of os.environ minus the named keys, for patch.dict(..., clear=True)."""
-    return {k: v for k, v in os.environ.items() if k not in names}
 
 
 class ArgvConstructionTests(unittest.TestCase):
@@ -137,17 +122,17 @@ class ArgvConstructionTests(unittest.TestCase):
 
 class LiteLLMConfigTests(unittest.TestCase):
     def test_missing_base_url_fails_with_actionable_message(self) -> None:
-        with patch.dict(os.environ, _without("LITELLM_BASE_URL"), clear=True):
+        with patch.dict(os.environ, env_without("LITELLM_BASE_URL"), clear=True):
             with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
                 litellm_base_url()
 
     def test_missing_virtual_key_fails(self) -> None:
-        with patch.dict(os.environ, _without("LITELLM_VIRTUAL_KEY"), clear=True):
+        with patch.dict(os.environ, env_without("LITELLM_VIRTUAL_KEY"), clear=True):
             with self.assertRaisesRegex(SystemExit, "LITELLM_VIRTUAL_KEY"):
                 litellm_virtual_key()
 
     def test_missing_phase_model_fails(self) -> None:
-        with patch.dict(os.environ, _without("PI_PLAN_MODEL"), clear=True):
+        with patch.dict(os.environ, env_without("PI_PLAN_MODEL"), clear=True):
             with self.assertRaisesRegex(SystemExit, "PI_PLAN_MODEL"):
                 phase_model("plan")
 
@@ -158,7 +143,7 @@ class LiteLLMConfigTests(unittest.TestCase):
 
     def test_phase_thinking_defaults_match_readme(self) -> None:
         names = ("PI_PLAN_THINKING", "PI_WRITE_THINKING", "PI_REVIEW_THINKING")
-        with patch.dict(os.environ, _without(*names), clear=True):
+        with patch.dict(os.environ, env_without(*names), clear=True):
             self.assertEqual(phase_thinking("plan"), "high")
             self.assertEqual(phase_thinking("write"), "medium")
             self.assertEqual(phase_thinking("review"), "high")
@@ -168,28 +153,33 @@ class LiteLLMConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Invalid PI_WRITE_THINKING"):
                 phase_thinking("write")
 
-    def test_require_config_checks_every_setting_for_the_phase(self) -> None:
+    def test_phase_config_checks_every_setting_and_returns_the_route(self) -> None:
         with patch.dict(os.environ, LITELLM_ENV):
-            require_litellm_config("review")  # no raise
+            self.assertEqual(
+                litellm_phase_config("review"),
+                PhaseConfig(model="litellm-gpt-5", thinking="high"),
+            )
         for missing in ("LITELLM_BASE_URL", "LITELLM_VIRTUAL_KEY", "PI_REVIEW_MODEL"):
             with self.subTest(missing=missing):
-                env = {**_without(*LITELLM_ENV), **LITELLM_ENV}
+                env = {**env_without(*LITELLM_ENV), **LITELLM_ENV}
                 env.pop(missing)
                 with patch.dict(os.environ, env, clear=True):
                     with self.assertRaisesRegex(SystemExit, missing):
-                        require_litellm_config("review")
+                        litellm_phase_config("review")
 
 
 class FailEarlyTests(unittest.TestCase):
     """Missing gateway config must exit before any plan-store side effect."""
 
+    def _env(self, tmp: str) -> dict[str, str]:
+        return {
+            **env_without(*LITELLM_ENV),
+            "AI_WORKFLOW_HOME": tmp,
+            "PI_COMMANDS_HOME": str(PI_ADAPTER_HOME),
+        }
+
     def test_plan_with_missing_config_writes_no_meta_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            env = {
-                **_without(*LITELLM_ENV),
-                "AI_WORKFLOW_HOME": tmp,
-                "PI_COMMANDS_HOME": str(PI_ADAPTER_HOME),
-            }
             args = argparse.Namespace(
                 ticket="LOAN-960",
                 prompts=["plan it"],
@@ -199,23 +189,18 @@ class FailEarlyTests(unittest.TestCase):
                 replan=False,
             )
             with (
-                patch.dict(os.environ, env, clear=True),
+                patch.dict(os.environ, self._env(tmp), clear=True),
                 patch("workflow.runner_common.read_stdin", return_value=None),
                 patch("pi_runner.run_pi", side_effect=AssertionError("must not run")),
             ):
                 with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
                     run_plan(args)
-            self.assertFalse(Path(plan_paths("LOAN-960")["metaPath"]).exists())
+            self.assertFalse(plan_paths("LOAN-960").meta.exists())
 
     def test_replan_with_missing_config_keeps_the_approval_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            env = {
-                **_without(*LITELLM_ENV),
-                "AI_WORKFLOW_HOME": tmp,
-                "PI_COMMANDS_HOME": str(PI_ADAPTER_HOME),
-            }
-            with patch.dict(os.environ, env, clear=True):
-                approved = Path(plan_paths("LOAN-961")["approvedPath"])
+            with patch.dict(os.environ, self._env(tmp), clear=True):
+                approved = plan_paths("LOAN-961").approved
                 approved.parent.mkdir(parents=True)
                 approved.touch()
                 args = argparse.Namespace(
@@ -238,13 +223,8 @@ class FailEarlyTests(unittest.TestCase):
         # The approved-plan shortcut hands off to pi-write, which needs the gateway
         # too, so the config check must run before that branch is reached.
         with tempfile.TemporaryDirectory() as tmp:
-            env = {
-                **_without(*LITELLM_ENV),
-                "AI_WORKFLOW_HOME": tmp,
-                "PI_COMMANDS_HOME": str(PI_ADAPTER_HOME),
-            }
-            with patch.dict(os.environ, env, clear=True):
-                approved = Path(plan_paths("LOAN-962")["approvedPath"])
+            with patch.dict(os.environ, self._env(tmp), clear=True):
+                approved = plan_paths("LOAN-962").approved
                 approved.parent.mkdir(parents=True)
                 approved.touch()
                 args = argparse.Namespace(
@@ -272,9 +252,9 @@ class FailEarlyTests(unittest.TestCase):
                     prompts=["x"], prompt_options=[], prompt_file=None, plan=None
                 )
                 with (
-                    patch.dict(os.environ, _without(*LITELLM_ENV), clear=True),
+                    patch.dict(os.environ, env_without(*LITELLM_ENV), clear=True),
                     patch(
-                        "pi_runner.read_user_prompts",
+                        "workflow.runner_common.read_user_prompts",
                         side_effect=AssertionError("prompts read before config check"),
                     ),
                 ):
@@ -318,7 +298,7 @@ class EnvIsolationTests(unittest.TestCase):
 
 
 class ModelRoutingTests(unittest.TestCase):
-    def test_run_pi_routes_each_phase_to_its_own_model_and_thinking(self) -> None:
+    def test_each_phase_routes_to_its_own_model_and_thinking(self) -> None:
         for phase, expected_model, expected_thinking in (
             ("plan", "litellm-claude-sonnet", "high"),
             ("write", "litellm-claude-sonnet", "medium"),
@@ -335,7 +315,7 @@ class ModelRoutingTests(unittest.TestCase):
                     patch("pi_runner.build_pi_argv", return_value=["pi"]) as build,
                 ):
                     with self.assertRaises(RuntimeError):
-                        run_pi(prompt="SYSTEM", phase=phase)
+                        run_pi(prompt="SYSTEM", config=litellm_phase_config(phase))
                 self.assertEqual(build.call_args.kwargs["model"], expected_model)
                 self.assertEqual(build.call_args.kwargs["thinking"], expected_thinking)
                 self.assertNotIn("api_key", build.call_args.kwargs)
@@ -441,36 +421,31 @@ class ToolRestrictionCallSiteTests(unittest.TestCase):
         args = argparse.Namespace(prompts=["review it"], prompt_options=[], prompt_file=None, plan=None)
         with (
             patch.dict(os.environ, ADAPTER_ENV),
+            patch("workflow.runner_common.read_stdin", return_value=None),
             patch("pi_runner.run_pi", return_value=0) as run_pi_mock,
         ):
             self.assertEqual(run_review(args), 0)
         self.assertEqual(run_pi_mock.call_args.kwargs["tools"], REVIEW_TOOLS)
         self.assertIn("no shell", run_pi_mock.call_args.kwargs["prompt"])
 
+    def test_plan_and_write_are_not_tool_restricted(self) -> None:
+        args = argparse.Namespace(prompts=["implement it"], prompt_options=[], prompt_file=None, plan=None)
+        with (
+            patch.dict(os.environ, ADAPTER_ENV),
+            patch("workflow.runner_common.read_stdin", return_value=None),
+            patch("pi_runner.run_pi", return_value=0) as run_pi_mock,
+        ):
+            self.assertEqual(run_write(args), 0)
+        self.assertIsNone(run_pi_mock.call_args.kwargs["tools"])
+
 
 class HandoffTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "commands home"
-        self.home.mkdir()
         self.repo = self.home / "repo with spaces"
-        self.repo.mkdir()
-        self.plan_dir = self.home / "plans" / "LOAN-951"
-        self.plan_dir.mkdir(parents=True)
-        self.plan = self.plan_dir / "plan.md"
-        self.plan.write_text("# approved plan\n", encoding="utf-8")
-        (self.plan_dir / ".approved").touch()
-        (self.plan_dir / "meta.json").write_text(
-            json.dumps(
-                {
-                    "ticketId": "LOAN-951",
-                    "repoRoot": str(self.repo),
-                    "branch": "main",
-                    "store": "documents",
-                }
-            ),
-            encoding="utf-8",
-        )
+        self.repo.mkdir(parents=True)
+        self.plan = approved_plan(self.home, "LOAN-951", repo=self.repo)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -498,9 +473,7 @@ class HandoffTests(unittest.TestCase):
         )
 
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
-        metadata = json.loads((self.plan_dir / "meta.json").read_text(encoding="utf-8"))
-        metadata["ticketId"] = "LOAN-999"
-        (self.plan_dir / "meta.json").write_text(json.dumps(metadata), encoding="utf-8")
+        rewrite_meta(self.plan, ticketId="LOAN-999")
         with patch.dict(os.environ, self._env()):
             with self.assertRaisesRegex(SystemExit, "ticket mismatch"):
                 run_handoff_for("LOAN-951")
@@ -509,7 +482,7 @@ class HandoffTests(unittest.TestCase):
         # The spawned terminal runs pi-write, so PI_WRITE_MODEL is what it needs;
         # the failure is reported here, by name, before Orca is contacted.
         env = {
-            **_without(*LITELLM_ENV),
+            **env_without(*LITELLM_ENV),
             "PI_COMMANDS_HOME": str(self.home),
             "AI_WORKFLOW_HOME": str(self.home),
             **{k: v for k, v in LITELLM_ENV.items() if k != "PI_WRITE_MODEL"},
@@ -532,7 +505,7 @@ class ImplementationLogTests(unittest.TestCase):
 
 
 class StatusTests(unittest.TestCase):
-    def test_status_uses_pi_log_glob(self) -> None:
+    def test_status_lists_only_pi_logs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             plan_dir = home / "plans" / "LOAN-953"
@@ -540,7 +513,6 @@ class StatusTests(unittest.TestCase):
             (plan_dir / "pi-write-20260101-000000-000000.log").touch()
             (plan_dir / "claude-write-20260101-000000-000000.log").touch()
             stdout = StringIO()
-            args = argparse.Namespace(ticket="LOAN-953", json=True)
             with (
                 patch.dict(
                     os.environ,
@@ -548,7 +520,8 @@ class StatusTests(unittest.TestCase):
                 ),
                 redirect_stdout(stdout),
             ):
-                self.assertEqual(run_status(args), 0)
+                args = parser().parse_args(["status", "LOAN-953", "--json"])
+                self.assertEqual(args.run(args), 0)
             payload = json.loads(stdout.getvalue())
             self.assertEqual(len(payload["logs"]), 1)
             self.assertTrue(payload["logs"][0].endswith("pi-write-20260101-000000-000000.log"))
@@ -564,21 +537,31 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(hasattr(args, "runner"))
 
     def test_help_exits_zero_without_any_gateway_config(self) -> None:
-        with patch.dict(os.environ, _without(*LITELLM_ENV), clear=True):
+        with patch.dict(os.environ, env_without(*LITELLM_ENV), clear=True):
             with self.assertRaises(SystemExit) as ctx:
                 parser().parse_args(["plan", "--help"])
         self.assertEqual(ctx.exception.code, 0)
 
+    def test_help_names_the_shell_command_and_pi_settings(self) -> None:
+        stdout = StringIO()
+        with redirect_stdout(stdout), self.assertRaises(SystemExit):
+            parser().parse_args(["plan", "--help"])
+        text = stdout.getvalue()
+        self.assertIn("usage: pi-plan", text)
+        self.assertIn("--no-handoff", text)
+        self.assertIn("PI_PLAN_MODEL", text)
+
 
 @unittest.skipIf(shutil.which("zsh") is None, "zsh not available")
 class WrapperTests(unittest.TestCase):
-    """pi-commands.zsh must scope litellm.env to the pi child and answer --help itself."""
+    """pi-commands.zsh must scope litellm.env and PI_* to the pi child."""
 
     WRAPPER = PI_ADAPTER_HOME / "pi-commands.zsh"
 
-    def _zsh(self, script: str, home: Path) -> subprocess.CompletedProcess[str]:
+    def _zsh(self, script: str, home: Path | None) -> subprocess.CompletedProcess[str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LITELLM_", "PI_"))}
-        env["PI_COMMANDS_HOME"] = str(home)
+        if home is not None:
+            env["PI_COMMANDS_HOME"] = str(home)
         return subprocess.run(
             ["zsh", "-f", "-c", script],
             capture_output=True,
@@ -597,7 +580,15 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "unset")
 
-    def test_dispatch_hands_the_key_to_the_pi_child_only(self) -> None:
+    def test_sourcing_the_wrapper_defines_no_pi_variable_in_the_shell(self) -> None:
+        # README §Isolation: the interactive shell never holds LITELLM_*/PI_*.
+        result = self._zsh(
+            f'source "{self.WRAPPER}"; print -r -- ${{(k)parameters[(I)PI_*]}}', None
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "")
+
+    def test_dispatch_hands_the_key_and_home_to_the_pi_child_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             (home / "litellm.env").write_text("LITELLM_VIRTUAL_KEY=child-only\n", encoding="utf-8")
@@ -605,7 +596,8 @@ class WrapperTests(unittest.TestCase):
                 textwrap.dedent(
                     """\
                     import os, sys
-                    print(sys.argv[1], os.environ.get("LITELLM_VIRTUAL_KEY", "unset"))
+                    print(sys.argv[1], os.environ.get("LITELLM_VIRTUAL_KEY", "unset"),
+                          os.environ.get("PI_COMMANDS_HOME", "unset"))
                     """
                 ),
                 encoding="utf-8",
@@ -616,15 +608,22 @@ class WrapperTests(unittest.TestCase):
                 home,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["write child-only", "after:unset"])
+        self.assertEqual(
+            result.stdout.splitlines(), [f"write child-only {home}", "after:unset"]
+        )
 
-    def test_help_prints_usage_without_env_or_runner(self) -> None:
+    def test_help_is_answered_by_the_runner_without_loading_the_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            # A litellm.env whose sourcing would abort proves --help never reads it.
+            # The runner is symlinked so its repo-root lookup still resolves.
+            home = Path(tmp)
+            os.symlink(PI_ADAPTER_HOME / "pi_runner.py", home / "pi_runner.py")
+            (home / "litellm.env").write_text("exit 99\n", encoding="utf-8")
             result = self._zsh(
-                f'source "{self.WRAPPER}"; PI_COMMANDS_QUIET=1 pi-plan --help', Path(tmp)
+                f'source "{self.WRAPPER}"; PI_COMMANDS_QUIET=1 pi-plan --help', home
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Usage: pi-plan", result.stdout)
+        self.assertIn("usage: pi-plan", result.stdout)
         self.assertIn("--no-handoff", result.stdout)
 
 
