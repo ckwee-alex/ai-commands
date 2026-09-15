@@ -81,6 +81,7 @@ def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
 class PlanInputs:
     ticket: str | None
     prompts: list[str]
+    ticket_inferred: bool = False
 
 
 def resolve_plan_inputs(
@@ -111,10 +112,13 @@ def resolve_plan_inputs(
     if stdin_text is not None and stdin_text.strip():
         prompts = prompts + [stdin_text] if prompts else [stdin_text]
 
+    ticket_inferred = False
     if not ticket:
         ticket = resolve_ticket(None, prompts)
+        if ticket:
+            ticket_inferred = True
 
-    return PlanInputs(ticket=ticket, prompts=prompts)
+    return PlanInputs(ticket=ticket, prompts=prompts, ticket_inferred=ticket_inferred)
 
 
 def write_meta(ticket: str) -> None:

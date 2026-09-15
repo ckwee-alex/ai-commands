@@ -67,7 +67,7 @@ def run_plan(argv: list[str]) -> int:
         )
         return 1
 
-    if not (options.get("ticket") or "").strip():
+    if inputs.ticket_inferred:
         print(f"-> Resolved ticket ID: {ticket}")
 
     auto_handoff = not options.get("noHandoff")
@@ -78,7 +78,12 @@ def run_plan(argv: list[str]) -> int:
 
     if start.get("alreadyApproved"):
         if auto_handoff:
-            return run_handoff([ticket], quiet=bool(os.environ.get("AGENT_COMMANDS_QUIET")))
+            if not os.environ.get("AGENT_COMMANDS_QUIET"):
+                print(
+                    "hint: agent-handoff [TICKET]  ·  agent-handoff --help",
+                    file=sys.stderr,
+                )
+            return run_handoff([ticket], quiet=False)
         print(
             f"   Run agent-handoff {ticket} to spawn implementation, "
             f"or agent-plan --replan {ticket} to plan again."

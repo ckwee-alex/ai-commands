@@ -122,11 +122,18 @@ def _summary(state: str, agents: list[dict], artifacts: dict) -> str:
     return "No active run and no plan artifacts"
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Inspect agent-plan state for a ticket")
-    parser.add_argument("ticket")
+def run_status(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Inspect agent-plan state for a ticket",
+        add_help=False,
+    )
+    parser.add_argument("-h", "--help", action="store_true")
+    parser.add_argument("ticket", nargs="?")
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.help or not args.ticket:
+        return 2
+
     payload = plan_status(args.ticket)
     if args.json:
         print(json.dumps(payload, indent=2))
@@ -152,6 +159,10 @@ def main() -> int:
             for path in payload["runLogs"][-5:]:
                 print(f"  {path}")
     return 0
+
+
+def main() -> int:
+    return run_status(sys.argv[1:])
 
 
 if __name__ == "__main__":

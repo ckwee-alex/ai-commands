@@ -13,7 +13,7 @@
 export AGENT_COMMANDS_PLAN_STORE
 
 _agent_cmds_require_loaded() {
-    if ! typeset -f _agent_cmds_parse >/dev/null 2>&1; then
+    if ! typeset -f _agent_cmds_dispatch >/dev/null 2>&1; then
         echo "Error: agent-commands not loaded. Run: source ~/.zshrc" >&2
         return 1
     fi
@@ -117,45 +117,23 @@ Related: agent-plan [TICKET]   agent-write [--plan PATH] [prompt...]
 Set AGENT_COMMANDS_QUIET=1 to hide one-line hints.
 EOF
             ;;
+        agent-plan-status)
+            cat <<'EOF'
+Usage: agent-plan-status TICKET
+
+Show plan lifecycle state: artifacts, running cursor-agent PIDs (attached vs orphaned),
+bridge sessions, and stream-mode run logs.
+
+Options:
+  --json    Machine-readable output
+  -h, --help  Show this help
+
+Examples:
+  agent-plan-status LOAN-14770
+  agent-plan-status LOAN-14770 --json
+EOF
+            ;;
     esac
-}
-
-_agent_cmds_parse() {
-    python3 "${AGENT_COMMANDS_HOME}/cli_parse.py" "$@"
-}
-
-_agent_cmds_render_prompt() {
-    python3 "${AGENT_COMMANDS_HOME}/prompt_render.py" render "$@"
-}
-
-_agent_cmds_shell_json() {
-    python3 "${AGENT_COMMANDS_HOME}/shell_json.py" "$@"
-}
-
-_agent_cmds_apply_parse() {
-    local cmd="$1"
-    local parsed="$2"
-    if [[ "$(_agent_cmds_shell_json yes "$parsed" help)" == yes ]]; then
-        _agent_cmds_usage "$cmd"
-        return 2
-    fi
-    local error
-    error="$(_agent_cmds_shell_json error "$parsed")"
-    if [[ -n "$error" ]]; then
-        echo "$error" >&2
-        return 1
-    fi
-    return 0
-}
-
-_agent_cmds_load_prompts_from_parse() {
-    local parsed="$1"
-    reply=()
-    eval "$(_agent_cmds_shell_json prompts "$parsed")"
-}
-
-_agent_cmds_run_cursor_agent() {
-    python3 "${AGENT_COMMANDS_HOME}/cursor_dispatch.py" "$@"
 }
 
 _agent_cmds_dispatch() {
@@ -175,25 +153,7 @@ agent-handoff() {
 }
 
 agent-plan-status() {
-    _agent_cmds_require_loaded || return 1
-    local TICKET_ID="${1:-}"
-    if [[ -z "$TICKET_ID" ]]; then
-        cat <<'EOF' >&2
-Usage: agent-plan-status TICKET
-
-Show plan lifecycle state: artifacts, running cursor-agent PIDs (attached vs orphaned),
-bridge sessions, and stream-mode run logs.
-
-Options:
-  --json    Machine-readable output (via plan_status.py --json)
-
-Examples:
-  agent-plan-status LOAN-14770
-  agent-plan-status LOAN-14770 --json
-EOF
-        return 1
-    fi
-    python3 "${AGENT_COMMANDS_HOME}/plan_status.py" "$@"
+    _agent_cmds_dispatch status_runner.py agent-plan-status "$@"
 }
 
 agent-plan() {
@@ -202,47 +162,11 @@ agent-plan() {
 }
 
 agent-write() {
-    _agent_cmds_require_loaded || return 1
     _agent_cmds_hint "hint: agent-write [--plan PATH] [prompt...]  ·  agent-write --help"
-
-    local parsed
-    parsed="$(_agent_cmds_parse write "$@")" || return 1
-    _agent_cmds_apply_parse agent-write "$parsed" || return $?
-
-    local PLAN_PATH
-    local -a args=()
-    PLAN_PATH="$(_agent_cmds_shell_json option "$parsed" plan)"
-    _agent_cmds_load_prompts_from_parse "$parsed"
-    args=("${reply[@]}")
-
-    local WRITE_PROMPT_CONTENT
-    local -a render_args=(write)
-    if [[ -n "$PLAN_PATH" ]]; then
-        PLAN_PATH="${PLAN_PATH:a}"
-        render_args+=(--plan "$PLAN_PATH")
-        if [[ ${#args[@]} -eq 0 ]]; then
-            args=("Implement the specifications in ${PLAN_PATH}")
-        fi
-    fi
-    WRITE_PROMPT_CONTENT="$(_agent_cmds_render_prompt "${render_args[@]}")" || return 1
-
-    _agent_cmds_run_cursor_agent --model claude-sonnet-5-max "$WRITE_PROMPT_CONTENT" "${args[@]}"
+    _agent_cmds_dispatch write_runner.py agent-write "$@"
 }
 
 agent-review() {
-    _agent_cmds_require_loaded || return 1
     _agent_cmds_hint "hint: agent-review [prompt...]  ·  agent-review --help"
-
-    local parsed
-    parsed="$(_agent_cmds_parse review "$@")" || return 1
-    _agent_cmds_apply_parse agent-review "$parsed" || return $?
-
-    local -a args=()
-    _agent_cmds_load_prompts_from_parse "$parsed"
-    args=("${reply[@]}")
-
-    local PROMPT_CONTENT
-    PROMPT_CONTENT="$(_agent_cmds_render_prompt review)" || return 1
-
-    _agent_cmds_run_cursor_agent --model claude-opus-5-thinking-max "$PROMPT_CONTENT" "${args[@]}"
+    _agent_cmds_dispatch review_runner.py agent-review "$@"
 }
