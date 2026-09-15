@@ -33,9 +33,10 @@ Note both versions somewhere you will find them if you later report a Node/Pi co
 
 ```bash
 cp pi-commands/litellm.env.example pi-commands/litellm.env
+chmod 600 pi-commands/litellm.env
 ```
 
-Fill `LITELLM_BASE_URL`, `LITELLM_VIRTUAL_KEY`, and the aliases. Merge the `litellm` provider from `pi-commands/models.json.example` into `~/.pi/agent/models.json` after a timestamped backup of any existing file.
+The file holds the virtual key, so it is readable by you only. Fill `LITELLM_BASE_URL`, `LITELLM_VIRTUAL_KEY`, and the aliases. Merge the `litellm` provider from `pi-commands/models.json.example` into `~/.pi/agent/models.json` after a timestamped backup of any existing file.
 
 - `baseUrl` = `${LITELLM_BASE_URL}/v1`
 - each model `id` = the stage-1 alias
@@ -65,7 +66,17 @@ Discovery first — authenticated, not billable, and it proves URL, key, and ali
     | python3 -c 'import json,sys; print("\n".join(sorted(m["id"] for m in json.load(sys.stdin)["data"])))' )
 ```
 
-Both aliases must appear in that list. Then one minimal request per alias confirms routing (billable):
+A gateway `/health` that pings every model is also billable — use it as a one-off, not a cron.
+
+**Done when:** `/v1/models` lists both aliases.
+
+## 5. Pi readiness (billable)
+
+```bash
+pi --list-models litellm
+```
+
+The wizard confirms before this call (it contacts the gateway). Then one minimal request per alias confirms Pi itself can route through the gateway:
 
 ```bash
 ( set -a; source pi-commands/litellm.env; set +a
@@ -73,19 +84,7 @@ Both aliases must appear in that list. Then one minimal request per alias confir
   pi --provider litellm --model "$PI_MODEL_GPT"    -p "Say ok." )
 ```
 
-A gateway `/health` that pings every model is also billable — use it as a one-off, not a cron.
-
-**Done when:** `/v1/models` lists both aliases and both aliases return a short reply.
-
-## 5. Model listing
-
-```bash
-pi --list-models litellm
-```
-
-The wizard confirms before this call (it contacts the gateway).
-
-**Done when:** both aliases appear and are marked available.
+**Done when:** both aliases appear and are marked available in `--list-models`, and both return a short reply.
 
 ## 6. Source `pi-*`
 

@@ -94,65 +94,72 @@ _existing() {
   printf '%s' "$value"
 }
 
-# ask KEY "Prompt" — read a value into $KEY. Offers the existing .env value as
-# a default on re-runs (Enter keeps it). Visible input (non-secret).
-ask() {
-  local key="$1" prompt="$2" current input
+# _ask KEY "Prompt" [secret] — read a value into $KEY. Offers the existing .env
+# value as a default on re-runs (Enter keeps it). With a third argument the input
+# is hidden. `ask` and `ask_secret` are the two public spellings.
+_ask() {
+  local key="$1" prompt="$2" secret="${3:-}" current input
   current=$(_existing "$key" || true)
   if [[ -n "$current" ]]; then
     printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
   else
     printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
   fi
-  read -r input || true
-  [[ -z "$input" && -n "$current" ]] && input="$current"
-  printf -v "$key" '%s' "$input"
-}
-
-# ask_secret KEY "Prompt" — like ask, but input is hidden.
-ask_secret() {
-  local key="$1" prompt="$2" current input
-  current=$(_existing "$key" || true)
-  if [[ -n "$current" ]]; then
-    printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
+  if [[ -n "$secret" ]]; then
+    read -rs input || true
+    printf '\n'
   else
-    printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
+    read -r input || true
   fi
-  read -rs input || true
-  printf '\n'
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
 }
+ask()        { _ask "$1" "$2"; }
+ask_secret() { _ask "$1" "$2" secret; }
 
-# write_env KEY VALUE — upsert KEY=VALUE into ENV_FILE (creates it; replaces
-# any existing line). VALUE is shell-quoted so sourcing litellm.env cannot execute
-# metacharacters from user input. Idempotent.
-write_env() {
-  local key="$1" value="$2" tmp quoted
+# ask_number VAR "Prompt" DEFAULT — ask, fall back to DEFAULT on empty or
+# non-numeric input. Values are not persisted to ENV_FILE: they belong to
+# models.json, which stage 3 writes.
+ask_number() {
+  local key="$1" prompt="$2" default="$3"
+  ask "$key" "$prompt [$default]:"
+  if [[ ! "${!key}" =~ ^[0-9]+$ ]]; then
+    [[ -n "${!key}" ]] && warn "not a number — using $default"
+    printf -v "$key" '%s' "$default"
+  fi
+}
+
+# _upsert_env KEY RHS — replace or append the `KEY=RHS` line in ENV_FILE (creating
+# the file). RHS is written verbatim; the two public writers below decide how it
+# is quoted. Idempotent.
+_upsert_env() {
+  local key="$1" rhs="$2" tmp
   touch "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
   tmp=$(mktemp)
   grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
-  printf -v quoted '%q' "$value"
-  printf '%s=%s\n' "$key" "$quoted" >> "$tmp"
+  printf '%s=%s\n' "$key" "$rhs" >> "$tmp"
   mv "$tmp" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
   WRITTEN_ENV+=("$key")
   printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"
+}
+
+# write_env KEY VALUE — VALUE is %q-quoted so sourcing litellm.env cannot execute
+# metacharacters from user input.
+write_env() {
+  local quoted
+  printf -v quoted '%q' "$2"
+  _upsert_env "$1" "$quoted"
 }
 
 # write_env_ref KEY OTHER_KEY — write KEY=$OTHER_KEY (phase models reuse aliases).
 write_env_ref() {
-  local key="$1" ref="$2" tmp
-  if [[ ! "$ref" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
-    warn "skipped unsafe env reference $key -> $ref"
+  if [[ ! "$2" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
+    warn "skipped unsafe env reference $1 -> $2"
     return 1
   fi
-  touch "$ENV_FILE"
-  tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
-  printf '%s=$%s\n' "$key" "$ref" >> "$tmp"
-  mv "$tmp" "$ENV_FILE"
-  WRITTEN_ENV+=("$key")
-  printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"
+  _upsert_env "$1" "\$$2"
 }
 
 # finish — clear, then a closing summary of everything configured.
@@ -178,18 +185,6 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${REPO_ROOT}/pi-commands/litellm.env"
 MODELS_JSON="${HOME}/.pi/agent/models.json"
 SETTINGS_JSON="${HOME}/.pi/agent/settings.json"
-
-# ask_number VAR "Prompt" DEFAULT — ask, fall back to DEFAULT on empty or
-# non-numeric input. Values are not persisted to ENV_FILE: they belong to
-# models.json, which stage 3 writes.
-ask_number() {
-  local key="$1" prompt="$2" default="$3"
-  ask "$key" "$prompt [$default]:"
-  if [[ ! "${!key}" =~ ^[0-9]+$ ]]; then
-    [[ -n "${!key}" ]] && warn "not a number — using $default"
-    printf -v "$key" '%s' "$default"
-  fi
-}
 
 banner "Pi + LiteLLM setup"
 
@@ -352,7 +347,15 @@ else
   SKIPPED+=("discovery: curl -H 'Authorization: Bearer …' \$LITELLM_BASE_URL/v1/models")
 fi
 
-warn "Readiness sends a real, billable request to each model alias."
+# ── Stage 5: Pi readiness (confirm first, billable) ────────────────────────
+stage "Confirm Pi sees both aliases and can route through the gateway"
+if confirm "Run 'pi --list-models litellm' now? This contacts the gateway."; then
+  pi --list-models litellm || warn "pi --list-models litellm failed — re-check models.json"
+else
+  SKIPPED+=("pi --list-models litellm")
+fi
+
+warn "This sends a real, billable request to each model alias."
 if confirm "Send one minimal prompt to each of $PI_MODEL_CLAUDE and $PI_MODEL_GPT now?"; then
   # The key is scoped to each pi process's environment (no --api-key on argv);
   # pi resolves it through models.json's "$LITELLM_VIRTUAL_KEY" reference.
@@ -362,14 +365,6 @@ if confirm "Send one minimal prompt to each of $PI_MODEL_CLAUDE and $PI_MODEL_GP
     && say "$PI_MODEL_GPT responded." || warn "$PI_MODEL_GPT failed — see docs/pi-litellm-setup-runbook.md#8-troubleshooting"
 else
   SKIPPED+=("smoke-test both model aliases: pi --provider litellm --model <alias> -p 'Say ok.'")
-fi
-
-# ── Stage 5: confirm model listing (user-confirmed — talks to the gateway) ──
-stage "Confirm --list-models sees both aliases"
-if confirm "Run 'pi --list-models litellm' now? This contacts the gateway."; then
-  pi --list-models litellm || warn "pi --list-models litellm failed — re-check models.json"
-else
-  SKIPPED+=("pi --list-models litellm")
 fi
 
 # ── Stage 6: source the shell functions ─────────────────────────────────────

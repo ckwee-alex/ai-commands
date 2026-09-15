@@ -5,8 +5,9 @@ or writer selection."""
 
 from __future__ import annotations
 
+import ast
+import inspect
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -19,13 +20,6 @@ HOMES = {
     "CLAUDE_COMMANDS_HOME": str(ROOT / "claude-commands"),
     "PI_COMMANDS_HOME": str(ROOT / "pi-commands"),
 }
-LITELLM_ENV = {
-    "LITELLM_BASE_URL": "https://litellm.internal.example.com",
-    "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
-    "PI_PLAN_MODEL": "litellm-claude-sonnet",
-    "PI_WRITE_MODEL": "litellm-claude-sonnet",
-    "PI_REVIEW_MODEL": "litellm-gpt-5",
-}
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "claude-commands"))
 sys.path.insert(0, str(ROOT / "pi-commands"))
@@ -33,9 +27,94 @@ sys.path.insert(0, str(ROOT / "pi-commands"))
 from workflow import plan_store, runner_common  # noqa: E402
 from workflow.plan_store import plan_dir_for, report_style_css, workflow_home  # noqa: E402
 from workflow.prompt_render import render_system_prompt, system_prompts_dir  # noqa: E402
+from workflow.testing import LITELLM_ENV  # noqa: E402
 
-CLAUDE_SOURCE = (ROOT / "claude-commands" / "claude_runner.py").read_text(encoding="utf-8")
-PI_SOURCE = (ROOT / "pi-commands" / "pi_runner.py").read_text(encoding="utf-8")
+CLAUDE_RUNNER = ROOT / "claude-commands" / "claude_runner.py"
+PI_RUNNER = ROOT / "pi-commands" / "pi_runner.py"
+RUNNER_COMMON = ROOT / "workflow" / "runner_common.py"
+
+
+def environment_reads(source_path: Path) -> set[str]:
+    """Names read through os.environ / os.getenv in a module, by parsing its AST.
+
+    Covers `os.environ.get(KEY, ...)`, `os.environ[KEY]`, and `os.getenv(KEY)`. A
+    literal key contributes itself; an f-string key its literal prefix (`"PI_"` for
+    `f"PI_{x}_MODEL"`). A key held in a local variable is resolved from that
+    variable's assignments, and a key held in a function parameter from every
+    call site's argument, so `_require_env("LITELLM_BASE_URL")` is seen as a read
+    of LITELLM_BASE_URL. Anything still unresolved contributes "<dynamic>", which
+    no prefix check accepts. Parsing rather than grepping keeps this independent
+    of quote style or layout.
+    """
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    enclosing: dict[ast.AST, ast.FunctionDef] = {}
+    for function in functions.values():
+        for node in ast.walk(function):
+            enclosing[node] = function  # ast.walk is breadth-first: inner defs override
+
+    def literal_prefixes(expr: ast.AST, scope: ast.FunctionDef | None, depth: int) -> set[str]:
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            return {expr.value}
+        if isinstance(expr, ast.JoinedStr) and expr.values:
+            first = expr.values[0]
+            return {first.value} if isinstance(first, ast.Constant) else {"<dynamic>"}
+        if isinstance(expr, ast.Name) and scope is not None and depth < 4:
+            found: set[str] = set()
+            for node in ast.walk(scope):
+                if isinstance(node, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id == expr.id for target in node.targets
+                ):
+                    found |= literal_prefixes(node.value, scope, depth + 1)
+            positional = [arg.arg for arg in scope.args.args]
+            keyword_only = [arg.arg for arg in scope.args.kwonlyargs]
+            if expr.id in positional or expr.id in keyword_only:
+                for call in ast.walk(tree):
+                    if not (
+                        isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Name)
+                        and call.func.id == scope.name
+                    ):
+                        continue
+                    caller = enclosing.get(call)
+                    if expr.id in positional and positional.index(expr.id) < len(call.args):
+                        found |= literal_prefixes(
+                            call.args[positional.index(expr.id)], caller, depth + 1
+                        )
+                    for keyword in call.keywords:
+                        if keyword.arg == expr.id:
+                            found |= literal_prefixes(keyword.value, caller, depth + 1)
+            if found:
+                return found
+        return {"<dynamic>"}
+
+    def is_environ(node: ast.AST) -> bool:
+        return isinstance(node, ast.Attribute) and node.attr == "environ"
+
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        key: ast.AST | None = None
+        if isinstance(node, ast.Subscript) and is_environ(node.value):
+            key = node.slice
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args:
+            if node.func.attr == "get" and is_environ(node.func.value):
+                key = node.args[0]
+            elif node.func.attr == "getenv" and isinstance(node.func.value, ast.Name):
+                key = node.args[0]
+        if key is not None:
+            names |= literal_prefixes(key, enclosing.get(node), 0)
+    return names
+
+
+def imported_modules(source_path: Path) -> set[str]:
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+    return modules
 
 
 class SharedContractTests(unittest.TestCase):
@@ -49,9 +128,10 @@ class SharedContractTests(unittest.TestCase):
                 ticket = "LOAN-800"
                 expected = Path(tmp) / "plans" / ticket
                 self.assertEqual(plan_dir_for(ticket), expected)
-                # Both runners write plan metadata through the one shared store.
-                self.assertIs(claude_runner.write_meta, plan_store.write_meta)
-                self.assertIs(pi_runner.write_meta, plan_store.write_meta)
+                # Both runners drive the one shared plan flow, which owns write_meta.
+                self.assertIs(claude_runner.plan_phase, runner_common.plan_phase)
+                self.assertIs(pi_runner.plan_phase, runner_common.plan_phase)
+                self.assertIs(runner_common.write_meta, plan_store.write_meta)
 
     def test_both_adapters_use_the_workflow_stylesheet(self) -> None:
         with patch.dict(os.environ, HOMES):
@@ -79,20 +159,20 @@ class SharedContractTests(unittest.TestCase):
             plan.parent.mkdir(parents=True)
             plan.write_text("# approved\n", encoding="utf-8")
             with patch.dict(os.environ, HOMES):
-                claude_values, claude_ticket = runner_common.write_prompt_values(
+                claude_context = runner_common.write_context(
                     str(plan), ["implement it"], patch_log_command=claude_runner.patch_log_command
                 )
-                pi_values, pi_ticket = runner_common.write_prompt_values(
+                pi_context = runner_common.write_context(
                     str(plan), ["implement it"], patch_log_command=pi_runner.patch_log_command
                 )
-                claude = render_system_prompt("write", claude_values)
-                pi = render_system_prompt("write", pi_values)
-        self.assertEqual(claude_ticket, "LOAN-801")
-        self.assertEqual(pi_ticket, "LOAN-801")
+                claude = render_system_prompt("write", claude_context.values)
+                pi = render_system_prompt("write", pi_context.values)
+        self.assertEqual(claude_context.ticket, "LOAN-801")
+        self.assertEqual(pi_context.ticket, "LOAN-801")
         # Same template; only the patch-log command differs (each runner's own file).
         self.assertEqual(
-            claude.replace(claude_values["patchLogCommand"], "PATCH_LOG"),
-            pi.replace(pi_values["patchLogCommand"], "PATCH_LOG"),
+            claude.replace(claude_context.values["patchLogCommand"], "PATCH_LOG"),
+            pi.replace(pi_context.values["patchLogCommand"], "PATCH_LOG"),
             "both adapters must render the exact same template",
         )
         self.assertIn("claude_runner.py patch-log", claude)
@@ -134,6 +214,17 @@ class SharedContractTests(unittest.TestCase):
             for role in ("plan", "write", "review"):
                 self.assertTrue((system_prompts_dir() / f"{role}.md.tpl").is_file())
 
+    def test_help_is_owned_by_the_runners_not_the_shell_wrappers(self) -> None:
+        # The zsh wrappers must not carry a second copy of the usage text.
+        for wrapper in (
+            ROOT / "pi-commands" / "pi-commands.zsh",
+            ROOT / "claude-commands" / "claude-commands.zsh",
+        ):
+            with self.subTest(wrapper=wrapper.name):
+                text = wrapper.read_text(encoding="utf-8")
+                self.assertNotIn("Usage:", text)
+                self.assertNotIn("<<'EOF'", text)
+
 
 class CredentialIsolationTests(unittest.TestCase):
     """The two harnesses must never be able to leak the other's credentials."""
@@ -163,7 +254,6 @@ class CredentialIsolationTests(unittest.TestCase):
             {
                 **HOMES,
                 **LITELLM_ENV,
-                "PI_PLAN_THINKING": "high",
                 "CLAUDE_WRITE_MODEL": "sonnet",
             },
         ):
@@ -175,38 +265,51 @@ class CredentialIsolationTests(unittest.TestCase):
         self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
 
     def test_runners_never_import_each_other(self) -> None:
-        import_pi = re.compile(r"^\s*(?:from|import)\s+pi_runner\b", re.MULTILINE)
-        import_claude = re.compile(r"^\s*(?:from|import)\s+claude_runner\b", re.MULTILINE)
-        self.assertIsNone(import_pi.search(CLAUDE_SOURCE))
-        self.assertIsNone(import_claude.search(PI_SOURCE))
-        # No LITELLM_*/PI_* environment variable is ever read from claude_runner.py.
-        self.assertNotIn('os.environ.get("LITELLM_', CLAUDE_SOURCE)
-        self.assertNotIn('os.environ.get("PI_', CLAUDE_SOURCE)
+        self.assertNotIn("pi_runner", imported_modules(CLAUDE_RUNNER))
+        self.assertNotIn("claude_runner", imported_modules(PI_RUNNER))
+
+    def test_each_runner_reads_only_its_own_variable_prefixes(self) -> None:
+        claude_reads = environment_reads(CLAUDE_RUNNER)
+        self.assertTrue(claude_reads, "sanity: claude_runner reads some configuration")
+        for name in claude_reads:
+            with self.subTest(runner="claude", variable=name):
+                self.assertTrue(name.startswith("CLAUDE_"), f"claude_runner reads {name!r}")
+
+        pi_reads = environment_reads(PI_RUNNER)
+        self.assertTrue(pi_reads, "sanity: pi_runner reads some configuration")
+        for name in pi_reads:
+            with self.subTest(runner="pi", variable=name):
+                self.assertTrue(
+                    name.startswith(("PI_", "LITELLM_")), f"pi_runner reads {name!r}"
+                )
 
     def test_shared_plumbing_reads_no_harness_credentials(self) -> None:
-        common_source = (ROOT / "workflow" / "runner_common.py").read_text(encoding="utf-8")
-        for prefix in ("CLAUDE_", "LITELLM_", "PI_"):
-            self.assertNotIn(f'os.environ.get("{prefix}', common_source)
-            self.assertNotIn(f'os.environ["{prefix}', common_source)
+        for name in environment_reads(RUNNER_COMMON):
+            with self.subTest(variable=name):
+                self.assertFalse(
+                    name.startswith(("CLAUDE_", "LITELLM_", "PI_")) or name == "<dynamic>",
+                    f"runner_common reads {name!r}",
+                )
 
     def test_handoff_writer_is_fixed_per_adapter_not_selectable(self) -> None:
         import claude_runner
         import pi_runner
 
-        # Cross-runner --runner selection must be gone from both adapters.
-        self.assertNotIn("--runner", PI_SOURCE)
-        self.assertNotIn("--runner", CLAUDE_SOURCE)
-        # Each adapter pins its own writer at the call site and never names the other's.
-        self.assertIn('write_command="pi-write"', PI_SOURCE)
-        self.assertNotIn('write_command="claude-write"', PI_SOURCE)
-        self.assertIn('write_command="claude-write"', CLAUDE_SOURCE)
-        self.assertNotIn('write_command="pi-write"', CLAUDE_SOURCE)
-        for module in (claude_runner, pi_runner):
-            with self.subTest(module=module.__name__):
-                import inspect
-
+        for module, writer in ((pi_runner, "pi-write"), (claude_runner, "claude-write")):
+            with self.subTest(adapter=module.__name__):
+                # run_handoff_for takes the ticket and nothing else...
                 params = inspect.signature(module.run_handoff_for).parameters
                 self.assertEqual(list(params), ["ticket"])
+                # ...and always asks the shared spawner for its own writer.
+                with (
+                    patch.dict(os.environ, {**HOMES, **LITELLM_ENV}),
+                    patch(f"{module.__name__}.spawn_handoff", return_value=0) as spawn,
+                ):
+                    self.assertEqual(module.run_handoff_for("LOAN-802"), 0)
+                spawn.assert_called_once_with("LOAN-802", write_command=writer)
+                # No subcommand accepts a runner selector.
+                for argv in (["handoff", "LOAN-802"], ["write", "x"], ["plan", "--ticket", "LOAN-802"]):
+                    self.assertFalse(hasattr(module.parser().parse_args(argv), "runner"))
 
 
 class PlanRenderContractTests(unittest.TestCase):
