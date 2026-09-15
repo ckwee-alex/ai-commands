@@ -1,0 +1,41 @@
+# pi-commands
+
+Pi coding agent on a remote LiteLLM gateway. Plans and templates: [`workflow/README.md`](../workflow/README.md). Isolation, pinned handoff, wrapper source lines, rollback: [root README](../README.md). Gateway stages: [`docs/pi-litellm-setup-runbook.md`](../docs/pi-litellm-setup-runbook.md) or `scripts/setup-pi-litellm.sh`.
+
+**Done when (setup):** `pi-plan --help` prints usage with no `litellm.env` present, and with `litellm.env` missing a value, `pi-plan --ticket LOAN-1 x` exits naming the variable before it writes anything under `plans/`.
+
+## Commands
+
+Flags: `pi-plan --help` (and the sibling `--help` texts, answered by the wrapper without loading the gateway config). Defaults: `litellm.env.example`.
+
+| Command | Role |
+|---------|------|
+| `pi-plan` | Plan; model/thinking from `PI_PLAN_*` |
+| `pi-write` | Implement; `PI_WRITE_*` |
+| `pi-review` | Review; `PI_REVIEW_*`; `--tools read,grep,find,ls` |
+| `pi-handoff` | Pinned to `pi-write` for an approved plan |
+| `pi-plan-status` | Local lifecycle |
+
+```zsh
+pi-plan --ticket LOAN-12345 "Plan the requested change"
+pi-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+pi-review --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+pi-handoff LOAN-12345
+```
+
+## Unsandboxed
+
+Pi is unsandboxed: `pi-plan` and `pi-write` run tools with this shell's filesystem and network. `pi-review` runs Pi with the read-only allowlist `--tools read,grep,find,ls` — no `bash`, so no `git`/`gh` and no `/code-review`; the shared review template tells Pi to review the working tree directly (`{{reviewEvidence}}`). Acceptance for review prompt or tool-restriction changes: a **disposable** repository, then `git status` clean.
+
+## Env gotchas
+
+`litellm.env.example` is the variable list. These are the mismatches the file cannot see:
+
+- `LITELLM_BASE_URL` is the gateway **root**; `~/.pi/agent/models.json` `baseUrl` is `${LITELLM_BASE_URL}/v1`.
+- The virtual key is never placed on argv. Pi reads it from `models.json` `"apiKey": "$LITELLM_VIRTUAL_KEY"`, interpolated from the environment the wrapper gives the `pi-*` child. A `models.json` without that provider entry fails with an unknown-provider error, not an auth error.
+- `--provider litellm` is a constant. A `PI_PROVIDER` variable is ignored.
+- Shared `/skill-name` calls resolve through `~/.pi/agent/settings.json` `"skills": ["~/.claude/skills"]` (runbook stage 3 / wizard stage 3). That file is the one place skill paths live; a skill missing under Pi is a `settings.json` fix.
+- Interactive on a TTY; stream (`--print --mode json`) when non-TTY or `PI_COMMANDS_FORCE_STREAM=1`. Logs: `pi-{plan,write,review}-*.log`.
+- `PI_COMMANDS_DEBUG=1` prints argv on stderr with the system prompt redacted. No secret is on argv to redact.
+
+Tests: [root README](../README.md) Tests. Live gateway calls stay in the runbook.
