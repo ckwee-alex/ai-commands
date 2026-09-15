@@ -17,8 +17,7 @@ TICKET_IN_TEXT_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
 
 
 def commands_home() -> Path:
-    legacy = os.environ.get("AGENT_PLAN_WRITE_HOME", "").strip()
-    base = os.environ.get("AGENT_COMMANDS_HOME", "").strip() or legacy or str(
+    base = os.environ.get("AGENT_COMMANDS_HOME", "").strip() or str(
         Path.home() / "Documents" / "agent-commands"
     )
     return Path(base)
