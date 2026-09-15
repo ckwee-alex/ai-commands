@@ -15,9 +15,8 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shlex
 import sys
-from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -25,32 +24,30 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from workflow.plan_store import write_meta
-from workflow.prompt_render import render_system_prompt
 from workflow.runner_common import (
-    REVIEW_USER_PROMPT,
     TRUTHY,
     WORKFLOW_USER_PROMPT,
-    after_plan,
+    Adapter,
+    PhaseInvocation,
     build_parser,
+    debug_argv,
     emit,
     handoff_ticket,
     patch_log,
-    plan_prompt_values,
-    plan_user_prompt,
-    read_user_prompts,
-    resolve_plan_request,
-    review_plan_path,
-    review_prompt_values,
+    patch_log_shell_command,
+    plan_phase,
+    resolve_commands_home,
+    review_phase,
     run_interactive,
     run_streamed,
     spawn_handoff,
-    write_prompt_values,
-    write_user_prompt,
+    status,
+    stream_mode,
+    write_phase,
 )
-from workflow.runner_common import run_status as _run_status
 
 HARNESS = "claude"
+HARNESS_LABEL = "Claude Code"
 # Claude Code accepts `auto` or 100k-1M. The 100k floor compacts so aggressively that a
 # session thrashes after its first file read, blocking input for minutes at a time.
 AUTOCOMPACT_DEFAULT = "auto"
@@ -68,22 +65,42 @@ PERMISSION_MODES = {
 # prompting while deny rules still apply. `acceptEdits` covers edits but not Bash, which
 # stalls a planning run on things like `find -exec`. Review stays read-only.
 PERMISSION_MODE_DEFAULTS = {"plan": "auto", "write": "auto", "review": "plan"}
+MODEL_DEFAULTS = {"plan": "sonnet", "write": "sonnet", "review": "opus"}
+EFFORT_DEFAULTS = {"plan": "high", "write": "medium", "review": "high"}
 # Claude Code's `plan` permission mode still allows read-only Bash, so the review
 # can inspect the real diff.
 REVIEW_EVIDENCE = (
     "Invoke `/code-review`. Inspect `gh stack view`, the complete relevant diff, the "
     "approved plan when supplied, and repository conventions."
 )
+HELP_NOTES = {
+    "plan": "Defaults: Sonnet, high effort, `auto` permission. Override with CLAUDE_PLAN_MODEL,\nCLAUDE_PLAN_EFFORT, CLAUDE_PERMISSION_MODE, CLAUDE_AUTOCOMPACT (claude-commands/README.md).",
+    "write": "Defaults: Sonnet, medium effort, `auto` permission (CLAUDE_WRITE_MODEL / CLAUDE_WRITE_EFFORT).",
+    "review": "Defaults: Opus, high effort, `plan` permission — read-only (CLAUDE_REVIEW_MODEL / CLAUDE_REVIEW_EFFORT).",
+    "handoff": "Pinned: always starts claude-write for the approved plan.",
+}
 
 
 def commands_home() -> Path:
-    configured = os.environ.get("CLAUDE_COMMANDS_HOME", "").strip()
-    return Path(configured or Path.home() / "Documents" / "ai-commands" / "claude-commands")
+    return resolve_commands_home(os.environ.get("CLAUDE_COMMANDS_HOME", ""), "claude-commands")
 
 
 def use_stream_mode() -> bool:
-    forced = os.environ.get("CLAUDE_COMMANDS_FORCE_STREAM", "").lower()
-    return forced in TRUTHY or not sys.stdout.isatty()
+    return stream_mode(os.environ.get("CLAUDE_COMMANDS_FORCE_STREAM", ""))
+
+
+def patch_log_command(plan_path: str) -> str:
+    return patch_log_shell_command(commands_home() / "claude_runner.py", plan_path)
+
+
+def adapter() -> Adapter:
+    return Adapter(
+        name=HARNESS,
+        label=HARNESS_LABEL,
+        log_root=commands_home() / "logs",
+        patch_log_command=patch_log_command,
+        review_evidence=REVIEW_EVIDENCE,
+    )
 
 
 # --- session knobs -------------------------------------------------------------
@@ -179,18 +196,6 @@ def build_claude_argv(
     return argv
 
 
-def debug_argv(command: list[str]) -> None:
-    if os.environ.get("CLAUDE_COMMANDS_DEBUG", "").lower() not in TRUTHY:
-        return
-    parts = [
-        f"<system-prompt:{len(arg)}-chars>"
-        if index and command[index - 1] == "--append-system-prompt"
-        else arg
-        for index, arg in enumerate(command)
-    ]
-    print("-> argv: " + " ".join(shlex.quote(part) for part in parts), file=sys.stderr)
-
-
 # --- stream events ----------------------------------------------------------------
 
 
@@ -257,103 +262,46 @@ def run_claude(
         additional_dirs=additional_dirs,
         stream=stream,
     )
-    debug_argv(command)
+    debug_argv(command, enabled=os.environ.get("CLAUDE_COMMANDS_DEBUG", "").lower() in TRUTHY)
     env = claude_environment()
     if not stream:
         print(f"-> Interactive Claude Code ({model}, effort={effort}, mode={permission_mode})")
-        return run_interactive(command, env, harness="Claude Code")
+        return run_interactive(command, env, harness_label=HARNESS_LABEL)
     return run_streamed(
         command,
         env,
-        harness=HARNESS,
+        harness_label=HARNESS_LABEL,
         log_path=log_path,
         render_event=render_stream_event,
     )
 
 
-def patch_log_command(plan_path: str) -> str:
-    return shlex.join(
-        [
-            "python3",
-            str(commands_home() / "claude_runner.py"),
-            "patch-log",
-            "--plan",
-            plan_path,
-            "--json",
-            '{"step":"status"}',
-        ]
+def _run_phase(invocation: PhaseInvocation) -> int:
+    phase = invocation.phase.upper()
+    return run_claude(
+        prompt=invocation.system_prompt,
+        model=os.environ.get(f"CLAUDE_{phase}_MODEL", MODEL_DEFAULTS[invocation.phase]),
+        effort=os.environ.get(f"CLAUDE_{phase}_EFFORT", EFFORT_DEFAULTS[invocation.phase]),
+        permission_mode=permission_mode(invocation.phase),
+        log_path=invocation.log_path,
+        additional_dirs=[str(invocation.plan_dir)] if invocation.plan_dir else None,
+        user_prompt=invocation.user_prompt,
     )
-
-
-def command_log_path(kind: str, directory: str | Path | None = None) -> Path:
-    root = Path(directory) if directory else commands_home() / "logs"
-    return root / f"{HARNESS}-{kind}-{datetime.now():%Y%m%d-%H%M%S-%f}.log"
 
 
 # --- commands -------------------------------------------------------------------
 
 
 def run_plan(args: argparse.Namespace) -> int:
-    request = resolve_plan_request(args)
-    ticket = request.ticket
-    approved = request.approved
-    if approved.exists() and not args.replan:
-        print(f"-> Approved plan already exists: {request.paths['planPath']}")
-        return run_handoff_for(ticket) if not args.no_handoff else 0
-    if args.replan:
-        approved.unlink(missing_ok=True)
-    write_meta(ticket)
-    prompt = render_system_prompt(
-        "plan", plan_prompt_values(request, handoff_command=f"claude-handoff {ticket}")
-    )
-    code = run_claude(
-        prompt=prompt,
-        model=os.environ.get("CLAUDE_PLAN_MODEL", "sonnet"),
-        effort=os.environ.get("CLAUDE_PLAN_EFFORT", "high"),
-        permission_mode=permission_mode("plan"),
-        log_path=command_log_path("plan", request.plan_dir),
-        additional_dirs=[request.plan_dir],
-        user_prompt=plan_user_prompt(ticket),
-    )
-    return after_plan(
-        code,
-        approved,
-        no_handoff=args.no_handoff,
-        handoff=lambda: run_handoff_for(ticket),
-    )
+    return plan_phase(args, adapter(), run_phase=_run_phase, handoff=run_handoff_for)
 
 
 def run_write(args: argparse.Namespace) -> int:
-    prompts = read_user_prompts(args)
-    values, ticket = write_prompt_values(
-        getattr(args, "plan", None), prompts, patch_log_command=patch_log_command
-    )
-    return run_claude(
-        prompt=render_system_prompt("write", values),
-        model=os.environ.get("CLAUDE_WRITE_MODEL", "sonnet"),
-        effort=os.environ.get("CLAUDE_WRITE_EFFORT", "medium"),
-        permission_mode=permission_mode("write"),
-        log_path=command_log_path("write", values["planDir"] or None),
-        additional_dirs=[values["planDir"]] if values["planDir"] else None,
-        user_prompt=write_user_prompt(ticket),
-    )
+    return write_phase(args, adapter(), run_phase=_run_phase)
 
 
 def run_review(args: argparse.Namespace) -> int:
-    prompts = read_user_prompts(args)
-    plan_path = review_plan_path(args)
-    prompt = render_system_prompt(
-        "review", review_prompt_values(prompts, plan_path, review_evidence=REVIEW_EVIDENCE)
-    )
-    return run_claude(
-        prompt=prompt,
-        model=os.environ.get("CLAUDE_REVIEW_MODEL", "opus"),
-        effort=os.environ.get("CLAUDE_REVIEW_EFFORT", "high"),
-        permission_mode=permission_mode("review"),
-        log_path=command_log_path("review", Path(plan_path).parent if plan_path else None),
-        additional_dirs=[str(Path(plan_path).parent)] if plan_path else None,
-        user_prompt=REVIEW_USER_PROMPT,
-    )
+    return review_phase(args, adapter(), run_phase=_run_phase)
 
 
 def run_handoff_for(ticket: str) -> int:
@@ -365,21 +313,18 @@ def run_handoff(args: argparse.Namespace) -> int:
     return run_handoff_for(handoff_ticket(args))
 
 
-def run_status(args: argparse.Namespace) -> int:
-    return _run_status(args, log_glob=f"{HARNESS}-*.log")
-
-
 def parser() -> argparse.ArgumentParser:
     return build_parser(
-        "claude-commands",
+        HARNESS,
         {
             "plan": run_plan,
             "write": run_write,
             "review": run_review,
             "handoff": run_handoff,
-            "status": run_status,
+            "status": partial(status, adapter=adapter()),
             "patch-log": patch_log,
         },
+        notes=HELP_NOTES,
     )
 
 
