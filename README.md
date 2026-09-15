@@ -1,19 +1,55 @@
 # AI commands
 
-One repository for the Cursor and Claude Code workflow adapters plus the shared plan contract.
+Two isolated adapters over one plan contract.
 
+| Path | Reach when |
+|------|------------|
+| [`workflow/README.md`](workflow/README.md) | Editing templates, plan.md / plan.html, or the plan store |
+| [`claude-commands/README.md`](claude-commands/README.md) | Running `claude-*` on Claude Enterprise |
+| [`pi-commands/README.md`](pi-commands/README.md) | Running `pi-*` on LiteLLM |
+| [`docs/pi-litellm-setup-runbook.md`](docs/pi-litellm-setup-runbook.md) | Configuring the gateway by hand |
+| [`scripts/setup-pi-litellm.sh`](scripts/setup-pi-litellm.sh) | Walking those same stages interactively |
+
+Canonical layout: `claude-commands/`, `pi-commands/`, `workflow/` (templates, `plan_store.py`, `runner_common.py`, `report-style.css`, gitignored `plans/<TICKET>/`). Paths are used as written.
+
+## Isolation
+
+This section is the single home for the credential boundary; the adapter READMEs and runbook point here.
+
+- `claude-commands.zsh` reads no config file. `claude-*` runs on the Claude Enterprise login.
+- `pi-commands.zsh` sources `pi-commands/litellm.env` **inside the `pi-*` dispatch subshell only**. The interactive shell never holds `LITELLM_*`/`PI_*`, so nothing else you start from it inherits the virtual key. `--help` is answered before the file is read.
+- Each **child** also drops the other's variables: Claude drops `LITELLM_*`/`PI_*`, Pi drops `CLAUDE_*`/`ANTHROPIC_*` (Pi reaches Anthropic only through the gateway, so a personal key has no use there).
+- The virtual key never appears on a process argv; Pi reads it from `~/.pi/agent/models.json` (`"apiKey": "$LITELLM_VIRTUAL_KEY"`).
+- **Pinned handoff:** `claude-handoff` starts `claude-write`; `pi-handoff` starts `pi-write`. There is no runner selector.
+
+## Setup
+
+```zsh
+[[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
+[[ -f "$HOME/Documents/ai-commands/pi-commands/pi-commands.zsh" ]] && source "$HOME/Documents/ai-commands/pi-commands/pi-commands.zsh"
 ```
-ai-commands/
-  agent-commands/   Cursor adapter (agent-plan, agent-write, agent-review, …)
-  claude-commands/  Claude Code adapter (claude-plan, claude-write, …)
-  workflow/         Shared house rules, plan store, and stylesheet
-    house-rules/
-    plan_store.py
-    report-style.css
-    plans/<TICKET>/
+
+This is the source line for both wrappers (replaces any `agent-commands.zsh` source). Claude is ready after reload. Pi needs the wizard or the runbook.
+
+**Done when:** `claude-plan --help` and `pi-plan --help` both print usage; neither needs `litellm.env`.
+
+## Rollback
+
+Pi only: [runbook § Rollback](docs/pi-litellm-setup-runbook.md#rollback) — empty `litellm.env`, restore the `models.json` backup, drop the `pi-commands.zsh` source line. Claude has nothing to roll back; remove its source line to stop using it.
+
+## Tests
+
+Offline — no Claude, Pi, or LiteLLM network calls.
+
+```zsh
+python3 test_shared_contract.py
+python3 claude-commands/test_claude_runner.py
+python3 pi-commands/test_pi_runner.py
+python3 workflow/test_plan_store.py
+python3 workflow/test_prompt_render.py
+python3 workflow/test_runner_common.py
+python3 workflow/test_automation_prompts.py
+python3 workflow/test_render_digest.py
 ```
 
-All code and configuration use these canonical paths directly. There are no
-compatibility symlinks or legacy path fallbacks.
-
-Ticket plans under `workflow/plans/` are local data and are gitignored.
+**Done when:** every command exits 0.
