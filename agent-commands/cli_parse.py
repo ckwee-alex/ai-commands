@@ -110,7 +110,9 @@ def main() -> int:
     command = sys.argv[1]
     payload = parse_command(command, sys.argv[2:])
     print(json.dumps(payload, indent=2))
-    return 1 if payload.get("error") else 0
+    # Parse errors travel in the payload; a non-zero exit here would short-circuit
+    # the caller before it reports them.
+    return 0
 
 
 if __name__ == "__main__":

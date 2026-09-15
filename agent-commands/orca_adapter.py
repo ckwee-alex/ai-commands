@@ -17,6 +17,9 @@ from pathlib import Path
 
 DEFAULT_BRIDGE = Path.home() / "Documents" / "orca-feedback-bridge" / "feedback_bridge.py"
 ORCA_BIN = os.environ.get("ORCA_BIN") or "orca"
+# Callers treat this as "skip the handoff", not as a failure. Keep in sync with
+# agent-commands.zsh.
+EXIT_ORCA_DOWN = 3
 
 
 def bridge_script() -> Path:
@@ -89,10 +92,8 @@ def cmd_spawn_write(args: argparse.Namespace) -> int:
         raise SystemExit(f"plan not found: {plan_path}")
 
     if subprocess.run([ORCA_BIN, "status", "--json"], capture_output=True).returncode != 0:
-        raise SystemExit(
-            "orca is not running; run manually: agent-write --plan "
-            f"'{plan_path}'"
-        )
+        print("Orca is not running", file=sys.stderr)
+        return EXIT_ORCA_DOWN
 
     create = run_orca(
         [

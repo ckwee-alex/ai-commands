@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
+import shlex
 from typing import Any
 
 
@@ -60,8 +60,6 @@ def cmd_error(args: argparse.Namespace) -> int:
 
 
 def cmd_prompts(args: argparse.Namespace) -> int:
-    import shlex
-
     payload = _load(args.json)
     for prompt in payload.get("prompts", []):
         print(f"reply+=({shlex.quote(prompt)})")

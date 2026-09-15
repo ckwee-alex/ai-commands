@@ -2,9 +2,8 @@
 # Source from ~/.zshrc:
 #   [[ -f "$HOME/Documents/agent-commands/agent-commands.zsh" ]] && source "$HOME/Documents/agent-commands/agent-commands.zsh"
 #
-# Feedback bridge: automations (Confluence digest, session-cleanup) call
-# ~/Documents/orca-feedback-bridge/feedback_bridge.py directly. agent-commands
-# delegates via orca_adapter.py — see AUTOMATIONS.md.
+# Feedback bridge: automations register sessions via feedback_bridge.py; Orca native
+# HTML/markdown annotation routes feedback to the terminal. See AUTOMATIONS.md.
 
 : "${AGENT_COMMANDS_HOME:=$HOME/Documents/agent-commands}"
 : "${ORCA_FEEDBACK_BRIDGE:=$HOME/Documents/orca-feedback-bridge/feedback_bridge.py}"
@@ -37,7 +36,7 @@ _agent_cmds_usage() {
 Usage: agent-plan [options] [--ticket TICKET] [prompt...]
 
 Architectural planning (cursor-agent --plan). Writes plan.md + plan.html, opens HTML
-review in Orca, and stays available for browser feedback via the local bridge.
+review in Orca, and stays available for native HTML/markdown annotations.
 
 Options:
   --ticket TICKET       Jira ticket id (e.g. LOAN-12345); also parsed from Jira URLs
@@ -238,18 +237,28 @@ _agent_cmds_spawn_implementation() {
     fi
 
     echo "-> Spawning implementation agent in a new Orca terminal..."
-    local spawn_json handle
-    if ! spawn_json="$(
+    local spawn_json handle spawn_status
+    spawn_json="$(
         python3 "${AGENT_COMMANDS_HOME}/orca_adapter.py" spawn-write \
             --ticket "$ticket_id" \
             --plan "$plan_path" 2>&1
-    )"; then
+    )"
+    spawn_status=$?
+
+    # 3 = orca_adapter EXIT_ORCA_DOWN — planning succeeded, only the handoff is unavailable.
+    if [[ $spawn_status -eq 3 ]]; then
+        echo "-> ${spawn_json}; skipping automatic handoff." >&2
+        echo "   Run manually: agent-write --plan '${plan_path}'" >&2
+        return 0
+    fi
+
+    if [[ $spawn_status -ne 0 ]]; then
         echo "Error: ${spawn_json}" >&2
         echo "   Run manually: agent-write --plan '${plan_path}'" >&2
         return 1
     fi
 
-    handle="$(_agent_cmds_shell_json field "$spawn_json" terminalHandle)"
+    handle="$(_agent_cmds_shell_json field "$spawn_json" terminalHandle 2>/dev/null)"
     if [[ -z "$handle" ]]; then
         echo "Error: Could not parse Orca terminal handle." >&2
         echo "   Run manually: agent-write --plan '${plan_path}'" >&2
@@ -423,7 +432,7 @@ agent-write() {
     local WRITE_PROMPT_CONTENT
     local -a render_args=(write)
     if [[ -n "$PLAN_PATH" ]]; then
-        PLAN_PATH="$(python3 -c "import os; print(os.path.abspath('${PLAN_PATH}'))")"
+        PLAN_PATH="${PLAN_PATH:a}"
         render_args+=(--plan "$PLAN_PATH")
         if [[ ${#args[@]} -eq 0 ]]; then
             args=("Implement the specifications in ${PLAN_PATH}")

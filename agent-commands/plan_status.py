@@ -116,7 +116,7 @@ def _summary(state: str, agents: list[dict], artifacts: dict) -> str:
     if state == "approved":
         return "Plan approved — run agent-handoff to implement"
     if state == "planned_not_approved":
-        return "Plan files exist but not approved — review HTML panel or replan"
+        return "Plan files exist but not approved — annotate plan.html or replan"
     if state == "started_no_plan":
         return "Planning was started but produced no plan.md — prior run likely aborted"
     return "No active run and no plan artifacts"

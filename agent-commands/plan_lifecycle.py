@@ -214,7 +214,7 @@ def validate_handoff(ticket: str) -> dict:
     if not ctx.is_approved():
         raise SystemExit(
             f"Error: Plan not approved yet (missing {ctx.approved_path}).\n"
-            f"   Approve in the HTML review panel, or agent-plan --replan {ticket} to continue planning."
+            f"   Accept the plan in plan.html, or agent-plan --replan {ticket} to continue planning."
         )
     return {"ok": True, "context": ctx.to_dict(), "messages": messages}
 
@@ -233,7 +233,7 @@ def post_plan(ticket: str, *, auto_handoff: bool) -> dict:
         }
     if not approved:
         messages.append(f"-> Plan not approved yet (missing {ctx.approved_path}).")
-        messages.append(f"   Approve in the HTML review panel, then run: agent-handoff {ticket}")
+        messages.append(f"   Accept the plan in plan.html, then run: agent-handoff {ticket}")
         messages.append(f"   Or implement manually: agent-write --plan '{ctx.plan_path}'")
         return {
             "approved": False,
