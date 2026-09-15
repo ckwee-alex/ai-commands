@@ -19,33 +19,37 @@ from unittest.mock import patch
 from claude_runner import (
     PERMISSION_MODE_DEFAULTS,
     PERMISSION_MODES,
-    PlanInputs,
+    REVIEW_EVIDENCE,
     autocompact_window,
     build_claude_argv,
     claude_environment,
     command_log_path,
     commands_home,
-    is_valid_ticket,
     parser,
-    patch_log,
     permission_mode,
-    plan_dir,
-    positional_prompts,
-    read_house_rules,
-    render_workflow_prompt,
-    report_style_css,
-    resolve_plan_inputs,
-    resolve_ticket,
     run_claude,
     run_handoff_for,
-    run_interactive,
     run_review,
     run_status,
     run_write,
+)
+from workflow.plan_store import (
+    PlanInputs,
+    is_valid_ticket,
+    plan_dir,
+    report_style_css,
+    resolve_plan_inputs,
+    resolve_ticket,
     store_mode,
     ticket_from_plan_path,
-    validate_ticket,
     workflow_home,
+)
+from workflow.prompt_render import render_system_prompt, system_prompts_dir
+from workflow.runner_common import (
+    patch_log,
+    positional_prompts,
+    run_interactive,
+    validate_ticket,
 )
 
 VARIADIC_FLAGS = {"--add-dir", "--allowedTools", "--disallowedTools", "--betas"}
@@ -249,7 +253,7 @@ class AutocompactTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"CLAUDE_AUTOCOMPACT": "750k"}),
             patch("claude_runner.use_stream_mode", return_value=True),
-            patch("claude_runner.subprocess.Popen", side_effect=RuntimeError("stop")),
+            patch("workflow.runner_common.subprocess.Popen", side_effect=RuntimeError("stop")),
             patch("claude_runner.build_claude_argv", return_value=["claude"]) as build,
         ):
             with self.assertRaises(RuntimeError):
@@ -263,15 +267,17 @@ class AutocompactTests(unittest.TestCase):
 
 
 class InteractiveStdinTests(unittest.TestCase):
+    COMMON = "workflow.runner_common"
+
     def test_tty_stdin_is_inherited_not_reopened(self) -> None:
         done = subprocess.CompletedProcess([], 0)
         with (
-            patch("claude_runner.sys.stdin") as stdin,
-            patch("claude_runner.subprocess.run", return_value=done) as run,
-            patch("claude_runner.open") as opener,
+            patch(f"{self.COMMON}.sys.stdin") as stdin,
+            patch(f"{self.COMMON}.subprocess.run", return_value=done) as run,
+            patch(f"{self.COMMON}.open") as opener,
         ):
             stdin.isatty.return_value = True
-            self.assertEqual(run_interactive(["claude"], {}), 0)
+            self.assertEqual(run_interactive(["claude"], {}, harness="Claude Code"), 0)
         opener.assert_not_called()
         self.assertNotIn("stdin", run.call_args.kwargs)
 
@@ -287,23 +293,23 @@ class InteractiveStdinTests(unittest.TestCase):
                 return stand_in.open(mode)
 
             with (
-                patch("claude_runner.sys.stdin") as stdin,
-                patch("claude_runner.subprocess.run", return_value=done) as run,
-                patch("claude_runner.open", side_effect=fake_open),
+                patch(f"{self.COMMON}.sys.stdin") as stdin,
+                patch(f"{self.COMMON}.subprocess.run", return_value=done) as run,
+                patch(f"{self.COMMON}.open", side_effect=fake_open),
             ):
                 stdin.isatty.return_value = False
-                self.assertEqual(run_interactive(["claude"], {}), 0)
+                self.assertEqual(run_interactive(["claude"], {}, harness="Claude Code"), 0)
             self.assertEqual(opened, ["r+"])
             self.assertIn("stdin", run.call_args.kwargs)
 
     def test_missing_controlling_terminal_fails_clearly(self) -> None:
         with (
-            patch("claude_runner.sys.stdin") as stdin,
-            patch("claude_runner.open", side_effect=OSError("no such device")),
+            patch(f"{self.COMMON}.sys.stdin") as stdin,
+            patch(f"{self.COMMON}.open", side_effect=OSError("no such device")),
         ):
             stdin.isatty.return_value = False
-            with self.assertRaisesRegex(SystemExit, "needs a terminal"):
-                run_interactive(["claude"], {})
+            with self.assertRaisesRegex(SystemExit, "Claude Code needs a terminal"):
+                run_interactive(["claude"], {}, harness="Claude Code")
 
 
 class StreamProcessTests(unittest.TestCase):
@@ -377,14 +383,17 @@ class TicketValidationTests(unittest.TestCase):
 
 
 class EnvPinningTests(unittest.TestCase):
-    def test_agent_teams_on_for_plan(self) -> None:
-        with patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"}, clear=False):
-            env = claude_environment(enable_agent_teams=True)
-        self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "1")
-
-    def test_agent_teams_off_for_write_even_if_shell_exported(self) -> None:
+    def test_agent_teams_pinned_off_even_if_shell_exported(self) -> None:
+        # No phase uses Agent Teams; the shared plan template has no teammate
+        # guardrails, so a shell export must not be able to switch them on.
         with patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}, clear=False):
-            env = claude_environment(enable_agent_teams=False)
+            env = claude_environment()
+        self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "0")
+
+    def test_agent_teams_pinned_off_when_shell_has_no_opinion(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", None)
+            env = claude_environment()
         self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "0")
 
     def test_tool_search_default(self) -> None:
@@ -392,6 +401,23 @@ class EnvPinningTests(unittest.TestCase):
             os.environ.pop("ENABLE_TOOL_SEARCH", None)
             env = claude_environment()
         self.assertEqual(env["ENABLE_TOOL_SEARCH"], "auto:5")
+
+    def test_litellm_and_pi_variables_are_stripped_from_child_env(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
+                "LITELLM_BASE_URL": "https://litellm.internal.example.com",
+                "PI_WRITE_MODEL": "litellm-claude-sonnet",
+                "CLAUDE_WRITE_MODEL": "sonnet",
+            },
+            clear=False,
+        ):
+            env = claude_environment()
+        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertNotIn("LITELLM_BASE_URL", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
+        self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
 
     def test_commands_home_and_plan_store(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,45 +434,54 @@ class EnvPinningTests(unittest.TestCase):
                 self.assertEqual(plan_dir("LOAN-1"), Path(tmp) / "plans" / "LOAN-1")
                 self.assertEqual(report_style_css(), Path(tmp) / "report-style.css")
 
-    def test_shared_house_rules_are_composed_with_adapter_prompts(self) -> None:
+    def test_shared_system_prompts_render_with_adapter_values(self) -> None:
         values = {
             "userRequest": "implement it",
             "planPath": "",
             "planDir": "",
             "implementationLogPath": "",
             "metaPath": "",
-            "commandsHome": str(commands_home()),
+            "patchLogCommand": "python3 claude_runner.py patch-log --plan '' --json '{}'",
         }
         with patch.dict(os.environ, ADAPTER_ENV):
-            prompt = render_workflow_prompt("write", values)
-            review = read_house_rules("review")
+            prompt = render_system_prompt("write", values)
+            review = render_system_prompt(
+                "review",
+                {"userRequest": "review it", "planPath": "", "reviewEvidence": REVIEW_EVIDENCE},
+            )
         self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertIn("invoke `/create-tests`", prompt)
-        self.assertIn("# Claude Code adapter", prompt)
+        self.assertIn("# Implementation", prompt)
+        # Claude's `plan` permission mode still allows read-only Bash, so its review
+        # is told to inspect the real diff.
         self.assertIn("Invoke `/code-review`", review)
+        self.assertIn("gh stack view", review)
 
 
-class HouseRuleSkillTests(unittest.TestCase):
-    """House rules must not name skills the model cannot invoke."""
+class SystemPromptSkillTests(unittest.TestCase):
+    """Shared system prompts must not name skills the model cannot invoke."""
 
     SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
     # Named deliberately as human-invoked-only, never as an instruction to invoke.
     ALLOWED_MENTIONS = {"wayfinder"}
 
     def _skills_root(self) -> Path | None:
-        for candidate in (Path.home() / ".claude" / "skills", Path.home() / ".cursor" / "skills"):
+        for candidate in (Path.home() / ".claude" / "skills",):
             if candidate.is_dir():
                 return candidate
         return None
 
-    def test_house_rules_reference_only_model_invocable_skills(self) -> None:
+    def test_system_prompts_reference_only_model_invocable_skills(self) -> None:
         root = self._skills_root()
         if root is None:
             self.skipTest("no personal skills directory on this machine")
         with patch.dict(os.environ, ADAPTER_ENV):
-            rules = {name: read_house_rules(name) for name in ("plan", "write", "review")}
+            templates = {
+                name: (system_prompts_dir() / f"{name}.md.tpl").read_text(encoding="utf-8")
+                for name in ("plan", "write", "review")
+            }
         dead = []
-        for phase, text in rules.items():
+        for phase, text in templates.items():
             for skill in sorted(set(self.SKILL_REF.findall(text))):
                 if skill in self.ALLOWED_MENTIONS:
                     continue
@@ -454,8 +489,8 @@ class HouseRuleSkillTests(unittest.TestCase):
                 if not path.is_file():
                     continue  # built-in or plugin skill, not a personal one
                 if "disable-model-invocation: true" in path.read_text(encoding="utf-8"):
-                    dead.append(f"{phase}.md -> /{skill}")
-        self.assertEqual(dead, [], f"house rules name skills the model cannot invoke: {dead}")
+                    dead.append(f"{phase}.md.tpl -> /{skill}")
+        self.assertEqual(dead, [], f"system prompts name skills the model cannot invoke: {dead}")
 
 
 class ReportStyleTests(unittest.TestCase):
@@ -540,7 +575,7 @@ class HandoffTests(unittest.TestCase):
                     "AI_WORKFLOW_HOME": str(self.home),
                 },
             ),
-            patch("claude_runner.run_orca", side_effect=[ok, ok]) as run_orca,
+            patch("workflow.runner_common.run_orca", side_effect=[ok, ok]) as run_orca,
         ):
             self.assertEqual(run_handoff_for("LOAN-901"), 0)
 
@@ -557,25 +592,12 @@ class HandoffTests(unittest.TestCase):
         )
         self.assertNotIn("send", create_args)
 
-    def test_handoff_can_select_agent_writer(self) -> None:
-        ok = subprocess.CompletedProcess([], 0, stdout='{"ok":true}', stderr="")
-        with (
-            patch.dict(
-                os.environ,
-                {
-                    "CLAUDE_COMMANDS_HOME": str(self.home),
-                    "AI_WORKFLOW_HOME": str(self.home),
-                },
-            ),
-            patch("claude_runner.run_orca", side_effect=[ok, ok]) as run_orca,
-        ):
-            self.assertEqual(run_handoff_for("LOAN-901", runner="agent"), 0)
-        create_args = run_orca.call_args_list[1].args[0]
-        command = create_args[create_args.index("--command") + 1]
-        self.assertEqual(
-            shlex.split(command),
-            ["agent-write", "--plan", str(self.plan.resolve())],
-        )
+    def test_handoff_has_no_runner_selection(self) -> None:
+        # Enterprise and LiteLLM credentials must never be selectable from the same
+        # handoff path: run_handoff_for takes no runner argument at all.
+        import inspect
+
+        self.assertNotIn("runner", inspect.signature(run_handoff_for).parameters)
 
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
         metadata = json.loads(
