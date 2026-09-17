@@ -140,6 +140,36 @@ ask_number() {
   fi
 }
 
+# existing_model_limit MODEL_ID FIELD DEFAULT — the contextWindow/maxTokens
+# already configured for MODEL_ID in $MODELS_JSON's litellm provider, or
+# DEFAULT when there is no matching entry (new alias, missing file, first
+# run). Callers pass this as ask_number's DEFAULT so a rerun's Enter keeps an
+# administrator-confirmed limit instead of quietly resetting it to a
+# placeholder — models.json itself is never read by ask_number.
+existing_model_limit() {
+  local model_id="$1" field="$2" default="$3"
+  if [[ -f "$MODELS_JSON" ]]; then
+    python3 - "$MODELS_JSON" "$model_id" "$field" "$default" <<'PYEOF'
+import json
+import sys
+
+path, model_id, field, default = sys.argv[1:5]
+try:
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    for model in config.get("providers", {}).get("litellm", {}).get("models", []):
+        if model.get("id") == model_id and field in model:
+            print(model[field])
+            sys.exit(0)
+except (OSError, json.JSONDecodeError):
+    pass
+print(default)
+PYEOF
+  else
+    printf '%s\n' "$default"
+  fi
+}
+
 # _upsert_env KEY RHS — replace or append the `KEY=RHS` line in ENV_FILE (creating
 # the file). RHS is written verbatim; the two public writers below decide how it
 # is quoted. Idempotent.
@@ -205,15 +235,25 @@ say "Get these from whoever administers your LiteLLM gateway — you cannot"
 say "self-serve a virtual key or model aliases."
 ask_required LITELLM_BASE_URL "Gateway root URL (e.g. https://litellm.internal.example.com):"
 ask_required LITELLM_VIRTUAL_KEY "Least-privilege LiteLLM virtual key for Pi:" secret
+# _ask reassigns via printf -v, which does not clear an export attribute this
+# variable already had if the wizard was launched from a shell that exported
+# it. Drop that attribute now (value is unchanged) so it is not inherited by
+# every subprocess this script runs from here on (node/npm, the config-merge
+# python3 process, discovery) — not just the stage-5 pi calls.
+declare +x LITELLM_VIRTUAL_KEY
 say "Model aliases must match the gateway's LiteLLM model_name EXACTLY (case-sensitive)."
 ask_required PI_MODEL_CLAUDE "Claude model_name alias on the gateway:"
 ask_required PI_MODEL_GPT "GPT model_name alias on the gateway:"
 say "Per-alias limits the gateway actually allows. Ask the administrator; the"
 say "defaults are placeholders, and a too-large value fails late with a 400."
-ask_number CLAUDE_CONTEXT_WINDOW "Claude alias context window (tokens)" 200000
-ask_number CLAUDE_MAX_TOKENS "Claude alias max output tokens" 64000
-ask_number GPT_CONTEXT_WINDOW "GPT alias context window (tokens)" 272000
-ask_number GPT_MAX_TOKENS "GPT alias max output tokens" 64000
+ask_number CLAUDE_CONTEXT_WINDOW "Claude alias context window (tokens)" \
+  "$(existing_model_limit "$PI_MODEL_CLAUDE" contextWindow 200000)"
+ask_number CLAUDE_MAX_TOKENS "Claude alias max output tokens" \
+  "$(existing_model_limit "$PI_MODEL_CLAUDE" maxTokens 64000)"
+ask_number GPT_CONTEXT_WINDOW "GPT alias context window (tokens)" \
+  "$(existing_model_limit "$PI_MODEL_GPT" contextWindow 272000)"
+ask_number GPT_MAX_TOKENS "GPT alias max output tokens" \
+  "$(existing_model_limit "$PI_MODEL_GPT" maxTokens 64000)"
 write_env LITELLM_BASE_URL "$LITELLM_BASE_URL"
 write_env LITELLM_VIRTUAL_KEY "$LITELLM_VIRTUAL_KEY"
 write_env PI_MODEL_CLAUDE "$PI_MODEL_CLAUDE"

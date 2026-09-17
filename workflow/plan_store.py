@@ -102,17 +102,27 @@ def plan_paths(ticket: str) -> PlanPaths:
     )
 
 
+# git has no legitimate use for either harness's credentials; subprocess.run
+# inherits the caller's full environment by default, so strip these prefixes
+# explicitly rather than handing LITELLM_VIRTUAL_KEY (or a shell-exported
+# CLAUDE_*/ANTHROPIC_* value) to an unrelated child.
+_GIT_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
+
+
 def current_branch() -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(_GIT_STRIPPED_PREFIXES)}
     return subprocess.run(
         ["git", "branch", "--show-current"],
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     ).stdout.strip() or subprocess.run(
         ["git", "rev-parse", "--abbrev-ref", "HEAD"],
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     ).stdout.strip()
 
 
