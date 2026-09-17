@@ -10,11 +10,12 @@
 #
 # This does not stop a deliberate read: pi-plan/pi-write give the model a real
 # shell under the same OS user, so a prompt-injected command can still `cat`
-# litellm.env or invoke this script directly and exfiltrate the result. That
-# residual risk is inherent to running Pi unsandboxed and is why the wizard
-# insists on a least-privilege virtual key — this script only removes the
-# passive/accidental leak, not deliberate exfiltration. Details:
-# pi-commands/README.md.
+# litellm.env or invoke this script directly and exfiltrate the result.
+# pi-review is exposed the same way even without bash, via its own `read` tool
+# (no path sandbox in Pi). That residual risk is inherent to running Pi
+# unsandboxed and is why the wizard insists on a least-privilege virtual key —
+# this script only removes the passive/accidental leak, not deliberate
+# exfiltration. Details: pi-commands/README.md.
 set -euo pipefail
 
 env_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/litellm.env"

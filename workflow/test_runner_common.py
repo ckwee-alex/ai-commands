@@ -8,7 +8,9 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -30,6 +32,7 @@ from runner_common import (
     resolve_plan_request,
     review_phase,
     run_orca,
+    run_streamed,
     spawn_handoff,
     status,
     stream_mode,
@@ -312,6 +315,75 @@ class RunOrcaTests(unittest.TestCase):
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         self.assertEqual(env["PATH"], os.environ["PATH"])
+
+
+class RunStreamedTests(unittest.TestCase):
+    @staticmethod
+    def _assert_dead_within(pid: int, seconds: float) -> bool:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_child_and_its_own_spawned_descendant_are_killed_when_rendering_raises(
+        self,
+    ) -> None:
+        # A raise while handling a stream event must not leave an unsandboxed
+        # plan/write child — or a tool subprocess that child already spawned —
+        # running unattended after run_streamed exits.
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "fake-agent.py"
+            grandchild_script = Path(tmp) / "fake-tool.py"
+            pid_file = Path(tmp) / "child.pid"
+            grandchild_pid_file = Path(tmp) / "grandchild.pid"
+            grandchild_script.write_text(
+                "import os, time\n"
+                f"open({str(grandchild_pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            script.write_text(
+                "import json, os, subprocess, sys, time\n"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                f"grandchild = subprocess.Popen([sys.executable, {str(grandchild_script)!r}])\n"
+                # Wait for the grandchild to actually start (write its own pid
+                # file) before signalling readiness, so the test's kill races
+                # the grandchild being alive, not still starting up.
+                f"while not os.path.exists({str(grandchild_pid_file)!r}): time.sleep(0.02)\n"
+                "print(json.dumps({'type': 'session'}))\n"
+                "sys.stdout.flush()\n"
+                "grandchild.wait()\n",
+                encoding="utf-8",
+            )
+
+            def boom(event: object, state: dict[str, bool], log: object) -> None:
+                raise RuntimeError("boom")
+
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                run_streamed(
+                    [sys.executable, str(script)],
+                    dict(os.environ),
+                    harness_label="Fake",
+                    log_path=None,
+                    render_event=boom,
+                )
+
+            grandchild_deadline = time.monotonic() + 5
+            while not grandchild_pid_file.exists() and time.monotonic() < grandchild_deadline:
+                time.sleep(0.05)
+            child_pid = int(pid_file.read_text(encoding="utf-8"))
+            grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(child_pid, 5), "child process was not terminated"
+            )
+            self.assertTrue(
+                self._assert_dead_within(grandchild_pid, 5),
+                "grandchild spawned by the child was not terminated",
+            )
 
 
 class SpawnHandoffTests(unittest.TestCase):

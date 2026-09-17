@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -405,6 +406,15 @@ def run_interactive(command: list[str], env: dict[str, str], *, harness_label: s
         return subprocess.run(command, stdin=tty, env=env, check=False).returncode
 
 
+def _kill_process_group(process: subprocess.Popen[str], sig: int) -> None:
+    # process.pid is the group leader (start_new_session=True), so this reaches
+    # tool subprocesses the agent already spawned, not just the agent itself.
+    try:
+        os.killpg(process.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
 def run_streamed(
     command: list[str],
     env: dict[str, str],
@@ -429,6 +439,11 @@ def run_streamed(
         stderr=subprocess.PIPE,
         text=True,
         env=env,
+        # Its own session so a tool subprocess it spawns (a grandchild) can be
+        # reached too: killing just this pid on exceptional exit leaves any
+        # grandchild running, which an unsandboxed tool could use to keep
+        # modifying the worktree.
+        start_new_session=True,
     )
     assert process.stdout is not None
     assert process.stderr is not None
@@ -451,6 +466,20 @@ def run_streamed(
         stderr = "".join(stderr_chunks).strip()
         if stderr:
             emit_stderr(stderr, log)
+    except BaseException:
+        # A raise here (a full disk writing the log, an interrupt) must not leave
+        # an unsandboxed plan/write child — or a tool subprocess it already
+        # spawned — running unattended after we exit. Signal the whole process
+        # group (start_new_session made this pid the group leader), not just
+        # this one pid.
+        _kill_process_group(process, signal.SIGTERM)
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _kill_process_group(process, signal.SIGKILL)
+            process.wait()
+        stderr_thread.join(timeout=5)
+        raise
     finally:
         if log:
             log.close()
