@@ -369,6 +369,11 @@ fi
 
 # ── Stage 5: Pi readiness (confirm first, billable) ────────────────────────
 stage "Confirm Pi sees both aliases and can route through the gateway"
+# _ask (stage 1) reassigns this via printf -v, which does not clear an export
+# attribute the variable already had if this wizard was launched from a shell
+# that had it exported. Unset it explicitly so every `pi` call below is
+# guaranteed not to have it, regardless of how this shell started.
+unset LITELLM_VIRTUAL_KEY
 if confirm "Run 'pi --list-models litellm' now? This contacts the gateway."; then
   pi --list-models litellm || warn "pi --list-models litellm failed — re-check models.json"
 else

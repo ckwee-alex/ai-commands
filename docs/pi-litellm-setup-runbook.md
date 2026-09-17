@@ -42,7 +42,7 @@ The file holds the virtual key, so it is readable by you only. Fill `LITELLM_BAS
 
 - `baseUrl` = `${LITELLM_BASE_URL}/v1`
 - each model `id` = the stage-1 alias
-- `apiKey` is `"!<absolute path>/pi-commands/print-litellm-key.sh"`. Pi runs that script to resolve the key at request time (Pi `models.json` value resolution); the script reads `litellm.env` itself, so the key never needs to be in Pi's own process environment, and is not passively inherited by every subprocess `pi-plan`/`pi-write`'s `bash` tool spawns. `pi_runner.py` never passes `--api-key`, so the key is not visible in `ps` either. This does not sandbox Pi: a prompt-injected shell command can still read `litellm.env` or run the script directly, which is why stage 1 insists on a least-privilege key.
+- `apiKey` is `"!'<absolute path>/pi-commands/print-litellm-key.sh'"` — quote the path: Pi runs the whole leading-`!` value as a shell command, so an unquoted checkout path containing a space breaks key resolution. Pi runs that script to resolve the key at request time (Pi `models.json` value resolution); the script reads `litellm.env` itself, so the key never needs to be in Pi's own process environment, and is not passively inherited by every subprocess `pi-plan`/`pi-write`'s `bash` tool spawns. `pi_runner.py` never passes `--api-key`, so the key is not visible in `ps` either. This does not sandbox Pi: a prompt-injected shell command can still read `litellm.env` or run the script directly, which is why stage 1 insists on a least-privilege key.
 - `contextWindow` / `maxTokens` per model = the stage-1 capability pairs. The example file's numbers are placeholders, not gateway facts.
 
 Skill discovery (shared `/skill-name` calls under Pi):
@@ -55,7 +55,7 @@ in `~/.pi/agent/settings.json`. Pi reads skill paths from this file alone, so it
 
 **Done when:** `litellm.env` is filled, `models.json` has a `litellm` provider with matching ids and admin-confirmed capabilities, and skills point at `~/.claude/skills`.
 
-## 4. Gateway readiness (billable)
+## 4. Gateway readiness
 
 Run these from the repo root. The subshell loads `litellm.env` for one command at a time and discards it; nothing is exported into your shell.
 
