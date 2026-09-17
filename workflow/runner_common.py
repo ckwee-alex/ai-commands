@@ -22,10 +22,11 @@ import signal
 import subprocess
 import sys
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, TextIO
+from typing import Any, Callable, Iterator, TextIO
 
 try:
     from .plan_store import (
@@ -415,6 +416,26 @@ def _kill_process_group(process: subprocess.Popen[str], sig: int) -> None:
         pass
 
 
+# Signals whose Python default action exits the process immediately without
+# raising, so a bare `except BaseException` around the child never runs: the
+# runner's own supervising terminal/job closing (SIGHUP) or being asked to stop
+# (SIGTERM) would otherwise orphan an unsandboxed agent and its tools.
+_TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+
+
+@contextmanager
+def _route_termination_through_cleanup() -> Iterator[None]:
+    def _raise(signum: int, frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    previous = {sig: signal.signal(sig, _raise) for sig in _TERMINATION_SIGNALS}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
 def run_streamed(
     command: list[str],
     env: dict[str, str],
@@ -433,56 +454,63 @@ def run_streamed(
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log = log_path.open("a", encoding="utf-8")
         log.write(f"\n--- {harness_label} run {datetime.now().isoformat()} ---\n")
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=env,
-        # Its own session so a tool subprocess it spawns (a grandchild) can be
-        # reached too: killing just this pid on exceptional exit leaves any
-        # grandchild running, which an unsandboxed tool could use to keep
-        # modifying the worktree.
-        start_new_session=True,
-    )
-    assert process.stdout is not None
-    assert process.stderr is not None
-    stderr_chunks: list[str] = []
-    stderr_thread = threading.Thread(
-        target=lambda: stderr_chunks.append(process.stderr.read()),
-        name="stderr-drain",
-        daemon=True,
-    )
-    stderr_thread.start()
-    state: dict[str, bool] = {}
-    try:
-        for line in process.stdout:
-            try:
-                render_event(json.loads(line), state, log)
-            except json.JSONDecodeError:
-                emit(line.rstrip(), log)
-        code = process.wait()
-        stderr_thread.join()
-        stderr = "".join(stderr_chunks).strip()
-        if stderr:
-            emit_stderr(stderr, log)
-    except BaseException:
-        # A raise here (a full disk writing the log, an interrupt) must not leave
-        # an unsandboxed plan/write child — or a tool subprocess it already
-        # spawned — running unattended after we exit. Signal the whole process
-        # group (start_new_session made this pid the group leader), not just
-        # this one pid.
-        _kill_process_group(process, signal.SIGTERM)
+    with _route_termination_through_cleanup():
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            # Its own session so a tool subprocess it spawns (a grandchild) can
+            # be reached too: killing just this pid on exceptional exit leaves
+            # any grandchild running, which an unsandboxed tool could use to
+            # keep modifying the worktree.
+            start_new_session=True,
+        )
+        assert process.stdout is not None
+        assert process.stderr is not None
+        stderr_chunks: list[str] = []
+        stderr_thread = threading.Thread(
+            target=lambda: stderr_chunks.append(process.stderr.read()),
+            name="stderr-drain",
+            daemon=True,
+        )
+        stderr_thread.start()
+        state: dict[str, bool] = {}
         try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            _kill_process_group(process, signal.SIGKILL)
-            process.wait()
-        stderr_thread.join(timeout=5)
-        raise
-    finally:
-        if log:
-            log.close()
+            for line in process.stdout:
+                try:
+                    render_event(json.loads(line), state, log)
+                except json.JSONDecodeError:
+                    emit(line.rstrip(), log)
+            code = process.wait()
+            stderr_thread.join()
+            stderr = "".join(stderr_chunks).strip()
+            if stderr:
+                emit_stderr(stderr, log)
+        except BaseException:
+            # A raise here (a full disk writing the log, SIGTERM/SIGHUP routed
+            # through _route_termination_through_cleanup, an interrupt) must not
+            # leave an unsandboxed plan/write child — or a tool subprocess it
+            # already spawned — running unattended after we exit. Signal the
+            # whole process group (start_new_session made this pid the group
+            # leader), not just this one pid.
+            _kill_process_group(process, signal.SIGTERM)
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                _kill_process_group(process, signal.SIGKILL)
+                process.wait()
+            else:
+                # wait() only confirms the leader exited. A descendant that
+                # ignored SIGTERM can still be alive; SIGKILL the group again to
+                # catch it — a no-op once nothing in the group is left.
+                _kill_process_group(process, signal.SIGKILL)
+            stderr_thread.join(timeout=5)
+            raise
+        finally:
+            if log:
+                log.close()
     return code
 
 

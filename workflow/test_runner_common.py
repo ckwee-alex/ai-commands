@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -383,6 +384,120 @@ class RunStreamedTests(unittest.TestCase):
             self.assertTrue(
                 self._assert_dead_within(grandchild_pid, 5),
                 "grandchild spawned by the child was not terminated",
+            )
+
+    def test_grandchild_that_ignores_sigterm_is_still_killed_after_leader_exits(
+        self,
+    ) -> None:
+        # The leader can exit on SIGTERM well before its own grandchild does
+        # (or the grandchild can ignore SIGTERM outright). wait() succeeding
+        # only confirms the leader is gone, so the cleanup must SIGKILL the
+        # group again afterward to reach a straggler like this one.
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "fake-agent.py"
+            grandchild_script = Path(tmp) / "fake-tool.py"
+            pid_file = Path(tmp) / "child.pid"
+            grandchild_pid_file = Path(tmp) / "grandchild.pid"
+            grandchild_script.write_text(
+                "import os, signal, time\n"
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+                f"open({str(grandchild_pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            script.write_text(
+                "import json, os, subprocess, sys, time\n"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                f"subprocess.Popen([sys.executable, {str(grandchild_script)!r}])\n"
+                f"while not os.path.exists({str(grandchild_pid_file)!r}): time.sleep(0.02)\n"
+                "print(json.dumps({'type': 'session'}))\n"
+                "sys.stdout.flush()\n"
+                # Unlike the sibling test, the leader does not wait on its
+                # grandchild — it exits on SIGTERM promptly by default.
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+
+            def boom(event: object, state: dict[str, bool], log: object) -> None:
+                raise RuntimeError("boom")
+
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                run_streamed(
+                    [sys.executable, str(script)],
+                    dict(os.environ),
+                    harness_label="Fake",
+                    log_path=None,
+                    render_event=boom,
+                )
+
+            grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(grandchild_pid, 5),
+                "grandchild that ignored SIGTERM was not killed after the leader exited",
+            )
+
+    def test_sigterm_delivered_to_the_runner_is_routed_through_cleanup(self) -> None:
+        # A signal has no Python exception to catch by default: SIGTERM/SIGHUP
+        # kill the runner immediately, so the except-block cleanup would never
+        # run and the unsandboxed agent (and its tools) would be orphaned.
+        with tempfile.TemporaryDirectory() as tmp:
+            grandchild_script = Path(tmp) / "fake-tool.py"
+            agent_script = Path(tmp) / "fake-agent.py"
+            harness_script = Path(tmp) / "harness.py"
+            pid_file = Path(tmp) / "child.pid"
+            grandchild_pid_file = Path(tmp) / "grandchild.pid"
+            ready_file = Path(tmp) / "ready"
+
+            grandchild_script.write_text(
+                "import os, time\n"
+                f"open({str(grandchild_pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            agent_script.write_text(
+                "import json, os, subprocess, sys, time\n"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                f"subprocess.Popen([sys.executable, {str(grandchild_script)!r}])\n"
+                f"while not os.path.exists({str(grandchild_pid_file)!r}): time.sleep(0.02)\n"
+                "print(json.dumps({'type': 'session'}))\n"
+                "sys.stdout.flush()\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            harness_script.write_text(
+                "import sys\n"
+                f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+                "from runner_common import run_streamed\n"
+                "def render_event(event, state, log):\n"
+                f"    open({str(ready_file)!r}, 'w').write('1')\n"
+                "run_streamed(\n"
+                f"    [sys.executable, {str(agent_script)!r}], dict(__import__('os').environ),\n"
+                "    harness_label='Fake', log_path=None, render_event=render_event,\n"
+                ")\n",
+                encoding="utf-8",
+            )
+
+            harness = subprocess.Popen([sys.executable, str(harness_script)])
+            deadline = time.monotonic() + 5
+            while not ready_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(ready_file.exists(), "harness never reached the running agent")
+            # The agent and its grandchild are up by the time the first event
+            # (which requires the grandchild pid file to exist) was rendered.
+            harness.send_signal(signal.SIGTERM)
+            harness_code = harness.wait(timeout=5)
+            self.assertEqual(
+                harness_code, 128 + signal.SIGTERM, "SIGTERM did not exit via the cleanup path"
+            )
+            child_pid = int(pid_file.read_text(encoding="utf-8"))
+            grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(child_pid, 5),
+                "agent was not terminated after SIGTERM to the runner",
+            )
+            self.assertTrue(
+                self._assert_dead_within(grandchild_pid, 5),
+                "grandchild was not terminated after SIGTERM to the runner",
             )
 
 
