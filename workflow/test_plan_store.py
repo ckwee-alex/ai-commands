@@ -59,8 +59,8 @@ class TicketTests(unittest.TestCase):
     def test_resolve_ticket_prefers_explicit(self) -> None:
         self.assertEqual(resolve_ticket("LOAN-1", ["LOAN-2"]), "LOAN-1")
 
-    def test_resolve_ticket_ignores_invalid_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("nope", ["see LOAN-77 in notes"]), "LOAN-77")
+    def test_resolve_ticket_does_not_fall_back_on_invalid_explicit(self) -> None:
+        self.assertEqual(resolve_ticket("nope", ["see LOAN-77 in notes"]), "nope")
 
 
 class PlanPathsTests(unittest.TestCase):

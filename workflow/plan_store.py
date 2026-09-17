@@ -117,7 +117,7 @@ def current_branch() -> str:
 
 
 def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
-    if explicit and is_valid_ticket(explicit):
+    if explicit:
         return explicit
     for arg in args:
         if is_valid_ticket(arg):

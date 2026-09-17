@@ -470,7 +470,9 @@ def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
             check=False,
         )
     except OSError as error:
-        raise SystemExit(f"Could not run {binary}: {error}") from error
+        return subprocess.CompletedProcess(
+            [binary, *arguments], returncode=1, stdout="", stderr=f"Could not run {binary}: {error}"
+        )
 
 
 def spawn_handoff(ticket: str, *, write_command: str) -> int:
