@@ -19,7 +19,7 @@ This section is the single home for the credential boundary; the adapter READMEs
 - `claude-commands.zsh` reads no config file. `claude-*` runs on the Claude Enterprise login.
 - `pi-commands.zsh` sources `pi-commands/litellm.env` **inside the `pi-*` dispatch subshell only**. The interactive shell never holds `LITELLM_*`/`PI_*` — the wrapper keeps its own home in a private variable and exports `PI_COMMANDS_HOME` only into that subshell — so nothing else you start from it inherits the virtual key. `--help` is handed to the runner before the file is read.
 - Each **child** also drops the other's variables: Claude drops `LITELLM_*`/`PI_*`, Pi drops `CLAUDE_*`/`ANTHROPIC_*` (Pi reaches Anthropic only through the gateway, so a personal key has no use there).
-- The virtual key never appears on a process argv; Pi reads it from `~/.pi/agent/models.json` (`"apiKey": "$LITELLM_VIRTUAL_KEY"`).
+- The virtual key never appears on a process argv, and is never passively inherited from Pi's own process environment either: `~/.pi/agent/models.json` resolves it via `"apiKey": "!print-litellm-key.sh"`, a command Pi runs itself that reads `litellm.env` directly. This is not a sandbox: `pi-plan`/`pi-write` give the model a real shell, which can still deliberately read the key file — see `pi-commands/README.md` Env gotchas.
 - **Pinned handoff:** `claude-handoff` starts `claude-write`; `pi-handoff` starts `pi-write`. There is no runner selector.
 
 ## Setup

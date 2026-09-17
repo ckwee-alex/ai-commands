@@ -72,8 +72,8 @@ class ArgvConstructionTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--append-system-prompt") + 1], "SYSTEM")
 
     def test_virtual_key_never_appears_on_argv(self) -> None:
-        # The key would be visible in `ps`; Pi reads it from models.json's
-        # "$LITELLM_VIRTUAL_KEY" interpolation using the child environment instead.
+        # The key would be visible in `ps`; Pi resolves it by running
+        # models.json's "!print-litellm-key.sh" command instead.
         with patch.dict(os.environ, LITELLM_ENV):
             argv = self.argv()
         self.assertNotIn("--api-key", argv)
@@ -108,9 +108,20 @@ class ArgvConstructionTests(unittest.TestCase):
         self.assertNotIn("bash", REVIEW_TOOLS.split(","))
         self.assertNotIn("--exclude-tools", argv)
 
+    def test_review_disables_extensions_and_project_trust(self) -> None:
+        # --tools only allowlists model-callable tools; extensions run arbitrary
+        # code with full permissions regardless of --tools, and a trusted project
+        # can auto-load project-local extensions/config. Both must be off for the
+        # read-only guarantee to hold.
+        argv = self.argv(tools=REVIEW_TOOLS)
+        self.assertIn("--no-extensions", argv)
+        self.assertIn("--no-approve", argv)
+
     def test_no_tools_flag_when_not_restricted(self) -> None:
         argv = self.argv()
         self.assertNotIn("--tools", argv)
+        self.assertNotIn("--no-extensions", argv)
+        self.assertNotIn("--no-approve", argv)
 
     def test_skills_are_not_wired_on_argv(self) -> None:
         # Skill discovery lives in ~/.pi/agent/settings.json only. No environment
@@ -290,10 +301,15 @@ class EnvIsolationTests(unittest.TestCase):
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertNotIn("ANTHROPIC_AUTH_TOKEN", env)
 
-    def test_litellm_variables_are_preserved_for_models_json_interpolation(self) -> None:
+    def test_litellm_base_url_is_preserved_but_virtual_key_is_stripped(self) -> None:
+        # LITELLM_BASE_URL is harmless in the child's env. LITELLM_VIRTUAL_KEY must
+        # not be: plan/write sessions are unsandboxed, so anything Pi's `bash` tool
+        # spawns would otherwise inherit the gateway key too. models.json's apiKey
+        # resolves the key itself via print-litellm-key.sh, which reads
+        # litellm.env directly, so the child never needs this variable.
         with patch.dict(os.environ, LITELLM_ENV, clear=False):
             env = pi_environment()
-        self.assertEqual(env["LITELLM_VIRTUAL_KEY"], "sk-litellm-test-key")
+        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
         self.assertEqual(env["LITELLM_BASE_URL"], "https://litellm.internal.example.com")
 
 

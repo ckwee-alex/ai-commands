@@ -4,7 +4,7 @@ Self-service stages for `pi-commands` against a remote LiteLLM gateway. Claude E
 
 **Guided path:** `scripts/setup-pi-litellm.sh` (same eight stages, writes the files). Use this runbook to understand a stage or to do one by hand.
 
-The only secret is `LITELLM_VIRTUAL_KEY` in gitignored `pi-commands/litellm.env`. `~/.pi/agent/models.json` (outside the repo) holds the reference `$LITELLM_VIRTUAL_KEY`, not the value. Checked-in: the two `*.example` files.
+The only secret is `LITELLM_VIRTUAL_KEY` in gitignored `pi-commands/litellm.env`. `~/.pi/agent/models.json` (outside the repo) holds a `"!print-litellm-key.sh"` command reference, not the value. Checked-in: the two `*.example` files and `pi-commands/print-litellm-key.sh`.
 
 ## 1. Gateway access
 
@@ -21,9 +21,11 @@ Ask the LiteLLM administrator for:
 
 ```bash
 node --version   # 22.19.0 or newer
-npm install -g @earendil-works/pi-coding-agent
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 pi --version
 ```
+
+`--ignore-scripts` disables dependency lifecycle scripts during install — Pi's own install docs note it does not need them for a normal npm install.
 
 Note both versions somewhere you will find them if you later report a Node/Pi compatibility issue. They do not belong in `litellm.env`.
 
@@ -40,7 +42,7 @@ The file holds the virtual key, so it is readable by you only. Fill `LITELLM_BAS
 
 - `baseUrl` = `${LITELLM_BASE_URL}/v1`
 - each model `id` = the stage-1 alias
-- `apiKey` stays exactly `$LITELLM_VIRTUAL_KEY`. Pi interpolates it from the environment that `pi-commands.zsh` gives the `pi-*` child (Pi `models.json` value resolution). `pi_runner.py` never passes `--api-key`, so the key is not visible in `ps`.
+- `apiKey` is `"!<absolute path>/pi-commands/print-litellm-key.sh"`. Pi runs that script to resolve the key at request time (Pi `models.json` value resolution); the script reads `litellm.env` itself, so the key never needs to be in Pi's own process environment, and is not passively inherited by every subprocess `pi-plan`/`pi-write`'s `bash` tool spawns. `pi_runner.py` never passes `--api-key`, so the key is not visible in `ps` either. This does not sandbox Pi: a prompt-injected shell command can still read `litellm.env` or run the script directly, which is why stage 1 insists on a least-privilege key.
 - `contextWindow` / `maxTokens` per model = the stage-1 capability pairs. The example file's numbers are placeholders, not gateway facts.
 
 Skill discovery (shared `/skill-name` calls under Pi):
@@ -80,6 +82,7 @@ The wizard confirms before this call (it contacts the gateway). Then one minimal
 
 ```bash
 ( set -a; source pi-commands/litellm.env; set +a
+  unset LITELLM_VIRTUAL_KEY  # apiKey resolves via print-litellm-key.sh, not this env
   pi --provider litellm --model "$PI_MODEL_CLAUDE" -p "Say ok."
   pi --provider litellm --model "$PI_MODEL_GPT"    -p "Say ok." )
 ```
@@ -124,7 +127,7 @@ pi-plan-status LOAN-99999
 |---|---|---|
 | Gateway 404 / `model not found` | Alias in `litellm.env` differs from LiteLLM `model_name` | Re-copy the alias from the administrator (case-sensitive) |
 | 401/403 | Key wrong/expired, or `authHeader` missing | `authHeader: true` in `models.json`; rotate the key with the administrator |
-| `unknown provider litellm` or model unavailable in `/model` | `models.json` lacks the provider, or `apiKey` is not `$LITELLM_VIRTUAL_KEY` (Pi treats a plain literal as the key itself) | Re-merge stage 3; keep the `$` |
+| `unknown provider litellm` or model unavailable in `/model` | `models.json` lacks the provider, or `apiKey` is not `"!<path>/print-litellm-key.sh"` (Pi treats a plain literal as the key itself) | Re-merge stage 3; keep the leading `!` and the absolute path |
 | Wrong base path | `/v1` on the env URL xor missing from `models.json` | `baseUrl` is exactly `${LITELLM_BASE_URL}/v1` |
 | Gateway 400 on long sessions | `contextWindow`/`maxTokens` above what the gateway allows | Set the stage-1 capability pairs in `models.json` |
 | Stream/tool failures | Upstream lacks store or streamed tool input | `compat.supportsStore: false` (already in `models.json.example`) |

@@ -459,15 +459,23 @@ def run_streamed(
 
 # --- Orca handoff -------------------------------------------------------------
 
+# Orca is a generic terminal launcher, not a harness — it needs neither adapter's
+# credentials. subprocess.run inherits the caller's full environment by default,
+# so strip these prefixes explicitly to keep this module's "credential-free"
+# contract even though the calling runner's own process still holds its key.
+_ORCA_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
+
 
 def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
     binary = os.environ.get("ORCA_BIN", "orca")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(_ORCA_STRIPPED_PREFIXES)}
     try:
         return subprocess.run(
             [binary, *arguments],
             capture_output=True,
             text=True,
             check=False,
+            env=env,
         )
     except OSError as error:
         return subprocess.CompletedProcess(
@@ -497,11 +505,11 @@ def spawn_handoff(ticket: str, *, write_command: str) -> int:
     repo_root = Path(repo_root_value).expanduser().resolve()
     if not repo_root.is_dir():
         raise SystemExit(f"Plan repository no longer exists: {repo_root}")
+    command = shlex.join([write_command, "--plan", str(paths.plan)])
     if run_orca(["status", "--json"]).returncode != 0:
         print("-> Orca is unavailable; run manually:")
-        print(f"   {write_command} --plan '{paths.plan}'")
+        print(f"   {command}")
         return EXIT_ORCA_DOWN
-    command = shlex.join([write_command, "--plan", str(paths.plan)])
     created = run_orca(
         [
             "terminal",

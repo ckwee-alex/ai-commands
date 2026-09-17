@@ -12,7 +12,7 @@ Flags: `pi-plan --help` (and the sibling `--help` texts — the wrapper hands `-
 |---------|------|
 | `pi-plan` | Plan; model/thinking from `PI_PLAN_*` |
 | `pi-write` | Implement; `PI_WRITE_*` |
-| `pi-review` | Review; `PI_REVIEW_*`; `--tools read,grep,find,ls` |
+| `pi-review` | Review; `PI_REVIEW_*`; `--tools read,grep,find,ls --no-extensions --no-approve` |
 | `pi-handoff` | Pinned to `pi-write` for an approved plan |
 | `pi-plan-status` | Local lifecycle |
 
@@ -25,14 +25,14 @@ pi-handoff LOAN-12345
 
 ## Unsandboxed
 
-Pi is unsandboxed: `pi-plan` and `pi-write` run tools with this shell's filesystem and network. `pi-review` runs Pi with the read-only allowlist `--tools read,grep,find,ls` — no `bash`, so no `git`/`gh` and no `/code-review`; the shared review template tells Pi to review the working tree directly (`{{reviewEvidence}}`). Acceptance for review prompt or tool-restriction changes: a **disposable** repository, then `git status` clean.
+Pi is unsandboxed: `pi-plan` and `pi-write` run tools with this shell's filesystem and network. `pi-review` runs Pi with the read-only allowlist `--tools read,grep,find,ls` plus `--no-extensions --no-approve` — no `bash`, so no `git`/`gh` and no `/code-review`, and no extension code or project-local trust either (extensions run arbitrary code regardless of `--tools`); the shared review template tells Pi to review the working tree directly (`{{reviewEvidence}}`). Acceptance for review prompt or tool-restriction changes: a **disposable** repository, then `git status` clean.
 
 ## Env gotchas
 
 `litellm.env.example` is the variable list. These are the mismatches the file cannot see:
 
 - `LITELLM_BASE_URL` is the gateway **root**; `~/.pi/agent/models.json` `baseUrl` is `${LITELLM_BASE_URL}/v1`.
-- The virtual key is never placed on argv. Pi reads it from `models.json` `"apiKey": "$LITELLM_VIRTUAL_KEY"`, interpolated from the environment the wrapper gives the `pi-*` child. A `models.json` without that provider entry fails with an unknown-provider error, not an auth error.
+- The virtual key is never placed on argv, and it never reaches the Pi child's own process environment either: `pi_environment()` strips `LITELLM_VIRTUAL_KEY` before spawning `pi`. Instead, `models.json` `"apiKey": "!print-litellm-key.sh"` runs that script, which reads `litellm.env` itself and prints the key. This stops the key from being *passively* inherited by every subprocess Pi's `bash` tool spawns during `pi-plan`/`pi-write` — it is not a sandbox. A prompt-injected command still has a real shell as the same OS user, so it can deliberately `cat litellm.env` or run `print-litellm-key.sh` itself and get the same value. The mitigation for that is the **least-privilege virtual key** from stage 1 (`docs/pi-litellm-setup-runbook.md`), not this script — an external broker or a real sandbox would be needed to fully close that gap, and neither is in scope here. `pi-review` has no `bash` tool (see Unsandboxed above), so it is not exposed to this. A `models.json` without the `litellm` provider entry fails with an unknown-provider error, not an auth error.
 - `--provider litellm` is a constant. A `PI_PROVIDER` variable is ignored.
 - Shared `/skill-name` calls resolve through `~/.pi/agent/settings.json` `"skills": ["~/.claude/skills"]` (runbook stage 3 / wizard stage 3). That file is the one place skill paths live; a skill missing under Pi is a `settings.json` fix.
 - Interactive on a TTY; stream (`--print --mode json`) when non-TTY or `PI_COMMANDS_FORCE_STREAM=1`. Logs: `pi-{plan,write,review}-*.log`.

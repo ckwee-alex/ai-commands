@@ -8,8 +8,15 @@ Everything harness-neutral lives in workflow/runner_common.py.
 Credential boundary: this module reads only PI_*/LITELLM_* variables. They reach
 the process because pi-commands.zsh sources pi-commands/litellm.env inside the
 `pi-*` dispatch subshell — never into the interactive shell. The virtual key is
-never placed on argv; Pi resolves it from `"apiKey": "$LITELLM_VIRTUAL_KEY"` in
-~/.pi/agent/models.json. claude_runner.py must not import anything from here.
+never placed on argv, and pi_environment() strips it before the Pi child ever
+starts; Pi instead resolves `"apiKey": "!print-litellm-key.sh"` in
+~/.pi/agent/models.json by running that script, which reads litellm.env itself.
+This stops the key from being passively inherited by every subprocess Pi's
+`bash` tool spawns during pi-plan/pi-write — it does not stop a deliberate read:
+an unsandboxed shell under the same OS user can still `cat` litellm.env or run
+print-litellm-key.sh directly. That residual risk is inherent to running Pi
+unsandboxed; see pi-commands/README.md for the least-privilege-key mitigation.
+claude_runner.py must not import anything from here.
 """
 
 from __future__ import annotations
@@ -57,9 +64,11 @@ PHASE_THINKING_DEFAULTS = {"plan": "high", "write": "medium", "review": "high"}
 # is ignored.
 PROVIDER = "litellm"
 # Pi has no sandbox of its own, so review runs with the read-only allowlist Pi
-# documents (`pi --tools read,grep,find,ls`). `bash` is excluded on purpose: it can
-# write files. The price is that `git`/`gh` are unavailable during pi-review, which
-# the review template is told about through {{reviewEvidence}}.
+# documents (`pi --tools read,grep,find,ls`), plus `--no-extensions --no-approve`
+# (build_pi_argv) since extensions run arbitrary code regardless of --tools and
+# project trust can auto-load project-local ones. `bash` is excluded on purpose:
+# it can write files. The price is that `git`/`gh` are unavailable during
+# pi-review, which the review template is told about through {{reviewEvidence}}.
 REVIEW_TOOLS = "read,grep,find,ls"
 REVIEW_EVIDENCE = (
     "Your tools are read-only file access (`read`, `grep`, `find`, `ls`). There is no "
@@ -83,8 +92,9 @@ HELP_NOTES = {
     "write": "Model/thinking: PI_WRITE_MODEL / PI_WRITE_THINKING in pi-commands/litellm.env.",
     "review": (
         "Model/thinking: PI_REVIEW_MODEL / PI_REVIEW_THINKING in pi-commands/litellm.env.\n"
-        f"Runs Pi with `--tools {REVIEW_TOOLS}` — no bash, so no git/gh; Pi reviews the\n"
-        "working tree directly. Pi itself is unsandboxed (pi-commands/README.md)."
+        f"Runs Pi with `--tools {REVIEW_TOOLS} --no-extensions --no-approve` — no bash,\n"
+        "no git/gh, and no extensions or project-local trust; Pi reviews the working\n"
+        "tree directly. Pi itself is unsandboxed (pi-commands/README.md)."
     ),
     "handoff": "Pinned: always starts pi-write for the approved plan.",
 }
@@ -170,9 +180,10 @@ def phase_thinking(phase: str) -> str:
 def litellm_phase_config(phase: str) -> PhaseConfig:
     """Fail before any side effect (meta.json, logs, prompts) when config is missing.
 
-    The URL is only consumed by models.json, and the key only by Pi's env
-    interpolation, but both must exist for the run to be able to succeed. Each
-    command calls this exactly once and threads the result through to `run_pi`.
+    The URL is only consumed by models.json, and the key only by
+    print-litellm-key.sh (models.json's apiKey command), but both must exist for
+    the run to be able to succeed. Each command calls this exactly once and
+    threads the result through to `run_pi`.
     """
     litellm_base_url()
     litellm_virtual_key()
@@ -192,8 +203,9 @@ def build_pi_argv(
     tools: str | None = None,
     stream: bool = False,
 ) -> list[str]:
-    # No --api-key: the secret would show in `ps`. Pi reads it from models.json's
-    # `"apiKey": "$LITELLM_VIRTUAL_KEY"` using the environment we hand the child.
+    # No --api-key: the secret would show in `ps`. Pi resolves models.json's
+    # `"apiKey": "!print-litellm-key.sh"` by running that script itself, which reads
+    # litellm.env directly — the key never needs to be in this child's environment.
     argv = [
         binary,
         "--provider",
@@ -204,7 +216,11 @@ def build_pi_argv(
         thinking,
     ]
     if tools:
-        argv.extend(["--tools", tools])
+        # --tools only allowlists model-callable tools; it does not stop extension
+        # auto-discovery or project-local trust, and Pi extensions run arbitrary
+        # code with full user permissions. A restricted run (review) must disable
+        # both, or its read-only guarantee is not real.
+        argv.extend(["--tools", tools, "--no-extensions", "--no-approve"])
     if stream:
         argv.extend(["--print", "--mode", "json"])
     # --tools takes a single value, but keep the prompt pinned behind
@@ -220,6 +236,15 @@ def build_pi_argv(
 # LiteLLM gateway, so neither has a legitimate use in this child, and stripping
 # both keeps the Enterprise side of the credential boundary prefix-independent.
 PI_CHILD_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
+# LITELLM_VIRTUAL_KEY is read once here (by litellm_phase_config, to fail fast on
+# a missing value) but must not reach the Pi child's own environment: without
+# this, every subprocess Pi's `bash` tool spawns during plan/write would passively
+# inherit the gateway key too. models.json's apiKey resolves the key itself via
+# print-litellm-key.sh, which reads litellm.env directly — Pi never needs this
+# variable in its process environment. This closes passive inheritance only: an
+# unsandboxed shell can still deliberately read litellm.env or run that script
+# itself (see the script's own header comment and pi-commands/README.md).
+PI_CHILD_STRIPPED_NAMES = ("LITELLM_VIRTUAL_KEY",)
 
 
 def pi_environment() -> dict[str, str]:
@@ -227,7 +252,9 @@ def pi_environment() -> dict[str, str]:
     # user may still have CLAUDE_*/ANTHROPIC_* exported by hand. Strip them so they
     # cannot influence Pi. claude_environment() does the reverse for LITELLM_*/PI_*.
     return {
-        k: v for k, v in os.environ.items() if not k.startswith(PI_CHILD_STRIPPED_PREFIXES)
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(PI_CHILD_STRIPPED_PREFIXES) and k not in PI_CHILD_STRIPPED_NAMES
     }
 
 

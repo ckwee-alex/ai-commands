@@ -117,6 +117,17 @@ _ask() {
 ask()        { _ask "$1" "$2"; }
 ask_secret() { _ask "$1" "$2" secret; }
 
+# ask_required VAR "Prompt" [secret] — like ask/ask_secret, but re-prompts on a
+# blank answer instead of writing an empty value.
+ask_required() {
+  local key="$1" prompt="$2" secret="${3:-}"
+  while true; do
+    _ask "$key" "$prompt" "$secret"
+    [[ -n "${!key}" ]] && return 0
+    warn "a value is required"
+  done
+}
+
 # ask_number VAR "Prompt" DEFAULT — ask, fall back to DEFAULT on empty or
 # non-numeric input. Values are not persisted to ENV_FILE: they belong to
 # models.json, which stage 3 writes.
@@ -192,11 +203,11 @@ banner "Pi + LiteLLM setup"
 stage "LiteLLM gateway access"
 say "Get these from whoever administers your LiteLLM gateway — you cannot"
 say "self-serve a virtual key or model aliases."
-ask LITELLM_BASE_URL "Gateway root URL (e.g. https://litellm.internal.example.com):"
-ask_secret LITELLM_VIRTUAL_KEY "Least-privilege LiteLLM virtual key for Pi:"
+ask_required LITELLM_BASE_URL "Gateway root URL (e.g. https://litellm.internal.example.com):"
+ask_required LITELLM_VIRTUAL_KEY "Least-privilege LiteLLM virtual key for Pi:" secret
 say "Model aliases must match the gateway's LiteLLM model_name EXACTLY (case-sensitive)."
-ask PI_MODEL_CLAUDE "Claude model_name alias on the gateway:"
-ask PI_MODEL_GPT "GPT model_name alias on the gateway:"
+ask_required PI_MODEL_CLAUDE "Claude model_name alias on the gateway:"
+ask_required PI_MODEL_GPT "GPT model_name alias on the gateway:"
 say "Per-alias limits the gateway actually allows. Ask the administrator; the"
 say "defaults are placeholders, and a too-large value fails late with a 400."
 ask_number CLAUDE_CONTEXT_WINDOW "Claude alias context window (tokens)" 200000
@@ -228,10 +239,10 @@ if command -v pi >/dev/null 2>&1; then
   say "pi $(pi --version 2>/dev/null || echo '(version unknown)') found."
 else
   warn "pi not found on PATH."
-  if confirm "Install @earendil-works/pi-coding-agent globally now (npm install -g)?"; then
-    npm install -g @earendil-works/pi-coding-agent
+  if confirm "Install @earendil-works/pi-coding-agent globally now (npm install -g --ignore-scripts)?"; then
+    npm install -g --ignore-scripts @earendil-works/pi-coding-agent
   else
-    SKIPPED+=("install Pi: npm install -g @earendil-works/pi-coding-agent")
+    SKIPPED+=("install Pi: npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
   fi
 fi
 if command -v pi >/dev/null 2>&1; then
@@ -250,14 +261,21 @@ if [[ -f "$MODELS_JSON" ]]; then
 else
   printf '{}' > "$MODELS_JSON"
 fi
-# Only non-secret values cross into the merge script; apiKey is written as the
-# literal "$LITELLM_VIRTUAL_KEY" reference that Pi interpolates at request time.
+# Only non-secret values cross into the merge script; apiKey is written as a
+# "!command" that runs print-litellm-key.sh to resolve the key at request time.
+# Pi never sees LITELLM_VIRTUAL_KEY in its own process environment this way, so
+# it is no longer passively inherited by every subprocess Pi's `bash` tool
+# spawns (see pi_runner.py pi_environment() and pi-commands/README.md). That
+# tool is still an unsandboxed shell, so it can deliberately read the key —
+# the least-privilege virtual key from stage 1 is what bounds that risk.
 PI_MODEL_CLAUDE="$PI_MODEL_CLAUDE" PI_MODEL_GPT="$PI_MODEL_GPT" LITELLM_BASE_URL="$LITELLM_BASE_URL" \
 CLAUDE_CONTEXT_WINDOW="$CLAUDE_CONTEXT_WINDOW" CLAUDE_MAX_TOKENS="$CLAUDE_MAX_TOKENS" \
 GPT_CONTEXT_WINDOW="$GPT_CONTEXT_WINDOW" GPT_MAX_TOKENS="$GPT_MAX_TOKENS" \
+PRINT_KEY_SCRIPT="${REPO_ROOT}/pi-commands/print-litellm-key.sh" \
   python3 - "$MODELS_JSON" <<'PYEOF'
 import json
 import os
+import shlex
 import sys
 
 path = sys.argv[1]
@@ -268,7 +286,9 @@ config.setdefault("providers", {})
 config["providers"]["litellm"] = {
     "baseUrl": f"{os.environ['LITELLM_BASE_URL']}/v1",
     "api": "openai-completions",
-    "apiKey": "$LITELLM_VIRTUAL_KEY",
+    # Pi runs the "!..." value through a shell, so the path must be quoted —
+    # an unquoted checkout path with a space breaks key resolution.
+    "apiKey": f"!{shlex.quote(os.environ['PRINT_KEY_SCRIPT'])}",
     "authHeader": True,
     "compat": {"supportsStore": False},
     "models": [
@@ -357,11 +377,11 @@ fi
 
 warn "This sends a real, billable request to each model alias."
 if confirm "Send one minimal prompt to each of $PI_MODEL_CLAUDE and $PI_MODEL_GPT now?"; then
-  # The key is scoped to each pi process's environment (no --api-key on argv);
-  # pi resolves it through models.json's "$LITELLM_VIRTUAL_KEY" reference.
-  LITELLM_VIRTUAL_KEY="$LITELLM_VIRTUAL_KEY" pi --provider litellm --model "$PI_MODEL_CLAUDE" -p "Say ok." \
+  # No --api-key on argv and no LITELLM_VIRTUAL_KEY in this call's environment;
+  # pi resolves the key by running models.json's "!print-litellm-key.sh" command.
+  pi --provider litellm --model "$PI_MODEL_CLAUDE" -p "Say ok." \
     && say "$PI_MODEL_CLAUDE responded." || warn "$PI_MODEL_CLAUDE failed — see docs/pi-litellm-setup-runbook.md#8-troubleshooting"
-  LITELLM_VIRTUAL_KEY="$LITELLM_VIRTUAL_KEY" pi --provider litellm --model "$PI_MODEL_GPT" -p "Say ok." \
+  pi --provider litellm --model "$PI_MODEL_GPT" -p "Say ok." \
     && say "$PI_MODEL_GPT responded." || warn "$PI_MODEL_GPT failed — see docs/pi-litellm-setup-runbook.md#8-troubleshooting"
 else
   SKIPPED+=("smoke-test both model aliases: pi --provider litellm --model <alias> -p 'Say ok.'")

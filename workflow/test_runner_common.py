@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -28,6 +29,7 @@ from runner_common import (
     resolve_commands_home,
     resolve_plan_request,
     review_phase,
+    run_orca,
     spawn_handoff,
     status,
     stream_mode,
@@ -285,6 +287,33 @@ class PhaseFlowTests(unittest.TestCase):
         self.assertEqual(self.invocations, [])
 
 
+class RunOrcaTests(unittest.TestCase):
+    def test_credential_prefixes_are_stripped_from_the_orca_subprocess(self) -> None:
+        # Orca is a generic terminal launcher, not a harness — it must not inherit
+        # either adapter's credentials just because subprocess.run() would
+        # otherwise pass through the whole calling process's environment.
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "LITELLM_VIRTUAL_KEY": "sk-litellm-secret",
+                    "PI_WRITE_MODEL": "litellm-claude-sonnet",
+                    "CLAUDE_WRITE_MODEL": "sonnet",
+                    "ANTHROPIC_API_KEY": "sk-ant-personal",
+                    "PATH": os.environ.get("PATH", ""),
+                },
+            ),
+            patch("runner_common.subprocess.run") as run,
+        ):
+            run_orca(["status", "--json"])
+        env = run.call_args.kwargs["env"]
+        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
+        self.assertNotIn("CLAUDE_WRITE_MODEL", env)
+        self.assertNotIn("ANTHROPIC_API_KEY", env)
+        self.assertEqual(env["PATH"], os.environ["PATH"])
+
+
 class SpawnHandoffTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -312,7 +341,25 @@ class SpawnHandoffTests(unittest.TestCase):
         stdout = StringIO()
         with patch("runner_common.run_orca", return_value=down), redirect_stdout(stdout):
             self.assertEqual(spawn_handoff("LOAN-778", write_command="any-write"), EXIT_ORCA_DOWN)
-        self.assertIn(f"any-write --plan '{self.plan.resolve()}'", stdout.getvalue())
+        self.assertIn(shlex.join(["any-write", "--plan", str(self.plan.resolve())]), stdout.getvalue())
+
+    def test_orca_down_manual_command_is_shell_safe_for_paths_with_apostrophes(self) -> None:
+        odd_home = Path(self.tmp.name) / "o'clock"
+        odd_repo = odd_home / "repo"
+        odd_repo.mkdir(parents=True)
+        plan = approved_plan(odd_home, "LOAN-779", repo=odd_repo)
+        down = subprocess.CompletedProcess([], 1, stdout="", stderr="no orca")
+        stdout = StringIO()
+        with (
+            patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(odd_home)}),
+            patch("runner_common.run_orca", return_value=down),
+            redirect_stdout(stdout),
+        ):
+            self.assertEqual(spawn_handoff("LOAN-779", write_command="any-write"), EXIT_ORCA_DOWN)
+        printed = stdout.getvalue()
+        self.assertIn(shlex.join(["any-write", "--plan", str(plan.resolve())]), printed)
+        # The printed command must be valid shell syntax despite the apostrophe in the path.
+        self.assertEqual(shlex.split(printed.splitlines()[-1])[-1], str(plan.resolve()))
 
 
 class StatusTests(unittest.TestCase):

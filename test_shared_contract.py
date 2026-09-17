@@ -244,7 +244,12 @@ class CredentialIsolationTests(unittest.TestCase):
             env = pi_runner.pi_environment()
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
-        self.assertEqual(env["LITELLM_VIRTUAL_KEY"], LITELLM_ENV["LITELLM_VIRTUAL_KEY"])
+        # The key is resolved by models.json's "!print-litellm-key.sh" command, not
+        # from the Pi child's own environment, so bash-tool calls no longer
+        # passively inherit it (a deliberate read of litellm.env is still
+        # possible — Pi's bash tool is unsandboxed, not sandboxed).
+        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertEqual(env["LITELLM_BASE_URL"], LITELLM_ENV["LITELLM_BASE_URL"])
 
     def test_claude_env_never_carries_litellm_or_pi_variables(self) -> None:
         import claude_runner
