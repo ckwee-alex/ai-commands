@@ -267,23 +267,33 @@ write_env PI_REVIEW_THINKING "high"
 
 # ── Stage 2: Node.js and Pi ─────────────────────────────────────────────────
 stage "Node.js and Pi versions"
+node_ready=false
 if command -v node >/dev/null 2>&1; then
   say "node $(node --version) found."
-  node -e 'const [maj,min,patch]=process.version.slice(1).split(".").map(Number); process.exit((maj>22||(maj===22&&min>=19))?0:1)' \
-    && say "OK — meets the 22.19.0+ requirement." \
-    || warn "Node is older than 22.19.0 — upgrade before continuing."
+  if node -e 'const [maj,min,patch]=process.version.slice(1).split(".").map(Number); process.exit((maj>22||(maj===22&&min>=19))?0:1)'; then
+    say "OK — meets the 22.19.0+ requirement."
+    node_ready=true
+  else
+    warn "Node is older than 22.19.0 — upgrade before continuing."
+  fi
 else
   warn "node not found on PATH. Install Node.js 22.19.0+ before continuing."
 fi
 if command -v pi >/dev/null 2>&1; then
   say "pi $(pi --version 2>/dev/null || echo '(version unknown)') found."
-else
+elif [[ "$node_ready" == true ]] && command -v npm >/dev/null 2>&1; then
   warn "pi not found on PATH."
   if confirm "Install @earendil-works/pi-coding-agent globally now (npm install -g --ignore-scripts)?"; then
     npm install -g --ignore-scripts @earendil-works/pi-coding-agent
   else
     SKIPPED+=("install Pi: npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
   fi
+else
+  # Offering the install here would either abort the whole script under
+  # `set -e` (npm missing along with node) or install a Pi build that cannot
+  # run under too-old a Node — neither belongs behind "yes" to a confirm.
+  warn "pi not found on PATH, and Node.js 22.19.0+ with npm is not available — cannot install it now."
+  SKIPPED+=("install Node.js 22.19.0+, then: npm install -g --ignore-scripts @earendil-works/pi-coding-agent")
 fi
 if command -v pi >/dev/null 2>&1; then
   say "pi $(pi --version 2>/dev/null || echo '(version unknown)') ready."

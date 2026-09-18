@@ -628,6 +628,25 @@ class WrapperTests(unittest.TestCase):
             result.stdout.splitlines(), [f"write child-only {home}", "after:unset"]
         )
 
+    def test_help_after_double_dash_is_passed_through_as_prompt_text(self) -> None:
+        # `--` is the standard end-of-options marker; argparse itself treats a
+        # literal --help after it as positional text (see build_parser tests).
+        # The wrapper's own pre-scan for the help fast path must honor the same
+        # marker instead of pre-empting argparse's semantics.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "litellm.env").write_text("LITELLM_VIRTUAL_KEY=child-only\n", encoding="utf-8")
+            (home / "pi_runner.py").write_text(
+                "import sys\nprint(*sys.argv[1:])\n", encoding="utf-8"
+            )
+            result = self._zsh(
+                f'source "{self.WRAPPER}"; PI_COMMANDS_QUIET=1 '
+                'pi-plan --ticket LOAN-1 -- --help',
+                home,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "plan --ticket LOAN-1 -- --help")
+
     def test_help_is_answered_by_the_runner_without_loading_the_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             # A litellm.env whose sourcing would abort proves --help never reads it.

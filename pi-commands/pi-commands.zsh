@@ -18,9 +18,12 @@ _pi_cmds_dispatch() {
     local subcommand="$1"
     shift
     # --help never needs the gateway: hand it to the runner's argparse (the one
-    # copy of the usage text) before litellm.env is read.
+    # copy of the usage text) before litellm.env is read. Stop at a literal `--`
+    # so `pi-plan -- --help` passes --help through as prompt text, matching
+    # argparse's own end-of-options semantics instead of pre-empting them.
     local arg
     for arg in "$@"; do
+        [[ "$arg" == "--" ]] && break
         if [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
             (
                 export PI_COMMANDS_HOME="$_pi_cmds_home"
