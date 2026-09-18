@@ -510,7 +510,18 @@ def run_streamed(
                 except json.JSONDecodeError:
                     emit(line.rstrip(), log)
             code = process.wait()
-            stderr_thread.join()
+            stderr_thread.join(timeout=5)
+            if stderr_thread.is_alive():
+                # The agent itself exited, but a tool subprocess it spawned
+                # inherited the stderr pipe and is still holding the write end
+                # open, so the drain thread's read() never sees EOF. Force the
+                # rest of the group to release the pipe instead of hanging on
+                # a run that already completed.
+                _kill_process_group(process, signal.SIGTERM)
+                stderr_thread.join(timeout=5)
+                if stderr_thread.is_alive():
+                    _kill_process_group(process, signal.SIGKILL)
+                    stderr_thread.join()
             stderr = "".join(stderr_chunks).strip()
             if stderr:
                 emit_stderr(stderr, log)
