@@ -501,6 +501,68 @@ class RunStreamedTests(unittest.TestCase):
             )
 
 
+class RunInteractiveTests(unittest.TestCase):
+    @staticmethod
+    def _assert_dead_within(pid: int, seconds: float) -> bool:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_sigterm_delivered_to_the_runner_kills_the_interactive_child(self) -> None:
+        # _run_interactive_process deliberately does not use start_new_session
+        # (that broke Ctrl-C delivery to an interactive child in testing), so
+        # it can only clean up the direct child pid on SIGTERM/SIGHUP — not a
+        # process group. This confirms that direct-pid cleanup still happens.
+        with tempfile.TemporaryDirectory() as tmp:
+            agent_script = Path(tmp) / "fake-agent.py"
+            harness_script = Path(tmp) / "harness.py"
+            pid_file = Path(tmp) / "child.pid"
+            ready_file = Path(tmp) / "ready"
+
+            agent_script.write_text(
+                "import os, time\n"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            harness_script.write_text(
+                "import sys\n"
+                f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+                "import runner_common\n"
+                f"open({str(ready_file)!r}, 'w').write('1')\n"
+                "runner_common._run_interactive_process(\n"
+                f"    [sys.executable, {str(agent_script)!r}], dict(__import__('os').environ),\n"
+                "    stdin=None,\n"
+                ")\n",
+                encoding="utf-8",
+            )
+
+            harness = subprocess.Popen([sys.executable, str(harness_script)])
+            deadline = time.monotonic() + 5
+            while not ready_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            pid_deadline = time.monotonic() + 5
+            while not pid_file.exists() and time.monotonic() < pid_deadline:
+                time.sleep(0.02)
+            self.assertTrue(pid_file.exists(), "harness never started the interactive child")
+
+            harness.send_signal(signal.SIGTERM)
+            harness_code = harness.wait(timeout=5)
+            self.assertEqual(
+                harness_code, 128 + signal.SIGTERM, "SIGTERM did not exit via the cleanup path"
+            )
+            child_pid = int(pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(child_pid, 5),
+                "interactive child was not terminated after SIGTERM to the runner",
+            )
+
+
 class SpawnHandoffTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

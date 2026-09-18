@@ -388,6 +388,32 @@ def emit_stderr(text: str, log: TextIO | None) -> None:
 # --- child processes ----------------------------------------------------------
 
 
+def _run_interactive_process(
+    command: list[str], env: dict[str, str], *, stdin: TextIO | None
+) -> int:
+    # Deliberately no start_new_session: an interactive child must stay in the
+    # terminal's foreground process group, or Ctrl-C/job-control signals no
+    # longer reach it — confirmed via a pty that start_new_session breaks
+    # SIGINT delivery to the child entirely. That means the cleanup below can
+    # only target this specific pid, not a process group: a tool subprocess
+    # the child itself spawns is not covered here, unlike the streamed
+    # (non-interactive) path in run_streamed.
+    with _route_termination_through_cleanup():
+        process = subprocess.Popen(command, stdin=stdin, env=env)
+        try:
+            return process.wait()
+        except BaseException:
+            # SIGTERM/SIGHUP to this wrapper (routed through cleanup above) or
+            # an interrupt must not leave the child running unattended.
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            raise
+
+
 def run_interactive(command: list[str], env: dict[str, str], *, harness_label: str) -> int:
     # A TUI only attaches its keyboard handler to a read-write terminal descriptor.
     # Inheriting our own stdin gives it the same fd zsh gave us, which is what a bare
@@ -395,7 +421,7 @@ def run_interactive(command: list[str], env: dict[str, str], *, harness_label: s
     # but ignored every keypress, so permission prompts could never be answered.
     # Only reopen when our stdin was replaced by a pipe.
     if sys.stdin.isatty():
-        return subprocess.run(command, env=env, check=False).returncode
+        return _run_interactive_process(command, env, stdin=None)
     try:
         tty = open("/dev/tty", "r+")
     except OSError as error:
@@ -404,7 +430,7 @@ def run_interactive(command: list[str], env: dict[str, str], *, harness_label: s
             f"/dev/tty could not be opened: {error}"
         ) from error
     with tty:
-        return subprocess.run(command, stdin=tty, env=env, check=False).returncode
+        return _run_interactive_process(command, env, stdin=tty)
 
 
 def _kill_process_group(process: subprocess.Popen[str], sig: int) -> None:

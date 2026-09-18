@@ -14,7 +14,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from claude_runner import (
     PERMISSION_MODE_DEFAULTS,
@@ -182,19 +182,21 @@ class InteractiveStdinTests(unittest.TestCase):
     COMMON = "workflow.runner_common"
 
     def test_tty_stdin_is_inherited_not_reopened(self) -> None:
-        done = subprocess.CompletedProcess([], 0)
+        process = MagicMock()
+        process.wait.return_value = 0
         with (
             patch(f"{self.COMMON}.sys.stdin") as stdin,
-            patch(f"{self.COMMON}.subprocess.run", return_value=done) as run,
+            patch(f"{self.COMMON}.subprocess.Popen", return_value=process) as popen,
             patch(f"{self.COMMON}.open") as opener,
         ):
             stdin.isatty.return_value = True
             self.assertEqual(run_interactive(["claude"], {}, harness_label="Claude Code"), 0)
         opener.assert_not_called()
-        self.assertNotIn("stdin", run.call_args.kwargs)
+        self.assertIsNone(popen.call_args.kwargs["stdin"])
 
     def test_piped_stdin_reopens_tty_read_write(self) -> None:
-        done = subprocess.CompletedProcess([], 0)
+        process = MagicMock()
+        process.wait.return_value = 0
         with tempfile.TemporaryDirectory() as tmp:
             stand_in = Path(tmp) / "tty"
             stand_in.write_text("", encoding="utf-8")
@@ -206,13 +208,13 @@ class InteractiveStdinTests(unittest.TestCase):
 
             with (
                 patch(f"{self.COMMON}.sys.stdin") as stdin,
-                patch(f"{self.COMMON}.subprocess.run", return_value=done) as run,
+                patch(f"{self.COMMON}.subprocess.Popen", return_value=process) as popen,
                 patch(f"{self.COMMON}.open", side_effect=fake_open),
             ):
                 stdin.isatty.return_value = False
                 self.assertEqual(run_interactive(["claude"], {}, harness_label="Claude Code"), 0)
             self.assertEqual(opened, ["r+"])
-            self.assertIn("stdin", run.call_args.kwargs)
+            self.assertIsNotNone(popen.call_args.kwargs["stdin"])
 
     def test_missing_controlling_terminal_fails_clearly(self) -> None:
         with (
