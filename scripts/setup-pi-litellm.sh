@@ -106,10 +106,17 @@ _ask() {
     printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
   fi
   if [[ -n "$secret" ]]; then
-    read -rs input || true
+    if ! read -rs input; then
+      printf '\n'
+      printf '  %s✗ input closed (EOF) — re-run interactively to answer this prompt.%s\n' "$RED" "$RESET" >&2
+      exit 1
+    fi
     printf '\n'
   else
-    read -r input || true
+    if ! read -r input; then
+      printf '  %s✗ input closed (EOF) — re-run interactively to answer this prompt.%s\n' "$RED" "$RESET" >&2
+      exit 1
+    fi
   fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"

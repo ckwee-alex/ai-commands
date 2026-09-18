@@ -452,6 +452,13 @@ _TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 @contextmanager
 def _route_termination_through_cleanup() -> Iterator[None]:
     def _raise(signum: int, frame: object) -> None:
+        # One-shot: an impatient second SIGTERM/SIGHUP while the first
+        # delivery's cleanup is already running (blocked in process.wait, for
+        # example) would otherwise raise another SystemExit right there,
+        # abandoning that cleanup before its SIGKILL fallback ever runs.
+        # Ignore further signals of this kind until the real handler is
+        # restored below, once cleanup is fully done either way.
+        signal.signal(signum, signal.SIG_IGN)
         raise SystemExit(128 + signum)
 
     previous = {sig: signal.signal(sig, _raise) for sig in _TERMINATION_SIGNALS}

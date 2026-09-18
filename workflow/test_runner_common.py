@@ -500,6 +500,61 @@ class RunStreamedTests(unittest.TestCase):
                 "grandchild was not terminated after SIGTERM to the runner",
             )
 
+    def test_a_second_sigterm_during_cleanup_does_not_abandon_the_sigkill_fallback(
+        self,
+    ) -> None:
+        # An impatient double kill must not interrupt process.wait() while
+        # cleanup from the first signal is already in flight — that would
+        # abandon the SIGKILL fallback and leave a signal-ignoring agent alive.
+        with tempfile.TemporaryDirectory() as tmp:
+            agent_script = Path(tmp) / "fake-agent.py"
+            harness_script = Path(tmp) / "harness.py"
+            pid_file = Path(tmp) / "child.pid"
+            ready_file = Path(tmp) / "ready"
+
+            agent_script.write_text(
+                "import json, os, signal, sys, time\n"
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "print(json.dumps({'type': 'session'}))\n"
+                "sys.stdout.flush()\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            harness_script.write_text(
+                "import sys\n"
+                f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+                "from runner_common import run_streamed\n"
+                "def render_event(event, state, log):\n"
+                f"    open({str(ready_file)!r}, 'w').write('1')\n"
+                "run_streamed(\n"
+                f"    [sys.executable, {str(agent_script)!r}], dict(__import__('os').environ),\n"
+                "    harness_label='Fake', log_path=None, render_event=render_event,\n"
+                ")\n",
+                encoding="utf-8",
+            )
+
+            harness = subprocess.Popen([sys.executable, str(harness_script)])
+            deadline = time.monotonic() + 5
+            while not ready_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(ready_file.exists(), "harness never reached the running agent")
+
+            harness.send_signal(signal.SIGTERM)
+            # Lands well inside the 5s bounded wait the first signal's cleanup
+            # is running (the agent ignores SIGTERM, so that wait must time
+            # out before the SIGKILL fallback fires).
+            time.sleep(1.0)
+            harness.send_signal(signal.SIGTERM)
+            harness_code = harness.wait(timeout=10)
+            self.assertEqual(harness_code, 128 + signal.SIGTERM)
+
+            child_pid = int(pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(child_pid, 10),
+                "agent survived: the second SIGTERM abandoned the SIGKILL fallback",
+            )
+
     def test_stderr_drain_does_not_hang_when_a_descendant_inherits_the_pipe(self) -> None:
         # The agent can exit normally while a tool subprocess it spawned still
         # holds the inherited stderr pipe open (e.g. a background server it
