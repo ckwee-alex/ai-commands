@@ -469,6 +469,29 @@ def _route_termination_through_cleanup() -> Iterator[None]:
             signal.signal(sig, handler)
 
 
+_POLL_INTERVAL = 0.05
+
+
+def _drain_pipes_or_kill_group(
+    process: subprocess.Popen[str], *threads: threading.Thread
+) -> None:
+    """Bound the wait for `threads` (readers of pipes `process` may share with
+    descendants it spawned) and, if any is still blocked once the leader has
+    already exited, escalate through the group so a completed run cannot hang
+    on a tool subprocess that inherited a pipe and never closed it.
+    """
+    for thread in threads:
+        thread.join(timeout=5)
+    if any(thread.is_alive() for thread in threads):
+        _kill_process_group(process, signal.SIGTERM)
+        for thread in threads:
+            thread.join(timeout=5)
+        if any(thread.is_alive() for thread in threads):
+            _kill_process_group(process, signal.SIGKILL)
+            for thread in threads:
+                thread.join()
+
+
 def run_streamed(
     command: list[str],
     env: dict[str, str],
@@ -479,8 +502,11 @@ def run_streamed(
 ) -> int:
     """Run a JSON-lines child, render each event, and mirror everything to a log.
 
-    stderr is drained on a thread so a chatty child cannot deadlock against the
-    stdout pipe we are reading.
+    stdout and stderr are each drained on their own thread — a tool subprocess
+    the agent spawns can inherit either pipe, so neither read() is guaranteed
+    to see EOF on its own once the agent itself exits. The main thread polls
+    for the agent's own exit (or a rendering error) instead of blocking on
+    either pipe directly.
     """
     log: TextIO | None = None
     if log_path:
@@ -503,32 +529,39 @@ def run_streamed(
         assert process.stdout is not None
         assert process.stderr is not None
         stderr_chunks: list[str] = []
+        stdout_errors: list[BaseException] = []
+        state: dict[str, bool] = {}
+
+        def drain_stdout() -> None:
+            try:
+                for line in process.stdout:  # type: ignore[union-attr]
+                    try:
+                        render_event(json.loads(line), state, log)
+                    except json.JSONDecodeError:
+                        emit(line.rstrip(), log)
+            except BaseException as error:  # noqa: BLE001 - re-raised on the main thread
+                stdout_errors.append(error)
+
         stderr_thread = threading.Thread(
-            target=lambda: stderr_chunks.append(process.stderr.read()),
+            target=lambda: stderr_chunks.append(process.stderr.read()),  # type: ignore[union-attr]
             name="stderr-drain",
             daemon=True,
         )
+        stdout_thread = threading.Thread(target=drain_stdout, name="stdout-drain", daemon=True)
         stderr_thread.start()
-        state: dict[str, bool] = {}
+        stdout_thread.start()
         try:
-            for line in process.stdout:
+            while True:
+                if stdout_errors:
+                    raise stdout_errors[0]
                 try:
-                    render_event(json.loads(line), state, log)
-                except json.JSONDecodeError:
-                    emit(line.rstrip(), log)
-            code = process.wait()
-            stderr_thread.join(timeout=5)
-            if stderr_thread.is_alive():
-                # The agent itself exited, but a tool subprocess it spawned
-                # inherited the stderr pipe and is still holding the write end
-                # open, so the drain thread's read() never sees EOF. Force the
-                # rest of the group to release the pipe instead of hanging on
-                # a run that already completed.
-                _kill_process_group(process, signal.SIGTERM)
-                stderr_thread.join(timeout=5)
-                if stderr_thread.is_alive():
-                    _kill_process_group(process, signal.SIGKILL)
-                    stderr_thread.join()
+                    code = process.wait(timeout=_POLL_INTERVAL)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            _drain_pipes_or_kill_group(process, stdout_thread, stderr_thread)
+            if stdout_errors:
+                raise stdout_errors[0]
             stderr = "".join(stderr_chunks).strip()
             if stderr:
                 emit_stderr(stderr, log)
@@ -550,6 +583,7 @@ def run_streamed(
                 # ignored SIGTERM can still be alive; SIGKILL the group again to
                 # catch it — a no-op once nothing in the group is left.
                 _kill_process_group(process, signal.SIGKILL)
+            stdout_thread.join(timeout=5)
             stderr_thread.join(timeout=5)
             raise
         finally:

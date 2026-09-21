@@ -602,6 +602,53 @@ class RunStreamedTests(unittest.TestCase):
                 "descendant holding the pipe was not cleaned up",
             )
 
+    def test_stdout_drain_does_not_hang_when_a_descendant_inherits_the_pipe(self) -> None:
+        # Same failure mode as the stderr case above, but for stdout: the main
+        # thread's `for line in process.stdout` must not block forever on a
+        # descendant that inherited that pipe and never closes it, once the
+        # agent itself has already exited.
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "fake-agent.py"
+            grandchild_script = Path(tmp) / "fake-tool.py"
+            grandchild_pid_file = Path(tmp) / "grandchild.pid"
+            grandchild_script.write_text(
+                "import os, time\n"
+                f"open({str(grandchild_pid_file)!r}, 'w').write(str(os.getpid()))\n"
+                "time.sleep(60)\n",
+                encoding="utf-8",
+            )
+            script.write_text(
+                "import json, subprocess, sys\n"
+                # Only stderr is redirected away for the descendant; its
+                # stdout is left to inherit ours, matching the reported repro.
+                f"subprocess.Popen([sys.executable, {str(grandchild_script)!r}], stderr=subprocess.DEVNULL)\n"
+                "print(json.dumps({'type': 'session'}))\n"
+                "sys.stdout.flush()\n",
+                encoding="utf-8",
+            )
+
+            def render_event(event: object, state: dict[str, bool], log: object) -> None:
+                pass
+
+            start = time.monotonic()
+            code = run_streamed(
+                [sys.executable, str(script)],
+                dict(os.environ),
+                harness_label="Fake",
+                log_path=None,
+                render_event=render_event,
+            )
+            elapsed = time.monotonic() - start
+            self.assertEqual(code, 0)
+            self.assertLess(
+                elapsed, 15, "run_streamed hung waiting for a descendant to release stdout"
+            )
+            grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8"))
+            self.assertTrue(
+                self._assert_dead_within(grandchild_pid, 5),
+                "descendant holding stdout was not cleaned up",
+            )
+
 
 class RunInteractiveTests(unittest.TestCase):
     @staticmethod
