@@ -1,5 +1,5 @@
 # claude-* commands — Claude Enterprise. Source line: repo README Setup.
-# Isolation: this wrapper leaves litellm.env unread. Details: claude-commands/README.md
+# Isolation: this wrapper leaves pi-commands/models.env unread. Details: claude-commands/README.md
 
 : "${CLAUDE_COMMANDS_HOME:=$HOME/Documents/ai-commands/claude-commands}"
 : "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-commands/workflow}"

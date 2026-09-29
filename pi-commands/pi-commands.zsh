@@ -1,9 +1,11 @@
 # pi-* commands — Pi on LiteLLM. Source line: repo README Setup.
-# Isolation: litellm.env is sourced inside the pi-* dispatch subshell only, so the
-# interactive shell never holds LITELLM_*/PI_*. This file itself exports no PI_*
+# LiteLLM auth is handled by `pi`'s own native `/login litellm` (stored in
+# ~/.pi/agent/auth.json), not by this file. models.env only carries non-secret
+# model/thinking selection, sourced inside the pi-* dispatch subshell only, so
+# the interactive shell never holds PI_*. This file itself exports no PI_*
 # variable either: the adapter home lives in a private shell variable and is
 # exported as PI_COMMANDS_HOME only inside that subshell. claude-commands.zsh never
-# reads litellm.env. Details: pi-commands/README.md
+# reads models.env. Details: pi-commands/README.md
 
 _pi_cmds_home="${PI_COMMANDS_HOME:-$HOME/Documents/ai-commands/pi-commands}"
 : "${AI_WORKFLOW_HOME:=$HOME/Documents/ai-commands/workflow}"
@@ -18,7 +20,7 @@ _pi_cmds_dispatch() {
     local subcommand="$1"
     shift
     # --help never needs the gateway: hand it to the runner's argparse (the one
-    # copy of the usage text) before litellm.env is read. Stop at a literal `--`
+    # copy of the usage text) before models.env is read. Stop at a literal `--`
     # so `pi-plan -- --help` passes --help through as prompt text, matching
     # argparse's own end-of-options semantics instead of pre-empting them.
     local arg
@@ -32,12 +34,12 @@ _pi_cmds_dispatch() {
             return $?
         fi
     done
-    # Load litellm.env in a subshell so LITELLM_*/PI_* reach only this pi child —
-    # never the interactive shell, and never anything else you start from it.
+    # Load models.env in a subshell so PI_* reach only this pi child — never
+    # the interactive shell, and never anything else you start from it.
     # `exec` keeps the child on our stdin/tty, so interactive Pi still works.
     (
         export PI_COMMANDS_HOME="$_pi_cmds_home"
-        local env_file="${PI_COMMANDS_HOME}/litellm.env"
+        local env_file="${PI_COMMANDS_HOME}/models.env"
         if [[ -f "$env_file" ]]; then
             set -a
             source "$env_file"

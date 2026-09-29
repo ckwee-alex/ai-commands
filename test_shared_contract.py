@@ -41,8 +41,8 @@ def environment_reads(source_path: Path) -> set[str]:
     literal key contributes itself; an f-string key its literal prefix (`"PI_"` for
     `f"PI_{x}_MODEL"`). A key held in a local variable is resolved from that
     variable's assignments, and a key held in a function parameter from every
-    call site's argument, so `_require_env("LITELLM_BASE_URL")` is seen as a read
-    of LITELLM_BASE_URL. Anything still unresolved contributes "<dynamic>", which
+    call site's argument, so `_require_env("PI_PLAN_MODEL")` is seen as a read
+    of PI_PLAN_MODEL. Anything still unresolved contributes "<dynamic>", which
     no prefix check accepts. Parsing rather than grepping keeps this independent
     of quote style or layout.
     """
@@ -244,12 +244,10 @@ class CredentialIsolationTests(unittest.TestCase):
             env = pi_runner.pi_environment()
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
-        # The key is resolved by models.json's "!print-litellm-key.sh" command, not
-        # from the Pi child's own environment, so bash-tool calls no longer
-        # passively inherit it (a deliberate read of litellm.env is still
-        # possible — Pi's bash tool is unsandboxed, not sandboxed).
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
-        self.assertEqual(env["LITELLM_BASE_URL"], LITELLM_ENV["LITELLM_BASE_URL"])
+        # Auth is handled by pi-provider-litellm's own `/login litellm` credential
+        # store, not a variable this repo threads through the child env — only
+        # the (non-secret) model/thinking selection passes through.
+        self.assertEqual(env["PI_WRITE_MODEL"], LITELLM_ENV["PI_WRITE_MODEL"])
 
     def test_claude_env_never_carries_litellm_or_pi_variables(self) -> None:
         import claude_runner
@@ -263,8 +261,6 @@ class CredentialIsolationTests(unittest.TestCase):
             },
         ):
             env = claude_runner.claude_environment()
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
-        self.assertNotIn("LITELLM_BASE_URL", env)
         self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertNotIn("PI_PLAN_THINKING", env)
         self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")

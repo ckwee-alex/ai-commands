@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """Pi coding-agent workflow commands, dispatched against a remote LiteLLM gateway.
 
-This module owns only what differs from claude_runner.py: LiteLLM credentials and
-model routing, the `pi` argv, the child environment, and the JSON event renderer.
-Everything harness-neutral lives in workflow/runner_common.py.
+This module owns only what differs from claude_runner.py: LiteLLM model routing,
+the `pi` argv, the child environment, and the JSON event renderer. Everything
+harness-neutral lives in workflow/runner_common.py.
 
-Credential boundary: this module reads only PI_*/LITELLM_* variables. They reach
-the process because pi-commands.zsh sources pi-commands/litellm.env inside the
-`pi-*` dispatch subshell — never into the interactive shell. The virtual key is
-never placed on argv, and pi_environment() strips it before the Pi child ever
-starts; Pi instead resolves `"apiKey": "!print-litellm-key.sh"` in
-~/.pi/agent/models.json by running that script, which reads litellm.env itself.
-This stops the key from being passively inherited by every subprocess Pi's
-`bash` tool spawns during pi-plan/pi-write — it does not stop a deliberate read:
-an unsandboxed shell under the same OS user can still `cat` litellm.env or run
-print-litellm-key.sh directly. That residual risk is inherent to running Pi
-unsandboxed; see pi-commands/README.md for the least-privilege-key mitigation.
+Credential boundary: this module never reads or handles a LiteLLM credential.
+Authentication is the `pi-provider-litellm` extension's own concern, done once
+via `pi`'s native `/login litellm` (or the `LITELLM_BASE_URL`/`LITELLM_API_KEY`
+env vars as a non-interactive alternative) and stored in `~/.pi/agent/auth.json`
+— the same trust model claude-commands already uses for Claude Enterprise
+login. This module reads only PI_* variables for model/thinking selection, which
+pi-commands.zsh sources from pi-commands/models.env inside the `pi-*` dispatch
+subshell (never into the interactive shell), and it never places anything
+secret on argv or in the child environment.
 claude_runner.py must not import anything from here.
 """
 
@@ -68,7 +66,8 @@ PROVIDER = "litellm"
 # (build_pi_argv) since extensions run arbitrary code regardless of --tools and
 # project trust can auto-load project-local ones. `bash` is excluded on purpose:
 # it can write files. The price is that `git`/`gh` are unavailable during
-# pi-review, which the review template is told about through {{reviewEvidence}}.
+# pi-review, which REVIEW_EVIDENCE (folded into the review task context) tells
+# Pi about.
 REVIEW_TOOLS = "read,grep,find,ls"
 REVIEW_EVIDENCE = (
     "Your tools are read-only file access (`read`, `grep`, `find`, `ls`). There is no "
@@ -84,14 +83,15 @@ REVIEW_EVIDENCE = (
 # this is the only copy of the Pi-specific usage notes.
 HELP_NOTES = {
     "plan": (
-        "Model/thinking: PI_PLAN_MODEL / PI_PLAN_THINKING in pi-commands/litellm.env.\n"
-        "Interactive on a TTY; PI_COMMANDS_FORCE_STREAM=1 or a non-TTY streams `--mode json`\n"
-        "events to plans/<TICKET>/pi-plan-*.log. Isolation and unsandboxed tools:\n"
+        "Model/thinking: PI_PLAN_MODEL / PI_PLAN_THINKING in pi-commands/models.env.\n"
+        "Auth: run `/login litellm` once inside pi. Interactive on a TTY;\n"
+        "PI_COMMANDS_FORCE_STREAM=1 or a non-TTY streams `--mode json` events to\n"
+        "plans/<TICKET>/pi-plan-*.log. Isolation and unsandboxed tools:\n"
         "pi-commands/README.md."
     ),
-    "write": "Model/thinking: PI_WRITE_MODEL / PI_WRITE_THINKING in pi-commands/litellm.env.",
+    "write": "Model/thinking: PI_WRITE_MODEL / PI_WRITE_THINKING in pi-commands/models.env.",
     "review": (
-        "Model/thinking: PI_REVIEW_MODEL / PI_REVIEW_THINKING in pi-commands/litellm.env.\n"
+        "Model/thinking: PI_REVIEW_MODEL / PI_REVIEW_THINKING in pi-commands/models.env.\n"
         f"Runs Pi with `--tools {REVIEW_TOOLS} --no-extensions --no-approve` — no bash,\n"
         "no git/gh, and no extensions or project-local trust; Pi reviews the working\n"
         "tree directly. Pi itself is unsandboxed (pi-commands/README.md)."
@@ -138,24 +138,10 @@ def _require_env(name: str, *, hint: str) -> str:
     if not value:
         raise SystemExit(
             f"Missing {name}. {hint}\n"
-            "   Copy pi-commands/litellm.env.example to pi-commands/litellm.env and "
-            "fill it in. See docs/pi-litellm-setup-runbook.md."
+            "   Copy pi-commands/models.env.example to pi-commands/models.env and "
+            "fill it in. See pi-commands/README.md."
         )
     return value
-
-
-def litellm_base_url() -> str:
-    return _require_env(
-        "LITELLM_BASE_URL",
-        hint="Set it to the remote LiteLLM gateway root (models.json points here).",
-    )
-
-
-def litellm_virtual_key() -> str:
-    return _require_env(
-        "LITELLM_VIRTUAL_KEY",
-        hint="Set it to the least-privilege LiteLLM virtual key issued for Pi.",
-    )
 
 
 def phase_model(phase: str) -> str:
@@ -180,13 +166,11 @@ def phase_thinking(phase: str) -> str:
 def litellm_phase_config(phase: str) -> PhaseConfig:
     """Fail before any side effect (meta.json, logs, prompts) when config is missing.
 
-    The URL is only consumed by models.json, and the key only by
-    print-litellm-key.sh (models.json's apiKey command), but both must exist for
-    the run to be able to succeed. Each command calls this exactly once and
-    threads the result through to `run_pi`.
+    Authentication is `pi-provider-litellm`'s own concern (native `/login
+    litellm`, stored in ~/.pi/agent/auth.json); this only validates the
+    non-secret model/thinking selection. Each command calls this exactly once
+    and threads the result through to `run_pi`.
     """
-    litellm_base_url()
-    litellm_virtual_key()
     return PhaseConfig(model=phase_model(phase), thinking=phase_thinking(phase))
 
 
@@ -203,9 +187,9 @@ def build_pi_argv(
     tools: str | None = None,
     stream: bool = False,
 ) -> list[str]:
-    # No --api-key: the secret would show in `ps`. Pi resolves models.json's
-    # `"apiKey": "!print-litellm-key.sh"` by running that script itself, which reads
-    # litellm.env directly — the key never needs to be in this child's environment.
+    # No --api-key: the secret would show in `ps`. Pi resolves the LiteLLM
+    # credential itself from ~/.pi/agent/auth.json (native `/login litellm`) or
+    # LITELLM_API_KEY — this child never needs the credential in its own argv.
     argv = [
         binary,
         "--provider",
@@ -236,26 +220,13 @@ def build_pi_argv(
 # LiteLLM gateway, so neither has a legitimate use in this child, and stripping
 # both keeps the Enterprise side of the credential boundary prefix-independent.
 PI_CHILD_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
-# LITELLM_VIRTUAL_KEY is read once here (by litellm_phase_config, to fail fast on
-# a missing value) but must not reach the Pi child's own environment: without
-# this, every subprocess Pi's `bash` tool spawns during plan/write would passively
-# inherit the gateway key too. models.json's apiKey resolves the key itself via
-# print-litellm-key.sh, which reads litellm.env directly — Pi never needs this
-# variable in its process environment. This closes passive inheritance only: an
-# unsandboxed shell can still deliberately read litellm.env or run that script
-# itself (see the script's own header comment and pi-commands/README.md).
-PI_CHILD_STRIPPED_NAMES = ("LITELLM_VIRTUAL_KEY",)
 
 
 def pi_environment() -> dict[str, str]:
-    # Defense in depth: pi-commands.zsh scopes litellm.env to this child, but a
-    # user may still have CLAUDE_*/ANTHROPIC_* exported by hand. Strip them so they
-    # cannot influence Pi. claude_environment() does the reverse for LITELLM_*/PI_*.
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(PI_CHILD_STRIPPED_PREFIXES) and k not in PI_CHILD_STRIPPED_NAMES
-    }
+    # Defense in depth: a user may still have CLAUDE_*/ANTHROPIC_* exported by
+    # hand. Strip them so they cannot influence Pi. claude_environment() does the
+    # reverse for LITELLM_*/PI_*.
+    return {k: v for k, v in os.environ.items() if not k.startswith(PI_CHILD_STRIPPED_PREFIXES)}
 
 
 # --- stream events (schema: pi docs/json.md, AgentSessionEvent) -----------------
@@ -354,7 +325,7 @@ def run_review(args: argparse.Namespace) -> int:
 def run_handoff_for(ticket: str) -> int:
     """Pinned: an approved plan under pi-commands always hands off to pi-write.
 
-    The spawned Orca terminal sources litellm.env through pi-commands.zsh and runs
+    The spawned Orca terminal sources models.env through pi-commands.zsh and runs
     pi-write, so the *write* phase settings are what it needs. They are checked
     here, in the terminal the user is looking at, so a missing PI_WRITE_MODEL is
     reported by name before any terminal is opened.

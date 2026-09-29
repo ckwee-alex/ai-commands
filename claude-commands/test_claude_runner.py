@@ -286,7 +286,7 @@ class EnvPinningTests(unittest.TestCase):
         with patch.dict(
             os.environ,
             {
-                "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
+                "LITELLM_API_KEY": "sk-litellm-test-key",
                 "LITELLM_BASE_URL": "https://litellm.internal.example.com",
                 "PI_WRITE_MODEL": "litellm-claude-sonnet",
                 "CLAUDE_WRITE_MODEL": "sonnet",
@@ -294,7 +294,7 @@ class EnvPinningTests(unittest.TestCase):
             clear=False,
         ):
             env = claude_environment()
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertNotIn("LITELLM_API_KEY", env)
         self.assertNotIn("LITELLM_BASE_URL", env)
         self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")

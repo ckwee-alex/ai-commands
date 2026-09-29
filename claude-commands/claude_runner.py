@@ -144,9 +144,9 @@ def autocompact_window() -> str:
 
 
 def claude_environment() -> dict[str, str]:
-    # Defense in depth: pi-commands.zsh scopes litellm.env to its own child, but a
+    # Defense in depth: pi-commands.zsh scopes models.env to its own child, but a
     # user may still have LITELLM_*/PI_* exported by hand. Drop them so the Claude
-    # child never inherits the LiteLLM gateway URL or virtual key.
+    # child never inherits the LiteLLM gateway credentials or Pi's model selection.
     env = {
         key: value
         for key, value in os.environ.items()
