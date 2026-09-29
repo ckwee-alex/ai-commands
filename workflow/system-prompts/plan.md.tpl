@@ -1,13 +1,21 @@
-# Shared planning rules
+# Planning
+
+Research the codebase and produce an implementation plan for:
+
+{{userRequest}}
+
+Work against the repository at `{{repoRoot}}`.
 
 ## Scope
 
 - Planning only: research and produce the requested plan artifacts. Do not implement production changes.
-- Author `plan.md` for the implementing agent: full detail, every command, every caveat.
-  Hand-author `plan.html` beside it via `/impl-plan-html` — a scan-first overview for the
-  human, showing less per section on purpose. Update it forward when `plan.md` changes: edit
-  the section(s) implied by the diff, don't regenerate the whole document. Do not thin the
-  markdown to make the page read better.
+- Author `{{planPath}}` for the implementing agent: full detail, every command, every caveat.
+  This is the only artifact you author for the implementing agent.
+- Hand-author `{{planHtmlPath}}` beside it via `/impl-plan-html`: inline `{{reportStyleCss}}`'s
+  tokens, and produce a scan-first overview (numbered sections, gate/milestone drawers,
+  progressive disclosure) from the plan's content — never dump the markdown as-is. Update it
+  forward as `{{planPath}}` changes: edit only the section(s) implied by the diff, don't
+  regenerate the whole document, and don't thin the markdown to make the page read better.
 - Keep durable detail in the artifacts and terminal output concise.
 
 ## Inputs
@@ -23,11 +31,10 @@
 - The change requires a non-trivial design decision in Java or Spring (logic varying by segment or tier, status transitions, audit trails, composable rules, wrapping an external SDK) → `/java-spring-patterns`. Decide the pattern here, in the plan, not mid-implementation.
 - The change crosses a service, Temporal, Kafka, or SQS boundary → `/distributed-systems-patterns`.
 
-The HTML companion is agent-authored via `/impl-plan-html`: numbered sections, a sticky
-contents rail, and progressive disclosure. For milestone or gate sequences, keep names
-visible while responsibilities and related PR links open on demand in a drawer — never
-surface live PR/review status or CI state in the overview; that stays in `plan.md`. Omit
-mechanical verification and internal review-log detail from the human overview the same way.
+For milestone or gate sequences in the HTML, keep names visible while responsibilities and
+related PR links open on demand in a drawer — never surface live PR/review status or CI state
+in the overview; that stays in `{{planPath}}`. Omit mechanical verification and internal
+review-log detail from the human overview the same way.
 
 Work spanning more than one agent session is out of scope for a single plan. Say so, plan the first coherent slice, and name what is deferred.
 
@@ -41,13 +48,35 @@ Every plan states, explicitly:
 4. Rollback — how the change is backed out if it misbehaves in production. State rollback per workstream when a ticket bundles more than one kind of change (a mechanical flag/dead-code cleanup has no toggle to fall back on once the flag is deleted; new flagged behavior does) — one rollback story should not stand in for both. When a ticket bundles a cleanup with new behavior-changing logic, recommend sequencing them as separate PRs, cleanup first, so a regression in either is easy to isolate.
 5. Open questions — anything unresolved, named rather than assumed. When an open question or risk hinges on how often something actually happens in production (a missing record, an edge case, a data shape), name the concrete data source needed to check it — table/collection name, key fields, filter, sort — not just that it should be confirmed. Trace it from the actual repository code (the repository/DAO call site), not from memory or convention.
 
+## Required artifacts
+
+1. Write the plan to `{{planPath}}`.
+2. Author or update `{{planHtmlPath}}` as described above.
+   - First write for this ticket: author the page fresh.
+   - Later `{{planPath}}` edits: update the existing HTML forward.
+3. Open the review page with:
+   `orca tab create --url "file://{{planHtmlPath}}" --worktree active --json`
+4. Open the markdown with:
+   `orca file open "{{planPath}}"`
+   If the plan store isn't inside the active worktree (e.g. a separate `ai-commands` checkout
+   from the implementation repo), this fails with `invalid_relative_path`. Resolve the plan
+   store's own worktree first — `orca worktree list --json`, matching a worktree's `path`
+   against `{{planPath}}`'s prefix — then use:
+   `orca file open --path "<path relative to that worktree>" --worktree "id:<repoId>::<worktreePath>" --json`
+5. Terminal output: ticket id, 2-3 headline bullets, absolute plan paths. Tell the human the HTML
+   is the overview and the `.md` tab holds the detail; they can annotate either in Orca (native
+   annotation) or type feedback in this terminal.
+
 ## Lifecycle
 
-- Stay available for terminal or Orca annotation feedback.
-- After feedback, revise `plan.md`, then apply the corresponding forward edit to `plan.html`.
+- Stay available for terminal or Orca annotation feedback. The HTML tab is the overview; the `.md` tab holds the detail.
+- On feedback, revise `{{planPath}}`, then apply the corresponding forward edit to `{{planHtmlPath}}`, and briefly confirm what changed.
 - When asked what a named non-engineering audience (PM, product, business stakeholder) should
   know, answer in plain English immediately, in the terminal response — don't wait to be asked
   to simplify. Pull the substance from the plan's existing sections rather than re-deriving it;
-  this is the same plain-language bar `plan.html` holds for reviewers, applied to an ad hoc
-  chat answer instead of the HTML artifact.
-- Create `.approved` only after explicit human approval, then stop planning.
+  this is the same plain-language bar the HTML holds for reviewers, applied to an ad hoc chat
+  answer instead of the HTML artifact.
+- When the human explicitly approves, apply any final edit to `{{planHtmlPath}}`, then create the
+  empty marker `{{approvedPath}}`, confirm approval, and stop planning. Do not implement code.
+- The human runs `{{handoffCommand}}` after approval to spawn implementation (or the shell may do
+  it automatically when this session ends).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Behavioral tests for ticket parsing, plan paths, and env pinning."""
+"""Behavioral tests for the Claude Enterprise adapter: argv, session knobs, env pinning."""
 
 from __future__ import annotations
 
@@ -14,39 +14,28 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from claude_runner import (
     PERMISSION_MODE_DEFAULTS,
     PERMISSION_MODES,
-    PlanInputs,
+    REVIEW_EVIDENCE,
+    adapter,
     autocompact_window,
     build_claude_argv,
     claude_environment,
-    command_log_path,
     commands_home,
-    is_valid_ticket,
     parser,
-    patch_log,
     permission_mode,
-    plan_dir,
-    positional_prompts,
-    read_house_rules,
-    render_workflow_prompt,
-    report_style_css,
-    resolve_plan_inputs,
-    resolve_ticket,
     run_claude,
     run_handoff_for,
-    run_interactive,
     run_review,
-    run_status,
     run_write,
-    store_mode,
-    ticket_from_plan_path,
-    validate_ticket,
-    workflow_home,
 )
+from workflow.plan_store import plan_dir, report_style_css, store_mode, workflow_home
+from workflow.prompt_render import render_system_prompt, system_prompts_dir
+from workflow.runner_common import command_log_path, run_interactive
+from workflow.testing import approved_plan, rewrite_meta
 
 VARIADIC_FLAGS = {"--add-dir", "--allowedTools", "--disallowedTools", "--betas"}
 SHARED_WORKFLOW_HOME = Path(__file__).resolve().parent.parent / "workflow"
@@ -55,79 +44,6 @@ ADAPTER_ENV = {
     "AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME),
     "CLAUDE_COMMANDS_HOME": str(CLAUDE_ADAPTER_HOME),
 }
-
-
-class ResolvePlanInputsTests(unittest.TestCase):
-    def test_explicit_ticket_with_stdin_prompt(self) -> None:
-        inputs = resolve_plan_inputs(
-            explicit_ticket="LOAN-100",
-            positional=[],
-            stdin_text="groom notes",
-        )
-        self.assertEqual(
-            inputs,
-            PlanInputs(ticket="LOAN-100", prompts=["groom notes"], ticket_inferred=False),
-        )
-
-    def test_lone_positional_ticket_plus_stdin(self) -> None:
-        inputs = resolve_plan_inputs(
-            explicit_ticket=None,
-            positional=["LOAN-200"],
-            stdin_text="heredoc body",
-        )
-        self.assertEqual(
-            inputs,
-            PlanInputs(ticket="LOAN-200", prompts=["heredoc body"], ticket_inferred=False),
-        )
-
-    def test_lone_positional_ticket_no_stdin(self) -> None:
-        inputs = resolve_plan_inputs(
-            explicit_ticket=None,
-            positional=["LOAN-300"],
-            stdin_text=None,
-        )
-        self.assertEqual(
-            inputs,
-            PlanInputs(ticket="LOAN-300", prompts=[], ticket_inferred=False),
-        )
-
-    def test_jira_url_in_prompt_infers_ticket(self) -> None:
-        inputs = resolve_plan_inputs(
-            explicit_ticket=None,
-            positional=["https://moneylion.atlassian.net/browse/LOAN-400 notes"],
-            stdin_text=None,
-        )
-        self.assertEqual(inputs.ticket, "LOAN-400")
-        self.assertTrue(inputs.ticket_inferred)
-        self.assertEqual(len(inputs.prompts), 1)
-
-    def test_prompt_file_appended(self) -> None:
-        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as tmp:
-            tmp.write("file body")
-            path = tmp.name
-        try:
-            inputs = resolve_plan_inputs(
-                explicit_ticket="LOAN-500",
-                positional=["arg prompt"],
-                prompt_file=path,
-            )
-            self.assertEqual(inputs.prompts, ["arg prompt", "file body"])
-        finally:
-            Path(path).unlink(missing_ok=True)
-
-    def test_missing_prompt_file(self) -> None:
-        with self.assertRaises(ValueError) as ctx:
-            resolve_plan_inputs(
-                explicit_ticket="LOAN-600",
-                positional=[],
-                prompt_file="/no/such/file.md",
-            )
-        self.assertIn("prompt file not found", str(ctx.exception))
-
-    def test_invalid_explicit_ticket(self) -> None:
-        with self.assertRaises(ValueError) as ctx:
-            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=[])
-        self.assertIn("not a valid ticket id", str(ctx.exception))
 
 
 class ClaudeArgvTests(unittest.TestCase):
@@ -249,7 +165,7 @@ class AutocompactTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"CLAUDE_AUTOCOMPACT": "750k"}),
             patch("claude_runner.use_stream_mode", return_value=True),
-            patch("claude_runner.subprocess.Popen", side_effect=RuntimeError("stop")),
+            patch("workflow.runner_common.subprocess.Popen", side_effect=RuntimeError("stop")),
             patch("claude_runner.build_claude_argv", return_value=["claude"]) as build,
         ):
             with self.assertRaises(RuntimeError):
@@ -263,20 +179,24 @@ class AutocompactTests(unittest.TestCase):
 
 
 class InteractiveStdinTests(unittest.TestCase):
+    COMMON = "workflow.runner_common"
+
     def test_tty_stdin_is_inherited_not_reopened(self) -> None:
-        done = subprocess.CompletedProcess([], 0)
+        process = MagicMock()
+        process.wait.return_value = 0
         with (
-            patch("claude_runner.sys.stdin") as stdin,
-            patch("claude_runner.subprocess.run", return_value=done) as run,
-            patch("claude_runner.open") as opener,
+            patch(f"{self.COMMON}.sys.stdin") as stdin,
+            patch(f"{self.COMMON}.subprocess.Popen", return_value=process) as popen,
+            patch(f"{self.COMMON}.open") as opener,
         ):
             stdin.isatty.return_value = True
-            self.assertEqual(run_interactive(["claude"], {}), 0)
+            self.assertEqual(run_interactive(["claude"], {}, harness_label="Claude Code"), 0)
         opener.assert_not_called()
-        self.assertNotIn("stdin", run.call_args.kwargs)
+        self.assertIsNone(popen.call_args.kwargs["stdin"])
 
     def test_piped_stdin_reopens_tty_read_write(self) -> None:
-        done = subprocess.CompletedProcess([], 0)
+        process = MagicMock()
+        process.wait.return_value = 0
         with tempfile.TemporaryDirectory() as tmp:
             stand_in = Path(tmp) / "tty"
             stand_in.write_text("", encoding="utf-8")
@@ -287,23 +207,23 @@ class InteractiveStdinTests(unittest.TestCase):
                 return stand_in.open(mode)
 
             with (
-                patch("claude_runner.sys.stdin") as stdin,
-                patch("claude_runner.subprocess.run", return_value=done) as run,
-                patch("claude_runner.open", side_effect=fake_open),
+                patch(f"{self.COMMON}.sys.stdin") as stdin,
+                patch(f"{self.COMMON}.subprocess.Popen", return_value=process) as popen,
+                patch(f"{self.COMMON}.open", side_effect=fake_open),
             ):
                 stdin.isatty.return_value = False
-                self.assertEqual(run_interactive(["claude"], {}), 0)
+                self.assertEqual(run_interactive(["claude"], {}, harness_label="Claude Code"), 0)
             self.assertEqual(opened, ["r+"])
-            self.assertIn("stdin", run.call_args.kwargs)
+            self.assertIsNotNone(popen.call_args.kwargs["stdin"])
 
     def test_missing_controlling_terminal_fails_clearly(self) -> None:
         with (
-            patch("claude_runner.sys.stdin") as stdin,
-            patch("claude_runner.open", side_effect=OSError("no such device")),
+            patch(f"{self.COMMON}.sys.stdin") as stdin,
+            patch(f"{self.COMMON}.open", side_effect=OSError("no such device")),
         ):
             stdin.isatty.return_value = False
-            with self.assertRaisesRegex(SystemExit, "needs a terminal"):
-                run_interactive(["claude"], {})
+            with self.assertRaisesRegex(SystemExit, "Claude Code needs a terminal"):
+                run_interactive(["claude"], {}, harness_label="Claude Code")
 
 
 class StreamProcessTests(unittest.TestCase):
@@ -342,49 +262,18 @@ class StreamProcessTests(unittest.TestCase):
             self.assertIn("warning-warning-", log_path.read_text(encoding="utf-8"))
 
 
-class ParserTests(unittest.TestCase):
-    def test_dash_prefixed_prompt_via_explicit_option(self) -> None:
-        args = parser().parse_args(
-            ["plan", "--ticket", "LOAN-1", "--prompt=-starts-with-dash"]
-        )
-        self.assertEqual(positional_prompts(args), ["-starts-with-dash"])
-
-    def test_explicit_and_positional_prompts_are_preserved(self) -> None:
-        args = parser().parse_args(
-            ["review", "--prompt", "first", "second"]
-        )
-        self.assertEqual(positional_prompts(args), ["first", "second"])
-
-
-class TicketValidationTests(unittest.TestCase):
-    def test_is_valid_ticket(self) -> None:
-        self.assertTrue(is_valid_ticket("LOAN-12345"))
-        self.assertFalse(is_valid_ticket("loan-12345"))
-        self.assertFalse(is_valid_ticket("LOAN"))
-
-    def test_validate_ticket_rejects_missing(self) -> None:
-        with self.assertRaises(SystemExit):
-            validate_ticket(None)
-
-    def test_resolve_ticket_prefers_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("LOAN-1", ["LOAN-2"]), "LOAN-1")
-
-    def test_resolve_ticket_ignores_invalid_explicit(self) -> None:
-        self.assertEqual(
-            resolve_ticket("nope", ["see LOAN-77 in notes"]),
-            "LOAN-77",
-        )
-
-
 class EnvPinningTests(unittest.TestCase):
-    def test_agent_teams_on_for_plan(self) -> None:
-        with patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"}, clear=False):
-            env = claude_environment(enable_agent_teams=True)
-        self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "1")
-
-    def test_agent_teams_off_for_write_even_if_shell_exported(self) -> None:
+    def test_agent_teams_pinned_off_even_if_shell_exported(self) -> None:
+        # No phase uses Agent Teams; the shared plan template has no teammate
+        # guardrails, so a shell export must not be able to switch them on.
         with patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}, clear=False):
-            env = claude_environment(enable_agent_teams=False)
+            env = claude_environment()
+        self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "0")
+
+    def test_agent_teams_pinned_off_when_shell_has_no_opinion(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", None)
+            env = claude_environment()
         self.assertEqual(env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "0")
 
     def test_tool_search_default(self) -> None:
@@ -392,6 +281,23 @@ class EnvPinningTests(unittest.TestCase):
             os.environ.pop("ENABLE_TOOL_SEARCH", None)
             env = claude_environment()
         self.assertEqual(env["ENABLE_TOOL_SEARCH"], "auto:5")
+
+    def test_litellm_and_pi_variables_are_stripped_from_child_env(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
+                "LITELLM_BASE_URL": "https://litellm.internal.example.com",
+                "PI_WRITE_MODEL": "litellm-claude-sonnet",
+                "CLAUDE_WRITE_MODEL": "sonnet",
+            },
+            clear=False,
+        ):
+            env = claude_environment()
+        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertNotIn("LITELLM_BASE_URL", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
+        self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
 
     def test_commands_home_and_plan_store(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,45 +314,54 @@ class EnvPinningTests(unittest.TestCase):
                 self.assertEqual(plan_dir("LOAN-1"), Path(tmp) / "plans" / "LOAN-1")
                 self.assertEqual(report_style_css(), Path(tmp) / "report-style.css")
 
-    def test_shared_house_rules_are_composed_with_adapter_prompts(self) -> None:
+    def test_shared_system_prompts_render_with_adapter_values(self) -> None:
         values = {
             "userRequest": "implement it",
             "planPath": "",
             "planDir": "",
             "implementationLogPath": "",
             "metaPath": "",
-            "commandsHome": str(commands_home()),
+            "patchLogCommand": "python3 claude_runner.py patch-log --plan '' --json '{}'",
         }
         with patch.dict(os.environ, ADAPTER_ENV):
-            prompt = render_workflow_prompt("write", values)
-            review = read_house_rules("review")
+            prompt = render_system_prompt("write", values)
+            review = render_system_prompt(
+                "review",
+                {"userRequest": "review it", "planPath": "", "reviewEvidence": REVIEW_EVIDENCE},
+            )
         self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertIn("invoke `/create-tests`", prompt)
-        self.assertIn("# Claude Code adapter", prompt)
+        self.assertIn("# Implementation", prompt)
+        # Claude's `plan` permission mode still allows read-only Bash, so its review
+        # is told to inspect the real diff.
         self.assertIn("Invoke `/code-review`", review)
+        self.assertIn("gh stack view", review)
 
 
-class HouseRuleSkillTests(unittest.TestCase):
-    """House rules must not name skills the model cannot invoke."""
+class SystemPromptSkillTests(unittest.TestCase):
+    """Shared system prompts must not name skills the model cannot invoke."""
 
     SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
     # Named deliberately as human-invoked-only, never as an instruction to invoke.
     ALLOWED_MENTIONS = {"wayfinder"}
 
     def _skills_root(self) -> Path | None:
-        for candidate in (Path.home() / ".claude" / "skills", Path.home() / ".cursor" / "skills"):
+        for candidate in (Path.home() / ".claude" / "skills",):
             if candidate.is_dir():
                 return candidate
         return None
 
-    def test_house_rules_reference_only_model_invocable_skills(self) -> None:
+    def test_system_prompts_reference_only_model_invocable_skills(self) -> None:
         root = self._skills_root()
         if root is None:
             self.skipTest("no personal skills directory on this machine")
         with patch.dict(os.environ, ADAPTER_ENV):
-            rules = {name: read_house_rules(name) for name in ("plan", "write", "review")}
+            templates = {
+                name: (system_prompts_dir() / f"{name}.md.tpl").read_text(encoding="utf-8")
+                for name in ("plan", "write", "review")
+            }
         dead = []
-        for phase, text in rules.items():
+        for phase, text in templates.items():
             for skill in sorted(set(self.SKILL_REF.findall(text))):
                 if skill in self.ALLOWED_MENTIONS:
                     continue
@@ -454,8 +369,8 @@ class HouseRuleSkillTests(unittest.TestCase):
                 if not path.is_file():
                     continue  # built-in or plugin skill, not a personal one
                 if "disable-model-invocation: true" in path.read_text(encoding="utf-8"):
-                    dead.append(f"{phase}.md -> /{skill}")
-        self.assertEqual(dead, [], f"house rules name skills the model cannot invoke: {dead}")
+                    dead.append(f"{phase}.md.tpl -> /{skill}")
+        self.assertEqual(dead, [], f"system prompts name skills the model cannot invoke: {dead}")
 
 
 class ReportStyleTests(unittest.TestCase):
@@ -469,79 +384,26 @@ class ReportStyleTests(unittest.TestCase):
             self.assertEqual(report_style_css(), css)
 
 
-class ImplementationLogTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.plan_dir = Path(self.tmp.name) / "plans" / "LOAN-900"
-        self.plan_dir.mkdir(parents=True)
-        self.plan_path = self.plan_dir / "plan.md"
-        self.plan_path.write_text("# plan\n", encoding="utf-8")
-
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
-
-    def test_ticket_from_plan_path(self) -> None:
-        self.assertEqual(ticket_from_plan_path(self.plan_path), "LOAN-900")
-        self.assertIsNone(ticket_from_plan_path("/tmp/no-ticket/plan.md"))
-
-    def test_patch_log_merges(self) -> None:
-        args = argparse.Namespace(
-            plan=str(self.plan_path),
-            json='{"step1Status":"open","pr1":"https://example.com/pr/1"}',
-        )
-        self.assertEqual(patch_log(args), 0)
-        payload = json.loads(
-            (self.plan_dir / "implementation-log.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(payload["step1Status"], "open")
-        args.json = '{"step1Status":"merged"}'
-        patch_log(args)
-        payload = json.loads(
-            (self.plan_dir / "implementation-log.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(payload["step1Status"], "merged")
-        self.assertEqual(payload["pr1"], "https://example.com/pr/1")
-
-
 class HandoffTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "commands home"
-        self.home.mkdir()
         self.repo = self.home / "repo with spaces"
-        self.repo.mkdir()
-        self.plan_dir = self.home / "plans" / "LOAN-901"
-        self.plan_dir.mkdir(parents=True)
-        self.plan = self.plan_dir / "plan.md"
-        self.plan.write_text("# approved plan\n", encoding="utf-8")
-        (self.plan_dir / ".approved").touch()
-        (self.plan_dir / "meta.json").write_text(
-            json.dumps(
-                {
-                    "ticketId": "LOAN-901",
-                    "repoRoot": str(self.repo),
-                    "branch": "main",
-                    "store": "documents",
-                }
-            ),
-            encoding="utf-8",
+        self.repo.mkdir(parents=True)
+        self.plan = approved_plan(self.home, "LOAN-901", repo=self.repo)
+        self.env = patch.dict(
+            os.environ,
+            {"CLAUDE_COMMANDS_HOME": str(self.home), "AI_WORKFLOW_HOME": str(self.home)},
         )
+        self.env.start()
 
     def tearDown(self) -> None:
+        self.env.stop()
         self.tmp.cleanup()
 
     def test_handoff_targets_recorded_repo_and_uses_create_command(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout='{"ok":true}', stderr="")
-        with (
-            patch.dict(
-                os.environ,
-                {
-                    "CLAUDE_COMMANDS_HOME": str(self.home),
-                    "AI_WORKFLOW_HOME": str(self.home),
-                },
-            ),
-            patch("claude_runner.run_orca", side_effect=[ok, ok]) as run_orca,
-        ):
+        with patch("workflow.runner_common.run_orca", side_effect=[ok, ok]) as run_orca:
             self.assertEqual(run_handoff_for("LOAN-901"), 0)
 
         self.assertEqual(run_orca.call_count, 2)
@@ -557,59 +419,23 @@ class HandoffTests(unittest.TestCase):
         )
         self.assertNotIn("send", create_args)
 
-    def test_handoff_can_select_agent_writer(self) -> None:
-        ok = subprocess.CompletedProcess([], 0, stdout='{"ok":true}', stderr="")
-        with (
-            patch.dict(
-                os.environ,
-                {
-                    "CLAUDE_COMMANDS_HOME": str(self.home),
-                    "AI_WORKFLOW_HOME": str(self.home),
-                },
-            ),
-            patch("claude_runner.run_orca", side_effect=[ok, ok]) as run_orca,
-        ):
-            self.assertEqual(run_handoff_for("LOAN-901", runner="agent"), 0)
-        create_args = run_orca.call_args_list[1].args[0]
-        command = create_args[create_args.index("--command") + 1]
-        self.assertEqual(
-            shlex.split(command),
-            ["agent-write", "--plan", str(self.plan.resolve())],
-        )
+    def test_handoff_has_no_runner_selection(self) -> None:
+        # Enterprise and LiteLLM credentials must never be selectable from the same
+        # handoff path: run_handoff_for takes no runner argument at all.
+        import inspect
+
+        self.assertNotIn("runner", inspect.signature(run_handoff_for).parameters)
 
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
-        metadata = json.loads(
-            (self.plan_dir / "meta.json").read_text(encoding="utf-8")
-        )
-        metadata["ticketId"] = "LOAN-999"
-        (self.plan_dir / "meta.json").write_text(
-            json.dumps(metadata),
-            encoding="utf-8",
-        )
-        with patch.dict(
-            os.environ,
-            {
-                "CLAUDE_COMMANDS_HOME": str(self.home),
-                "AI_WORKFLOW_HOME": str(self.home),
-            },
-        ):
-            with self.assertRaisesRegex(SystemExit, "ticket mismatch"):
-                run_handoff_for("LOAN-901")
+        rewrite_meta(self.plan, ticketId="LOAN-999")
+        with self.assertRaisesRegex(SystemExit, "ticket mismatch"):
+            run_handoff_for("LOAN-901")
 
     def test_status_reports_recorded_repo_not_callers_cwd(self) -> None:
         stdout = StringIO()
-        args = argparse.Namespace(ticket="LOAN-901", json=True)
-        with (
-            patch.dict(
-                os.environ,
-                {
-                    "CLAUDE_COMMANDS_HOME": str(self.home),
-                    "AI_WORKFLOW_HOME": str(self.home),
-                },
-            ),
-            redirect_stdout(stdout),
-        ):
-            self.assertEqual(run_status(args), 0)
+        with redirect_stdout(stdout):
+            args = parser().parse_args(["status", "LOAN-901", "--json"])
+            self.assertEqual(args.run(args), 0)
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["repoRoot"], str(self.repo))
         self.assertEqual(payload["branch"], "main")
@@ -627,12 +453,16 @@ class CommandCallSiteTests(unittest.TestCase):
             log_path = Path(tmp) / "logs" / "write.log"
             with (
                 patch.dict(os.environ, ADAPTER_ENV),
-                patch("claude_runner.command_log_path", return_value=log_path),
+                patch("workflow.runner_common.read_stdin", return_value=None),
+                patch("workflow.runner_common.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
                 self.assertEqual(run_write(args), 0)
             kwargs = run_claude_mock.call_args.kwargs
             self.assertEqual(kwargs["log_path"], log_path)
+            self.assertEqual(kwargs["model"], "sonnet")
+            self.assertEqual(kwargs["effort"], "medium")
+            self.assertIsNone(kwargs["additional_dirs"])
             self.assertEqual(
                 kwargs["user_prompt"],
                 "Implement the request according to the workflow instructions.",
@@ -647,13 +477,16 @@ class CommandCallSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "review.log"
             with (
-                patch.dict(os.environ, ADAPTER_ENV),
-                patch("claude_runner.command_log_path", return_value=log_path),
+                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_REVIEW_MODEL": "opus-next"}),
+                patch("workflow.runner_common.read_stdin", return_value=None),
+                patch("workflow.runner_common.command_log_path", return_value=log_path),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
                 self.assertEqual(run_review(args), 0)
             kwargs = run_claude_mock.call_args.kwargs
             self.assertEqual(kwargs["log_path"], log_path)
+            self.assertEqual(kwargs["model"], "opus-next")
+            self.assertEqual(kwargs["permission_mode"], "plan")
             self.assertEqual(
                 kwargs["user_prompt"],
                 "Review the current branch according to the workflow instructions.",
@@ -664,9 +497,16 @@ class LogPathTests(unittest.TestCase):
     def test_default_logs_live_under_commands_home(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": tmp}):
-                path = command_log_path("review")
+                path = command_log_path(adapter(), "review", None)
             self.assertEqual(path.parent, Path(tmp) / "logs")
             self.assertTrue(path.name.startswith("claude-review-"))
+
+    def test_plan_logs_live_beside_the_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": tmp}):
+                path = command_log_path(adapter(), "plan", Path(tmp) / "plans" / "LOAN-1")
+            self.assertEqual(path.parent, Path(tmp) / "plans" / "LOAN-1")
+            self.assertTrue(path.name.startswith("claude-plan-"))
 
 
 if __name__ == "__main__":

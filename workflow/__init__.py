@@ -1,1 +1,1 @@
-"""Shared Cursor/Claude workflow contract."""
+"""Shared Claude Enterprise / Pi+LiteLLM workflow contract."""

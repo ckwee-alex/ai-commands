@@ -1,5 +1,5 @@
 __pycache__/
 *.pyc
 .DS_Store
-plans/*/agent-run-*.log
+plans/*/pi-*.log
 plans/*/claude-*.log

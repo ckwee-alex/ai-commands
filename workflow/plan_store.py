@@ -43,38 +43,91 @@ def plan_dir_for(ticket: str) -> Path:
 plan_dir = plan_dir_for
 
 
-def plan_paths(ticket: str) -> dict[str, str]:
-    directory = plan_dir_for(ticket).resolve()
-    return {
-        "ticketId": ticket,
-        "planDir": str(directory),
-        "planPath": str(directory / "plan.md"),
-        "planHtmlPath": str(directory / "plan.html"),
-        "approvedPath": str((directory / ".approved")),
-        "metaPath": str(directory / "meta.json"),
-        "implementationLogPath": str(directory / "implementation-log.json"),
-        "repoRoot": str(Path.cwd().resolve()),
-        "workflowHome": str(workflow_home().resolve()),
-        "store": store_mode(),
-    }
+@dataclass(frozen=True)
+class PlanPaths:
+    """Every artifact of one ticket's plan directory, plus where it was resolved from.
+
+    The lifecycle files are fixed names under `plan_dir`; `as_template_values()`
+    is the camelCase view the system-prompt templates and `status --json` expose.
+    """
+
+    ticket: str
+    plan_dir: Path
+    workflow_home: Path
+    repo_root: Path
+    store: str
+
+    @property
+    def plan(self) -> Path:
+        return self.plan_dir / "plan.md"
+
+    @property
+    def plan_html(self) -> Path:
+        return self.plan_dir / "plan.html"
+
+    @property
+    def approved(self) -> Path:
+        return self.plan_dir / ".approved"
+
+    @property
+    def meta(self) -> Path:
+        return self.plan_dir / "meta.json"
+
+    @property
+    def implementation_log(self) -> Path:
+        return self.plan_dir / "implementation-log.json"
+
+    def as_template_values(self) -> dict[str, str]:
+        return {
+            "ticketId": self.ticket,
+            "planDir": str(self.plan_dir),
+            "planPath": str(self.plan),
+            "planHtmlPath": str(self.plan_html),
+            "approvedPath": str(self.approved),
+            "metaPath": str(self.meta),
+            "implementationLogPath": str(self.implementation_log),
+            "repoRoot": str(self.repo_root),
+            "workflowHome": str(self.workflow_home),
+            "store": self.store,
+        }
+
+
+def plan_paths(ticket: str) -> PlanPaths:
+    return PlanPaths(
+        ticket=ticket,
+        plan_dir=plan_dir_for(ticket).resolve(),
+        workflow_home=workflow_home().resolve(),
+        repo_root=Path.cwd().resolve(),
+        store=store_mode(),
+    )
+
+
+# git has no legitimate use for either harness's credentials; subprocess.run
+# inherits the caller's full environment by default, so strip these prefixes
+# explicitly rather than handing LITELLM_VIRTUAL_KEY (or a shell-exported
+# CLAUDE_*/ANTHROPIC_* value) to an unrelated child.
+_GIT_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
 
 
 def current_branch() -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(_GIT_STRIPPED_PREFIXES)}
     return subprocess.run(
         ["git", "branch", "--show-current"],
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     ).stdout.strip() or subprocess.run(
         ["git", "rev-parse", "--abbrev-ref", "HEAD"],
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     ).stdout.strip()
 
 
 def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
-    if explicit and is_valid_ticket(explicit):
+    if explicit:
         return explicit
     for arg in args:
         if is_valid_ticket(arg):
@@ -185,16 +238,15 @@ def migrate_meta_extras_to_implementation_log(meta_path: Path, impl_path: Path) 
 
 
 def write_meta(ticket: str) -> None:
-    ctx = plan_paths(ticket)
-    path = Path(ctx["metaPath"])
-    impl_path = Path(ctx["implementationLogPath"])
+    paths = plan_paths(ticket)
+    path = paths.meta
     path.parent.mkdir(parents=True, exist_ok=True)
-    migrate_meta_extras_to_implementation_log(path, impl_path)
+    migrate_meta_extras_to_implementation_log(path, paths.implementation_log)
     payload = {
         "ticketId": ticket,
-        "repoRoot": ctx["repoRoot"],
+        "repoRoot": str(paths.repo_root),
         "branch": current_branch(),
-        "store": ctx["store"],
+        "store": paths.store,
         "updatedAt": time.time(),
     }
     if path.exists():
@@ -206,8 +258,7 @@ def write_meta(ticket: str) -> None:
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-def read_meta(paths: dict[str, str]) -> dict[str, Any]:
-    path = Path(paths["metaPath"])
+def read_meta(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise SystemExit(f"Plan metadata not found: {path}")
     try:
