@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Shared {{variable}} rendering for workflow/system-prompts/*.md.tpl.
+"""Static system prompts and a generated per-run context block.
 
-One complete template per role (plan, write, review) rendered identically by
-both the Claude and Pi runners as --append-system-prompt. Every {{variable}}
-must resolve; a leftover placeholder is a bug in the caller, not the template.
+One complete, static prompt per role (plan, write, review), loaded verbatim and
+identically by both the Claude and Pi runners as --append-system-prompt. These
+files hold no {{variable}} placeholders — they are safe to edit at any time
+without touching any Python code. Everything that varies run-to-run (ticket,
+paths, the user's request, harness-specific instructions) is instead formatted
+by `render_context()` and appended to the phase's user-turn message.
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 try:
@@ -16,30 +18,25 @@ try:
 except ImportError:  # executed as a top-level module, not a package
     from plan_store import workflow_home  # type: ignore[no-redef]
 
-_VAR_RE = re.compile(r"\{\{([^}]+)\}\}")
-
 
 def system_prompts_dir() -> Path:
     return workflow_home() / "system-prompts"
 
 
-def render_system_prompt(role: str, values: dict[str, str]) -> str:
-    path = system_prompts_dir() / f"{role}.md.tpl"
+def load_system_prompt(role: str) -> str:
+    path = system_prompts_dir() / f"{role}.md"
     if not path.is_file():
-        raise SystemExit(f"system prompt template not found: {path}")
-    text = path.read_text(encoding="utf-8")
-    missing: list[str] = []
+        raise SystemExit(f"system prompt not found: {path}")
+    return path.read_text(encoding="utf-8")
 
-    def replace(match: re.Match[str]) -> str:
-        key = match.group(1).strip()
-        if key not in values:
-            missing.append(key)
-            return match.group(0)
-        return values[key]
 
-    rendered = _VAR_RE.sub(replace, text)
-    if missing:
-        raise SystemExit(
-            f"missing template variables for {role}.md.tpl: {', '.join(sorted(set(missing)))}"
-        )
-    return rendered
+def render_context(pairs: list[tuple[str, str]]) -> str:
+    """Format labeled run-specific facts as a "Task context" block for the user turn.
+
+    Pairs with an empty value are omitted (e.g. a plan path when no plan was
+    given). Returns an empty string when every pair is empty.
+    """
+    lines = [f"- {label}: {value}" for label, value in pairs if value]
+    if not lines:
+        return ""
+    return "\n".join(["Task context:", *lines])

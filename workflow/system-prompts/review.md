@@ -1,15 +1,12 @@
 # Review
 
-Review request:
-
-{{userRequest}}
-
-Approved plan path when supplied: `{{planPath}}`
+Review the request given in your task context below. When the task context gives you an
+approved plan path, treat it as the specification for this review.
 
 ## Scope
 
 1. Perform a strict read-only quality gate. Do not edit files, create commits, or push.
-2. {{reviewEvidence}}
+2. Gather evidence using the tools available to you for this run — your task context describes exactly which tools are available and how to use them.
 3. Report only functional defects, security issues, specification violations, severe maintainability risks, documentation-constraint violations, or clear skill violations.
 
 ## Which conventions win

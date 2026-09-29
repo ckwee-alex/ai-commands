@@ -33,7 +33,7 @@ from claude_runner import (
     run_write,
 )
 from workflow.plan_store import plan_dir, report_style_css, store_mode, workflow_home
-from workflow.prompt_render import render_system_prompt, system_prompts_dir
+from workflow.prompt_render import load_system_prompt, system_prompts_dir
 from workflow.runner_common import command_log_path, run_interactive
 from workflow.testing import approved_plan, rewrite_meta
 
@@ -314,28 +314,20 @@ class EnvPinningTests(unittest.TestCase):
                 self.assertEqual(plan_dir("LOAN-1"), Path(tmp) / "plans" / "LOAN-1")
                 self.assertEqual(report_style_css(), Path(tmp) / "report-style.css")
 
-    def test_shared_system_prompts_render_with_adapter_values(self) -> None:
-        values = {
-            "userRequest": "implement it",
-            "planPath": "",
-            "planDir": "",
-            "implementationLogPath": "",
-            "metaPath": "",
-            "patchLogCommand": "python3 claude_runner.py patch-log --plan '' --json '{}'",
-        }
+    def test_shared_system_prompts_are_static_files(self) -> None:
         with patch.dict(os.environ, ADAPTER_ENV):
-            prompt = render_system_prompt("write", values)
-            review = render_system_prompt(
-                "review",
-                {"userRequest": "review it", "planPath": "", "reviewEvidence": REVIEW_EVIDENCE},
-            )
+            prompt = load_system_prompt("write")
+            review = load_system_prompt("review")
+        self.assertNotIn("{{", prompt)
+        self.assertNotIn("{{", review)
         self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertIn("invoke `/create-tests`", prompt)
         self.assertIn("# Implementation", prompt)
-        # Claude's `plan` permission mode still allows read-only Bash, so its review
-        # is told to inspect the real diff.
-        self.assertIn("Invoke `/code-review`", review)
-        self.assertIn("gh stack view", review)
+        # Claude's `plan` permission mode still allows read-only Bash; its evidence
+        # sentence (assembled into the user-turn context, not the system prompt)
+        # points it at the real diff.
+        self.assertIn("Invoke `/code-review`", REVIEW_EVIDENCE)
+        self.assertIn("gh stack view", REVIEW_EVIDENCE)
 
 
 class SystemPromptSkillTests(unittest.TestCase):
@@ -357,7 +349,7 @@ class SystemPromptSkillTests(unittest.TestCase):
             self.skipTest("no personal skills directory on this machine")
         with patch.dict(os.environ, ADAPTER_ENV):
             templates = {
-                name: (system_prompts_dir() / f"{name}.md.tpl").read_text(encoding="utf-8")
+                name: (system_prompts_dir() / f"{name}.md").read_text(encoding="utf-8")
                 for name in ("plan", "write", "review")
             }
         dead = []
@@ -369,7 +361,7 @@ class SystemPromptSkillTests(unittest.TestCase):
                 if not path.is_file():
                     continue  # built-in or plugin skill, not a personal one
                 if "disable-model-invocation: true" in path.read_text(encoding="utf-8"):
-                    dead.append(f"{phase}.md.tpl -> /{skill}")
+                    dead.append(f"{phase}.md -> /{skill}")
         self.assertEqual(dead, [], f"system prompts name skills the model cannot invoke: {dead}")
 
 
@@ -463,9 +455,10 @@ class CommandCallSiteTests(unittest.TestCase):
             self.assertEqual(kwargs["model"], "sonnet")
             self.assertEqual(kwargs["effort"], "medium")
             self.assertIsNone(kwargs["additional_dirs"])
-            self.assertEqual(
-                kwargs["user_prompt"],
-                "Implement the request according to the workflow instructions.",
+            self.assertTrue(
+                kwargs["user_prompt"].startswith(
+                    "Implement the request according to the workflow instructions."
+                )
             )
 
     def test_review_configures_log_and_descriptive_user_prompt(self) -> None:
@@ -487,9 +480,10 @@ class CommandCallSiteTests(unittest.TestCase):
             self.assertEqual(kwargs["log_path"], log_path)
             self.assertEqual(kwargs["model"], "opus-next")
             self.assertEqual(kwargs["permission_mode"], "plan")
-            self.assertEqual(
-                kwargs["user_prompt"],
-                "Review the current branch according to the workflow instructions.",
+            self.assertTrue(
+                kwargs["user_prompt"].startswith(
+                    "Review the current branch according to the workflow instructions."
+                )
             )
 
 

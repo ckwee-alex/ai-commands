@@ -41,7 +41,7 @@ try:
         resolve_ticket,
         write_meta,
     )
-    from .prompt_render import render_system_prompt
+    from .prompt_render import load_system_prompt, render_context
 except ImportError:  # executed as a top-level module, not a package
     from plan_store import (  # type: ignore[no-redef]
         PlanPaths,
@@ -55,7 +55,7 @@ except ImportError:  # executed as a top-level module, not a package
         resolve_ticket,
         write_meta,
     )
-    from prompt_render import render_system_prompt  # type: ignore[no-redef]
+    from prompt_render import load_system_prompt, render_context  # type: ignore[no-redef]
 
 EXIT_ORCA_DOWN = 3
 WORKFLOW_USER_PROMPT = "Follow the workflow instructions and complete this task."
@@ -205,13 +205,19 @@ def resolve_plan_request(args: argparse.Namespace) -> PlanRequest:
     return PlanRequest(ticket=ticket, prompts=inputs.prompts, paths=plan_paths(ticket))
 
 
-def plan_prompt_values(request: PlanRequest, *, handoff_command: str) -> dict[str, str]:
-    return {
-        **request.paths.as_template_values(),
-        "reportStyleCss": str(report_style_css()),
-        "userRequest": "\n\n".join(request.prompts) or f"Research and plan {request.ticket}.",
-        "handoffCommand": handoff_command,
-    }
+def plan_context_pairs(request: PlanRequest, *, handoff_command: str) -> list[tuple[str, str]]:
+    values = request.paths.as_template_values()
+    user_request = "\n\n".join(request.prompts) or f"Research and plan {request.ticket}."
+    return [
+        ("Ticket", request.ticket),
+        ("User request", user_request),
+        ("Plan path", values["planPath"]),
+        ("Plan HTML path", values["planHtmlPath"]),
+        ("Report stylesheet", str(report_style_css())),
+        ("Repository root", values["repoRoot"]),
+        ("Approval marker", values["approvedPath"]),
+        ("Handoff command", handoff_command),
+    ]
 
 
 def plan_user_prompt(ticket: str) -> str:
@@ -235,7 +241,7 @@ def handoff_when_approved(
 
 @dataclass(frozen=True)
 class WriteContext:
-    """Template values for the write phase plus what the plan path implied."""
+    """Context facts for the write phase plus what the plan path implied."""
 
     values: dict[str, str]
     ticket: str | None
@@ -269,6 +275,18 @@ def write_context(
     return WriteContext(values=values, ticket=ticket, plan_dir=plan.parent)
 
 
+def write_context_pairs(context: WriteContext) -> list[tuple[str, str]]:
+    values = context.values
+    return [
+        ("Plan path", values["planPath"]),
+        ("Plan directory", values["planDir"]),
+        ("Implementation log", values["implementationLogPath"]),
+        ("Lifecycle metadata", values["metaPath"]),
+        ("Patch-log command", values["patchLogCommand"]),
+        ("User request", values["userRequest"]),
+    ]
+
+
 def write_user_prompt(ticket: str | None) -> str:
     if ticket:
         return f"Implement {ticket} according to the workflow instructions."
@@ -280,17 +298,18 @@ def review_plan_path(args: argparse.Namespace) -> str:
     return str(existing_plan(plan_arg)) if plan_arg else ""
 
 
-def review_prompt_values(
+def review_context_pairs(
     prompts: list[str],
     plan_path: str,
     *,
     review_evidence: str,
-) -> dict[str, str]:
-    return {
-        "userRequest": "\n\n".join(prompts) or "Review the current branch changes.",
-        "planPath": plan_path,
-        "reviewEvidence": review_evidence,
-    }
+) -> list[tuple[str, str]]:
+    user_request = "\n\n".join(prompts) or "Review the current branch changes."
+    return [
+        ("User request", user_request),
+        ("Plan path", plan_path),
+        ("Available evidence tools", review_evidence),
+    ]
 
 
 # --- phase flows ------------------------------------------------------------------
@@ -316,14 +335,13 @@ def plan_phase(
     if args.replan:
         paths.approved.unlink(missing_ok=True)
     write_meta(ticket)
-    prompt = render_system_prompt(
-        "plan", plan_prompt_values(request, handoff_command=f"{adapter.name}-handoff {ticket}")
-    )
+    pairs = plan_context_pairs(request, handoff_command=f"{adapter.name}-handoff {ticket}")
+    user_prompt = "\n\n".join(part for part in (plan_user_prompt(ticket), render_context(pairs)) if part)
     code = run_phase(
         PhaseInvocation(
             phase="plan",
-            system_prompt=prompt,
-            user_prompt=plan_user_prompt(ticket),
+            system_prompt=load_system_prompt("plan"),
+            user_prompt=user_prompt,
             log_path=command_log_path(adapter, "plan", paths.plan_dir),
             plan_dir=paths.plan_dir,
         )
@@ -338,11 +356,16 @@ def write_phase(args: argparse.Namespace, adapter: Adapter, *, run_phase: PhaseR
     context = write_context(
         getattr(args, "plan", None), prompts, patch_log_command=adapter.patch_log_command
     )
+    user_prompt = "\n\n".join(
+        part
+        for part in (write_user_prompt(context.ticket), render_context(write_context_pairs(context)))
+        if part
+    )
     return run_phase(
         PhaseInvocation(
             phase="write",
-            system_prompt=render_system_prompt("write", context.values),
-            user_prompt=write_user_prompt(context.ticket),
+            system_prompt=load_system_prompt("write"),
+            user_prompt=user_prompt,
             log_path=command_log_path(adapter, "write", context.plan_dir),
             plan_dir=context.plan_dir,
         )
@@ -353,15 +376,13 @@ def review_phase(args: argparse.Namespace, adapter: Adapter, *, run_phase: Phase
     prompts = read_user_prompts(args)
     plan_path = review_plan_path(args)
     plan_dir = Path(plan_path).parent if plan_path else None
-    prompt = render_system_prompt(
-        "review",
-        review_prompt_values(prompts, plan_path, review_evidence=adapter.review_evidence),
-    )
+    pairs = review_context_pairs(prompts, plan_path, review_evidence=adapter.review_evidence)
+    user_prompt = "\n\n".join(part for part in (REVIEW_USER_PROMPT, render_context(pairs)) if part)
     return run_phase(
         PhaseInvocation(
             phase="review",
-            system_prompt=prompt,
-            user_prompt=REVIEW_USER_PROMPT,
+            system_prompt=load_system_prompt("review"),
+            user_prompt=user_prompt,
             log_path=command_log_path(adapter, "review", plan_dir),
             plan_dir=plan_dir,
         )

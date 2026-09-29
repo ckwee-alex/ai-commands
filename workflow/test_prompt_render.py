@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Leftover {{variable}} placeholders must fail, not render as-is."""
+"""System prompts are loaded verbatim; per-run facts render as a separate context block."""
 
 from __future__ import annotations
 
@@ -10,48 +10,48 @@ from pathlib import Path
 from unittest.mock import patch
 
 try:
-    from .prompt_render import render_system_prompt
+    from .prompt_render import load_system_prompt, render_context
 except ImportError:  # Direct execution from workflow/.
-    from prompt_render import render_system_prompt
+    from prompt_render import load_system_prompt, render_context
 
 
-class LeftoverPlaceholderTests(unittest.TestCase):
-    def test_missing_template_variable_raises(self) -> None:
+class LoadSystemPromptTests(unittest.TestCase):
+    def test_missing_file_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "system-prompts").mkdir()
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
+                with self.assertRaisesRegex(SystemExit, "system prompt not found"):
+                    load_system_prompt("write")
+
+    def test_file_is_read_verbatim_without_substitution(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             prompts = Path(tmp) / "system-prompts"
             prompts.mkdir()
-            (prompts / "write.md.tpl").write_text(
-                "Request: {{userRequest}}\nPlan: {{planPath}}\n",
-                encoding="utf-8",
-            )
+            content = "Static instructions.\nNo {{placeholders}} are ever substituted here.\n"
+            (prompts / "review.md").write_text(content, encoding="utf-8")
             with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
-                with self.assertRaisesRegex(SystemExit, "missing template variables"):
-                    render_system_prompt("write", {"userRequest": "implement it"})
+                self.assertEqual(load_system_prompt("review"), content)
 
-    def test_non_word_placeholder_is_treated_as_missing(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            prompts = Path(tmp) / "system-prompts"
-            prompts.mkdir()
-            (prompts / "write.md.tpl").write_text("Plan: {{plan-path}}\n", encoding="utf-8")
-            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
-                with self.assertRaisesRegex(SystemExit, "plan-path"):
-                    render_system_prompt("write", {})
 
-    def test_resolved_template_has_no_placeholders(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            prompts = Path(tmp) / "system-prompts"
-            prompts.mkdir()
-            (prompts / "review.md.tpl").write_text(
-                "Request: {{userRequest}}\nPlan: {{planPath}}\n",
-                encoding="utf-8",
-            )
-            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
-                rendered = render_system_prompt(
-                    "review",
-                    {"userRequest": "review it", "planPath": "/tmp/plan.md"},
-                )
-        self.assertEqual(rendered, "Request: review it\nPlan: /tmp/plan.md\n")
-        self.assertNotIn("{{", rendered)
+class RenderContextTests(unittest.TestCase):
+    def test_renders_pairs_in_order(self) -> None:
+        rendered = render_context([("Ticket", "LOAN-501"), ("Plan path", "/tmp/plan.md")])
+        self.assertEqual(
+            rendered,
+            "Task context:\n- Ticket: LOAN-501\n- Plan path: /tmp/plan.md",
+        )
+
+    def test_empty_values_are_skipped(self) -> None:
+        rendered = render_context([("Ticket", "LOAN-501"), ("Plan path", "")])
+        self.assertEqual(rendered, "Task context:\n- Ticket: LOAN-501")
+        self.assertNotIn("Plan path", rendered)
+
+    def test_all_empty_values_render_nothing(self) -> None:
+        self.assertEqual(render_context([("Plan path", ""), ("Plan directory", "")]), "")
+
+    def test_output_never_contains_stray_braces(self) -> None:
+        rendered = render_context([("User request", "use {{curly}} braces literally")])
+        self.assertIn("{{curly}}", rendered)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ from pi_runner import (
     run_write,
 )
 from workflow.plan_store import plan_paths
-from workflow.prompt_render import render_system_prompt
+from workflow.prompt_render import load_system_prompt
 from workflow.runner_common import patch_log
 from workflow.testing import LITELLM_ENV, approved_plan, env_without, rewrite_meta
 
@@ -396,35 +396,19 @@ class JsonEventRenderTests(unittest.TestCase):
 
 
 class PromptRenderTests(unittest.TestCase):
-    def test_write_prompt_shares_template_with_claude_and_accepts_pi_values(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            plan = Path(tmp) / "plans" / "LOAN-950" / "plan.md"
-            plan.parent.mkdir(parents=True)
-            plan.write_text("# approved\n", encoding="utf-8")
-            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
-                prompt = render_system_prompt(
-                    "write",
-                    {
-                        "userRequest": "implement it",
-                        "planPath": str(plan.resolve()),
-                        "planDir": str(plan.parent),
-                        "implementationLogPath": str(plan.parent / "implementation-log.json"),
-                        "metaPath": str(plan.parent / "meta.json"),
-                        "patchLogCommand": "python3 pi_runner.py patch-log --plan x --json y",
-                    },
-                )
-        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
-        self.assertIn(str(plan.resolve()), prompt)
-
-    def test_review_prompt_tells_pi_it_has_no_shell(self) -> None:
+    def test_write_prompt_is_the_static_file_shared_with_claude(self) -> None:
         with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
-            prompt = render_system_prompt(
-                "review",
-                {"userRequest": "review it", "planPath": "", "reviewEvidence": REVIEW_EVIDENCE},
-            )
-        self.assertIn("no shell", prompt)
-        self.assertNotIn("gh stack view", prompt)
+            prompt = load_system_prompt("write")
+        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertNotIn("{{", prompt)
+
+    def test_review_prompt_is_static_and_pi_no_shell_wording_lives_in_review_evidence(self) -> None:
+        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+            prompt = load_system_prompt("review")
+        self.assertNotIn("{{", prompt)
+        self.assertNotIn("gh stack view", prompt)
+        self.assertIn("no shell", REVIEW_EVIDENCE)
+        self.assertNotIn("gh stack view", REVIEW_EVIDENCE)
 
     def test_review_tool_restriction_documented_in_pi_readme(self) -> None:
         readme = (PI_ADAPTER_HOME / "README.md").read_text(encoding="utf-8")
@@ -442,7 +426,7 @@ class ToolRestrictionCallSiteTests(unittest.TestCase):
         ):
             self.assertEqual(run_review(args), 0)
         self.assertEqual(run_pi_mock.call_args.kwargs["tools"], REVIEW_TOOLS)
-        self.assertIn("no shell", run_pi_mock.call_args.kwargs["prompt"])
+        self.assertIn("no shell", run_pi_mock.call_args.kwargs["user_prompt"])
 
     def test_plan_and_write_are_not_tool_restricted(self) -> None:
         args = argparse.Namespace(prompts=["implement it"], prompt_options=[], prompt_file=None, plan=None)

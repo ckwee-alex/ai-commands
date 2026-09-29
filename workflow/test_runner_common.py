@@ -223,8 +223,9 @@ class PhaseFlowTests(unittest.TestCase):
         self.assertEqual(code, 0)
         [invocation] = self.invocations
         self.assertEqual(invocation.phase, "review")
-        self.assertIn("EVIDENCE SENTENCE", invocation.system_prompt)
         self.assertNotIn("{{", invocation.system_prompt)
+        self.assertIn("EVIDENCE SENTENCE", invocation.user_prompt)
+        self.assertNotIn("{{", invocation.user_prompt)
         self.assertEqual(invocation.plan_dir, plan.parent.resolve())
         self.assertEqual(invocation.log_path.parent, plan.parent.resolve())
         self.assertTrue(invocation.log_path.name.startswith("x-review-"))
@@ -237,9 +238,11 @@ class PhaseFlowTests(unittest.TestCase):
         self.assertEqual(invocation.phase, "write")
         self.assertIsNone(invocation.plan_dir)
         self.assertEqual(invocation.log_path.parent, self.home / "logs")
-        self.assertIn("patch ", invocation.system_prompt)
-        self.assertEqual(
-            invocation.user_prompt, "Implement the request according to the workflow instructions."
+        self.assertIn("patch ", invocation.user_prompt)
+        self.assertTrue(
+            invocation.user_prompt.startswith(
+                "Implement the request according to the workflow instructions."
+            )
         )
 
     def test_plan_phase_writes_meta_renders_pinned_handoff_and_awaits_approval(self) -> None:
@@ -250,7 +253,7 @@ class PhaseFlowTests(unittest.TestCase):
         stdout = StringIO()
         with (
             patch("plan_store.workflow_home", return_value=self.home),
-            patch("runner_common.render_system_prompt", return_value="RENDERED") as render,
+            patch("runner_common.load_system_prompt", return_value="RENDERED") as load,
             patch("runner_common.read_stdin", return_value=None),
             redirect_stdout(stdout),
         ):
@@ -262,7 +265,10 @@ class PhaseFlowTests(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertTrue((self.home / "plans" / "LOAN-501" / "meta.json").is_file())
-        self.assertEqual(render.call_args.args[1]["handoffCommand"], "x-handoff LOAN-501")
+        load.assert_called_once_with("plan")
+        [invocation] = self.invocations
+        self.assertEqual(invocation.system_prompt, "RENDERED")
+        self.assertIn("Handoff command: x-handoff LOAN-501", invocation.user_prompt)
         [invocation] = self.invocations
         self.assertEqual(invocation.phase, "plan")
         self.assertEqual(invocation.plan_dir, (self.home / "plans" / "LOAN-501").resolve())
