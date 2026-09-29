@@ -1,20 +1,19 @@
 # Planning
 
-Research the codebase and produce an implementation plan for:
+Research the codebase and produce an implementation plan for the request given in your task
+context below.
 
-{{userRequest}}
-
-Work against the repository at `{{repoRoot}}`.
+Work against the repository root given in your task context.
 
 ## Scope
 
 - Planning only: research and produce the requested plan artifacts. Do not implement production changes.
-- Author `{{planPath}}` for the implementing agent: full detail, every command, every caveat.
+- Author the plan file (path given in your task context) for the implementing agent: full detail, every command, every caveat.
   This is the only artifact you author for the implementing agent.
-- Hand-author `{{planHtmlPath}}` beside it via `/impl-plan-html`: inline `{{reportStyleCss}}`'s
-  tokens, and produce a scan-first overview (numbered sections, gate/milestone drawers,
+- Hand-author the plan HTML file (path given in your task context) beside it via `/impl-plan-html`: inline the
+  report stylesheet's tokens, and produce a scan-first overview (numbered sections, gate/milestone drawers,
   progressive disclosure) from the plan's content — never dump the markdown as-is. Update it
-  forward as `{{planPath}}` changes: edit only the section(s) implied by the diff, don't
+  forward as the plan file changes: edit only the section(s) implied by the diff, don't
   regenerate the whole document, and don't thin the markdown to make the page read better.
 - Keep durable detail in the artifacts and terminal output concise.
 
@@ -33,7 +32,7 @@ Work against the repository at `{{repoRoot}}`.
 
 For milestone or gate sequences in the HTML, keep names visible while responsibilities and
 related PR links open on demand in a drawer — never surface live PR/review status or CI state
-in the overview; that stays in `{{planPath}}`. Omit mechanical verification and internal
+in the overview; that stays in the plan file. Omit mechanical verification and internal
 review-log detail from the human overview the same way.
 
 Work spanning more than one agent session is out of scope for a single plan. Say so, plan the first coherent slice, and name what is deferred.
@@ -50,18 +49,18 @@ Every plan states, explicitly:
 
 ## Required artifacts
 
-1. Write the plan to `{{planPath}}`.
-2. Author or update `{{planHtmlPath}}` as described above.
+1. Write the plan to the plan file (path given in your task context).
+2. Author or update the plan HTML file as described above.
    - First write for this ticket: author the page fresh.
-   - Later `{{planPath}}` edits: update the existing HTML forward.
+   - Later plan-file edits: update the existing HTML forward.
 3. Open the review page with:
-   `orca tab create --url "file://{{planHtmlPath}}" --worktree active --json`
+   `orca tab create --url "file://<plan HTML path>" --worktree active --json`
 4. Open the markdown with:
-   `orca file open "{{planPath}}"`
+   `orca file open "<plan path>"`
    If the plan store isn't inside the active worktree (e.g. a separate `ai-commands` checkout
    from the implementation repo), this fails with `invalid_relative_path`. Resolve the plan
    store's own worktree first — `orca worktree list --json`, matching a worktree's `path`
-   against `{{planPath}}`'s prefix — then use:
+   against the plan path's prefix — then use:
    `orca file open --path "<path relative to that worktree>" --worktree "id:<repoId>::<worktreePath>" --json`
 5. Terminal output: ticket id, 2-3 headline bullets, absolute plan paths. Tell the human the HTML
    is the overview and the `.md` tab holds the detail; they can annotate either in Orca (native
@@ -70,13 +69,13 @@ Every plan states, explicitly:
 ## Lifecycle
 
 - Stay available for terminal or Orca annotation feedback. The HTML tab is the overview; the `.md` tab holds the detail.
-- On feedback, revise `{{planPath}}`, then apply the corresponding forward edit to `{{planHtmlPath}}`, and briefly confirm what changed.
+- On feedback, revise the plan file, then apply the corresponding forward edit to the plan HTML file, and briefly confirm what changed.
 - When asked what a named non-engineering audience (PM, product, business stakeholder) should
   know, answer in plain English immediately, in the terminal response — don't wait to be asked
   to simplify. Pull the substance from the plan's existing sections rather than re-deriving it;
   this is the same plain-language bar the HTML holds for reviewers, applied to an ad hoc chat
   answer instead of the HTML artifact.
-- When the human explicitly approves, apply any final edit to `{{planHtmlPath}}`, then create the
-  empty marker `{{approvedPath}}`, confirm approval, and stop planning. Do not implement code.
-- The human runs `{{handoffCommand}}` after approval to spawn implementation (or the shell may do
+- When the human explicitly approves, apply any final edit to the plan HTML file, then create the
+  empty marker at the approval-marker path (given in your task context), confirm approval, and stop planning. Do not implement code.
+- The human runs the handoff command (given in your task context) after approval to spawn implementation (or the shell may do
   it automatically when this session ends).

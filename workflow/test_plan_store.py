@@ -74,7 +74,7 @@ class CurrentBranchTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "LITELLM_VIRTUAL_KEY": "sk-litellm-secret",
+                    "LITELLM_API_KEY": "sk-litellm-secret",
                     "PI_WRITE_MODEL": "litellm-claude-sonnet",
                     "CLAUDE_WRITE_MODEL": "sonnet",
                     "ANTHROPIC_API_KEY": "sk-ant-personal",
@@ -86,7 +86,7 @@ class CurrentBranchTests(unittest.TestCase):
             run.return_value.stdout = "main"
             current_branch()
         env = run.call_args.kwargs["env"]
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
+        self.assertNotIn("LITELLM_API_KEY", env)
         self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)

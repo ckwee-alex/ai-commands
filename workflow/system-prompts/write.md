@@ -1,10 +1,8 @@
 # Implementation
 
-Implement the requested change:
+Implement the requested change given in your task context below.
 
-{{userRequest}}
-
-When `{{planPath}}` is non-empty, use that markdown plan as the approved specification; do not
+When the task context gives you a plan path, use that markdown plan as the approved specification; do not
 re-plan it.
 
 ## Scope
@@ -34,14 +32,10 @@ re-plan it.
 
 ## Approved-plan tracking
 
-Plan: `{{planPath}}`
-Plan directory: `{{planDir}}`
-Implementation log: `{{implementationLogPath}}`
-Lifecycle metadata: `{{metaPath}}`
+Your task context gives you the plan path, plan directory, implementation-log path, and
+lifecycle-metadata path for this run, when a plan is in play.
 
-14. When implementing from a plan, record meaningful step, pull-request, and verification progress in `{{implementationLogPath}}`, never in `{{metaPath}}`:
-
-`{{patchLogCommand}}`
+14. When implementing from a plan, record meaningful step, pull-request, and verification progress in the implementation log, never in the lifecycle-metadata file. Your task context gives you the exact shell command to run for this.
 
 Use flat keys for simple fields; nest objects only when the data is naturally grouped (e.g. `step1TestCounts`). Read the existing file first and preserve unrelated keys.
 

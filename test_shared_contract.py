@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "pi-commands"))
 
 from workflow import plan_store, runner_common  # noqa: E402
 from workflow.plan_store import plan_dir_for, report_style_css, workflow_home  # noqa: E402
-from workflow.prompt_render import render_system_prompt, system_prompts_dir  # noqa: E402
+from workflow.prompt_render import load_system_prompt, render_context, system_prompts_dir  # noqa: E402
 from workflow.testing import LITELLM_ENV  # noqa: E402
 
 CLAUDE_RUNNER = ROOT / "claude-commands" / "claude_runner.py"
@@ -41,8 +41,8 @@ def environment_reads(source_path: Path) -> set[str]:
     literal key contributes itself; an f-string key its literal prefix (`"PI_"` for
     `f"PI_{x}_MODEL"`). A key held in a local variable is resolved from that
     variable's assignments, and a key held in a function parameter from every
-    call site's argument, so `_require_env("LITELLM_BASE_URL")` is seen as a read
-    of LITELLM_BASE_URL. Anything still unresolved contributes "<dynamic>", which
+    call site's argument, so `_require_env("PI_PLAN_MODEL")` is seen as a read
+    of PI_PLAN_MODEL. Anything still unresolved contributes "<dynamic>", which
     no prefix check accepts. Parsing rather than grepping keeps this independent
     of quote style or layout.
     """
@@ -138,19 +138,19 @@ class SharedContractTests(unittest.TestCase):
             css = workflow_home() / "report-style.css"
             self.assertTrue(css.is_file())
             self.assertEqual(report_style_css(), css)
-            # plan_prompt_values is the only producer of reportStyleCss for both.
+            # plan_context_pairs is the only producer of the report stylesheet path for both.
             request = runner_common.PlanRequest(
                 ticket="LOAN-800", prompts=[], paths=plan_store.plan_paths("LOAN-800")
             )
-            values = runner_common.plan_prompt_values(request, handoff_command="x")
-            self.assertEqual(values["reportStyleCss"], str(css))
+            pairs = dict(runner_common.plan_context_pairs(request, handoff_command="x"))
+            self.assertEqual(pairs["Report stylesheet"], str(css))
         self.assertFalse(
             (ROOT / "pi-commands" / "report-style.css").exists(),
             "report styles must have one source of truth under workflow/",
         )
         self.assertFalse((ROOT / "claude-commands" / "report-style.css").exists())
 
-    def test_write_prompts_share_one_template_and_accept_the_same_plan(self) -> None:
+    def test_write_prompts_share_one_static_file_context_carries_the_plan(self) -> None:
         import claude_runner
         import pi_runner
 
@@ -165,46 +165,46 @@ class SharedContractTests(unittest.TestCase):
                 pi_context = runner_common.write_context(
                     str(plan), ["implement it"], patch_log_command=pi_runner.patch_log_command
                 )
-                claude = render_system_prompt("write", claude_context.values)
-                pi = render_system_prompt("write", pi_context.values)
+                claude_prompt = load_system_prompt("write")
+                pi_prompt = load_system_prompt("write")
+                claude_context_block = render_context(runner_common.write_context_pairs(claude_context))
+                pi_context_block = render_context(runner_common.write_context_pairs(pi_context))
         self.assertEqual(claude_context.ticket, "LOAN-801")
         self.assertEqual(pi_context.ticket, "LOAN-801")
-        # Same template; only the patch-log command differs (each runner's own file).
-        self.assertEqual(
-            claude.replace(claude_context.values["patchLogCommand"], "PATCH_LOG"),
-            pi.replace(pi_context.values["patchLogCommand"], "PATCH_LOG"),
-            "both adapters must render the exact same template",
-        )
-        self.assertIn("claude_runner.py patch-log", claude)
-        self.assertIn("pi_runner.py patch-log", pi)
-        self.assertIn("Invoke `/repo-convention-precedence`", claude)
-        self.assertIn("invoke `/create-tests`", claude)
-        self.assertIn(str(plan.resolve()), claude)
+        # Both adapters load the exact same static system prompt file.
+        self.assertEqual(claude_prompt, pi_prompt)
+        self.assertNotIn("{{", claude_prompt)
+        self.assertIn("Invoke `/repo-convention-precedence`", claude_prompt)
+        self.assertIn("invoke `/create-tests`", claude_prompt)
+        # Only the generated context block differs, by patch-log command (each runner's own file).
+        self.assertIn("claude_runner.py patch-log", claude_context_block)
+        self.assertIn("pi_runner.py patch-log", pi_context_block)
+        self.assertIn(str(plan.resolve()), claude_context_block)
+        self.assertIn(str(plan.resolve()), pi_context_block)
 
-    def test_review_prompts_share_one_template_with_one_harness_sentence(self) -> None:
+    def test_review_prompts_share_one_static_file_context_carries_the_harness_sentence(self) -> None:
         import claude_runner
         import pi_runner
 
         with patch.dict(os.environ, HOMES):
-            claude = render_system_prompt(
-                "review",
-                runner_common.review_prompt_values(
+            claude_prompt = load_system_prompt("review")
+            pi_prompt = load_system_prompt("review")
+            claude_context_block = render_context(
+                runner_common.review_context_pairs(
                     ["review it"], "", review_evidence=claude_runner.REVIEW_EVIDENCE
-                ),
+                )
             )
-            pi = render_system_prompt(
-                "review",
-                runner_common.review_prompt_values(
+            pi_context_block = render_context(
+                runner_common.review_context_pairs(
                     ["review it"], "", review_evidence=pi_runner.REVIEW_EVIDENCE
-                ),
+                )
             )
-        self.assertEqual(
-            claude.replace(claude_runner.REVIEW_EVIDENCE, "EVIDENCE"),
-            pi.replace(pi_runner.REVIEW_EVIDENCE, "EVIDENCE"),
-            "review templates may differ only in the {{reviewEvidence}} sentence",
-        )
-        self.assertIn("gh stack view", claude)
-        self.assertNotIn("gh stack view", pi)
+        # Both adapters load the exact same static system prompt file.
+        self.assertEqual(claude_prompt, pi_prompt)
+        self.assertNotIn("{{", claude_prompt)
+        # Only the generated context block differs, by harness-specific evidence sentence.
+        self.assertIn("gh stack view", claude_context_block)
+        self.assertNotIn("gh stack view", pi_context_block)
 
     def test_no_adapter_specific_prompt_trees_remain(self) -> None:
         self.assertFalse((ROOT / "claude-commands" / "prompts").exists())
@@ -212,7 +212,7 @@ class SharedContractTests(unittest.TestCase):
         self.assertFalse((ROOT / "workflow" / "house-rules").exists())
         with patch.dict(os.environ, HOMES):
             for role in ("plan", "write", "review"):
-                self.assertTrue((system_prompts_dir() / f"{role}.md.tpl").is_file())
+                self.assertTrue((system_prompts_dir() / f"{role}.md").is_file())
 
     def test_help_is_owned_by_the_runners_not_the_shell_wrappers(self) -> None:
         # The zsh wrappers must not carry a second copy of the usage text.
@@ -244,12 +244,10 @@ class CredentialIsolationTests(unittest.TestCase):
             env = pi_runner.pi_environment()
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
-        # The key is resolved by models.json's "!print-litellm-key.sh" command, not
-        # from the Pi child's own environment, so bash-tool calls no longer
-        # passively inherit it (a deliberate read of litellm.env is still
-        # possible — Pi's bash tool is unsandboxed, not sandboxed).
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
-        self.assertEqual(env["LITELLM_BASE_URL"], LITELLM_ENV["LITELLM_BASE_URL"])
+        # Auth is handled by pi-provider-litellm's own `/login litellm` credential
+        # store, not a variable this repo threads through the child env — only
+        # the (non-secret) model/thinking selection passes through.
+        self.assertEqual(env["PI_WRITE_MODEL"], LITELLM_ENV["PI_WRITE_MODEL"])
 
     def test_claude_env_never_carries_litellm_or_pi_variables(self) -> None:
         import claude_runner
@@ -263,8 +261,6 @@ class CredentialIsolationTests(unittest.TestCase):
             },
         ):
             env = claude_runner.claude_environment()
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
-        self.assertNotIn("LITELLM_BASE_URL", env)
         self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertNotIn("PI_PLAN_THINKING", env)
         self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
@@ -320,35 +316,30 @@ class CredentialIsolationTests(unittest.TestCase):
 class PlanRenderContractTests(unittest.TestCase):
     """Both adapters must hand-author plan.html via impl-plan-html and keep it in forward sync."""
 
-    def _render(self, handoff_command: str) -> str:
+    def _context_block(self, handoff_command: str) -> str:
         request = runner_common.PlanRequest(
             ticket="LOAN-900", prompts=["plan it"], paths=plan_store.plan_paths("LOAN-900")
         )
-        return render_system_prompt(
-            "plan", runner_common.plan_prompt_values(request, handoff_command=handoff_command)
-        )
+        pairs = runner_common.plan_context_pairs(request, handoff_command=handoff_command)
+        return render_context(pairs)
 
-    def test_plan_templates_resolve_every_variable_for_both_adapters(self) -> None:
+    def test_plan_system_prompt_is_static_and_context_carries_the_handoff_command(self) -> None:
         with patch.dict(os.environ, HOMES):
-            rendered = {
-                "claude": self._render("claude-handoff LOAN-900"),
-                "pi": self._render("pi-handoff LOAN-900"),
+            prompt = load_system_prompt("plan")
+            contexts = {
+                "claude": self._context_block("claude-handoff LOAN-900"),
+                "pi": self._context_block("pi-handoff LOAN-900"),
             }
-        for name, text in rendered.items():
+        self.assertNotIn("{{", prompt, "unresolved variable in the plan system prompt")
+        for name, text in contexts.items():
             with self.subTest(adapter=name):
-                self.assertNotIn("{{", text, f"unresolved variable in {name} plan template")
                 self.assertIn(f"{name}-handoff LOAN-900", text)
 
-    def test_plan_templates_reference_impl_plan_html(self) -> None:
+    def test_plan_template_references_impl_plan_html(self) -> None:
         with patch.dict(os.environ, HOMES):
-            rendered = {
-                "claude": self._render("claude-handoff LOAN-900"),
-                "pi": self._render("pi-handoff LOAN-900"),
-            }
-        for name, text in rendered.items():
-            with self.subTest(adapter=name):
-                self.assertIn("impl-plan-html", text)
-                self.assertIn("forward", text)
+            prompt = load_system_prompt("plan")
+        self.assertIn("impl-plan-html", prompt)
+        self.assertIn("forward", prompt)
 
 
 if __name__ == "__main__":

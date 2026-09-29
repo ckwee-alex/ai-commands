@@ -23,9 +23,7 @@ from pi_runner import (
     REVIEW_TOOLS,
     PhaseConfig,
     build_pi_argv,
-    litellm_base_url,
     litellm_phase_config,
-    litellm_virtual_key,
     parser,
     phase_model,
     phase_thinking,
@@ -38,7 +36,7 @@ from pi_runner import (
     run_write,
 )
 from workflow.plan_store import plan_paths
-from workflow.prompt_render import render_system_prompt
+from workflow.prompt_render import load_system_prompt
 from workflow.runner_common import patch_log
 from workflow.testing import LITELLM_ENV, approved_plan, env_without, rewrite_meta
 
@@ -71,13 +69,12 @@ class ArgvConstructionTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--thinking") + 1], "high")
         self.assertEqual(argv[argv.index("--append-system-prompt") + 1], "SYSTEM")
 
-    def test_virtual_key_never_appears_on_argv(self) -> None:
-        # The key would be visible in `ps`; Pi resolves it by running
-        # models.json's "!print-litellm-key.sh" command instead.
+    def test_no_api_key_flag_on_argv(self) -> None:
+        # The credential would be visible in `ps`; Pi resolves it itself from
+        # ~/.pi/agent/auth.json (native `/login litellm`) or LITELLM_API_KEY.
         with patch.dict(os.environ, LITELLM_ENV):
             argv = self.argv()
         self.assertNotIn("--api-key", argv)
-        self.assertNotIn("sk-litellm-test-key", argv)
 
     def test_prompt_is_last_argument(self) -> None:
         for stream in (False, True):
@@ -132,16 +129,6 @@ class ArgvConstructionTests(unittest.TestCase):
 
 
 class LiteLLMConfigTests(unittest.TestCase):
-    def test_missing_base_url_fails_with_actionable_message(self) -> None:
-        with patch.dict(os.environ, env_without("LITELLM_BASE_URL"), clear=True):
-            with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
-                litellm_base_url()
-
-    def test_missing_virtual_key_fails(self) -> None:
-        with patch.dict(os.environ, env_without("LITELLM_VIRTUAL_KEY"), clear=True):
-            with self.assertRaisesRegex(SystemExit, "LITELLM_VIRTUAL_KEY"):
-                litellm_virtual_key()
-
     def test_missing_phase_model_fails(self) -> None:
         with patch.dict(os.environ, env_without("PI_PLAN_MODEL"), clear=True):
             with self.assertRaisesRegex(SystemExit, "PI_PLAN_MODEL"):
@@ -170,7 +157,7 @@ class LiteLLMConfigTests(unittest.TestCase):
                 litellm_phase_config("review"),
                 PhaseConfig(model="litellm-gpt-5", thinking="high"),
             )
-        for missing in ("LITELLM_BASE_URL", "LITELLM_VIRTUAL_KEY", "PI_REVIEW_MODEL"):
+        for missing in ("PI_REVIEW_MODEL",):
             with self.subTest(missing=missing):
                 env = {**env_without(*LITELLM_ENV), **LITELLM_ENV}
                 env.pop(missing)
@@ -204,7 +191,7 @@ class FailEarlyTests(unittest.TestCase):
                 patch("workflow.runner_common.read_stdin", return_value=None),
                 patch("pi_runner.run_pi", side_effect=AssertionError("must not run")),
             ):
-                with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
+                with self.assertRaisesRegex(SystemExit, "PI_PLAN_MODEL"):
                     run_plan(args)
             self.assertFalse(plan_paths("LOAN-960").meta.exists())
 
@@ -253,11 +240,14 @@ class FailEarlyTests(unittest.TestCase):
                         side_effect=AssertionError("handoff must not start"),
                     ),
                 ):
-                    with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
+                    with self.assertRaisesRegex(SystemExit, "PI_PLAN_MODEL"):
                         run_plan(args)
 
     def test_write_and_review_fail_before_reading_prompts(self) -> None:
-        for command in (run_write, run_review):
+        for command, expected_var in (
+            (run_write, "PI_WRITE_MODEL"),
+            (run_review, "PI_REVIEW_MODEL"),
+        ):
             with self.subTest(command=command.__name__):
                 args = argparse.Namespace(
                     prompts=["x"], prompt_options=[], prompt_file=None, plan=None
@@ -269,7 +259,7 @@ class FailEarlyTests(unittest.TestCase):
                         side_effect=AssertionError("prompts read before config check"),
                     ),
                 ):
-                    with self.assertRaisesRegex(SystemExit, "LITELLM_BASE_URL"):
+                    with self.assertRaisesRegex(SystemExit, expected_var):
                         command(args)
 
 
@@ -300,17 +290,6 @@ class EnvIsolationTests(unittest.TestCase):
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertNotIn("ANTHROPIC_AUTH_TOKEN", env)
-
-    def test_litellm_base_url_is_preserved_but_virtual_key_is_stripped(self) -> None:
-        # LITELLM_BASE_URL is harmless in the child's env. LITELLM_VIRTUAL_KEY must
-        # not be: plan/write sessions are unsandboxed, so anything Pi's `bash` tool
-        # spawns would otherwise inherit the gateway key too. models.json's apiKey
-        # resolves the key itself via print-litellm-key.sh, which reads
-        # litellm.env directly, so the child never needs this variable.
-        with patch.dict(os.environ, LITELLM_ENV, clear=False):
-            env = pi_environment()
-        self.assertNotIn("LITELLM_VIRTUAL_KEY", env)
-        self.assertEqual(env["LITELLM_BASE_URL"], "https://litellm.internal.example.com")
 
 
 class ModelRoutingTests(unittest.TestCase):
@@ -396,35 +375,19 @@ class JsonEventRenderTests(unittest.TestCase):
 
 
 class PromptRenderTests(unittest.TestCase):
-    def test_write_prompt_shares_template_with_claude_and_accepts_pi_values(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            plan = Path(tmp) / "plans" / "LOAN-950" / "plan.md"
-            plan.parent.mkdir(parents=True)
-            plan.write_text("# approved\n", encoding="utf-8")
-            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
-                prompt = render_system_prompt(
-                    "write",
-                    {
-                        "userRequest": "implement it",
-                        "planPath": str(plan.resolve()),
-                        "planDir": str(plan.parent),
-                        "implementationLogPath": str(plan.parent / "implementation-log.json"),
-                        "metaPath": str(plan.parent / "meta.json"),
-                        "patchLogCommand": "python3 pi_runner.py patch-log --plan x --json y",
-                    },
-                )
-        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
-        self.assertIn(str(plan.resolve()), prompt)
-
-    def test_review_prompt_tells_pi_it_has_no_shell(self) -> None:
+    def test_write_prompt_is_the_static_file_shared_with_claude(self) -> None:
         with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
-            prompt = render_system_prompt(
-                "review",
-                {"userRequest": "review it", "planPath": "", "reviewEvidence": REVIEW_EVIDENCE},
-            )
-        self.assertIn("no shell", prompt)
-        self.assertNotIn("gh stack view", prompt)
+            prompt = load_system_prompt("write")
+        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
         self.assertNotIn("{{", prompt)
+
+    def test_review_prompt_is_static_and_pi_no_shell_wording_lives_in_review_evidence(self) -> None:
+        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": str(SHARED_WORKFLOW_HOME)}):
+            prompt = load_system_prompt("review")
+        self.assertNotIn("{{", prompt)
+        self.assertNotIn("gh stack view", prompt)
+        self.assertIn("no shell", REVIEW_EVIDENCE)
+        self.assertNotIn("gh stack view", REVIEW_EVIDENCE)
 
     def test_review_tool_restriction_documented_in_pi_readme(self) -> None:
         readme = (PI_ADAPTER_HOME / "README.md").read_text(encoding="utf-8")
@@ -442,7 +405,7 @@ class ToolRestrictionCallSiteTests(unittest.TestCase):
         ):
             self.assertEqual(run_review(args), 0)
         self.assertEqual(run_pi_mock.call_args.kwargs["tools"], REVIEW_TOOLS)
-        self.assertIn("no shell", run_pi_mock.call_args.kwargs["prompt"])
+        self.assertIn("no shell", run_pi_mock.call_args.kwargs["user_prompt"])
 
     def test_plan_and_write_are_not_tool_restricted(self) -> None:
         args = argparse.Namespace(prompts=["implement it"], prompt_options=[], prompt_file=None, plan=None)
@@ -570,12 +533,12 @@ class ParserTests(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("zsh") is None, "zsh not available")
 class WrapperTests(unittest.TestCase):
-    """pi-commands.zsh must scope litellm.env and PI_* to the pi child."""
+    """pi-commands.zsh must scope models.env and PI_* to the pi child."""
 
     WRAPPER = PI_ADAPTER_HOME / "pi-commands.zsh"
 
     def _zsh(self, script: str, home: Path | None) -> subprocess.CompletedProcess[str]:
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("LITELLM_", "PI_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PI_")}
         if home is not None:
             env["PI_COMMANDS_HOME"] = str(home)
         return subprocess.run(
@@ -586,33 +549,33 @@ class WrapperTests(unittest.TestCase):
             check=False,
         )
 
-    def test_sourcing_the_wrapper_does_not_export_the_key_into_the_shell(self) -> None:
+    def test_sourcing_the_wrapper_does_not_export_model_selection_into_the_shell(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            (home / "litellm.env").write_text("LITELLM_VIRTUAL_KEY=leak-test\n", encoding="utf-8")
+            (home / "models.env").write_text("PI_PLAN_MODEL=leak-test\n", encoding="utf-8")
             result = self._zsh(
-                f'source "{self.WRAPPER}"; print -r -- "${{LITELLM_VIRTUAL_KEY-unset}}"', home
+                f'source "{self.WRAPPER}"; print -r -- "${{PI_PLAN_MODEL-unset}}"', home
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "unset")
 
     def test_sourcing_the_wrapper_defines_no_pi_variable_in_the_shell(self) -> None:
-        # README §Isolation: the interactive shell never holds LITELLM_*/PI_*.
+        # README §Isolation: the interactive shell never holds PI_*.
         result = self._zsh(
             f'source "{self.WRAPPER}"; print -r -- ${{(k)parameters[(I)PI_*]}}', None
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
-    def test_dispatch_hands_the_key_and_home_to_the_pi_child_only(self) -> None:
+    def test_dispatch_hands_model_selection_and_home_to_the_pi_child_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            (home / "litellm.env").write_text("LITELLM_VIRTUAL_KEY=child-only\n", encoding="utf-8")
+            (home / "models.env").write_text("PI_PLAN_MODEL=child-only\n", encoding="utf-8")
             (home / "pi_runner.py").write_text(
                 textwrap.dedent(
                     """\
                     import os, sys
-                    print(sys.argv[1], os.environ.get("LITELLM_VIRTUAL_KEY", "unset"),
+                    print(sys.argv[1], os.environ.get("PI_PLAN_MODEL", "unset"),
                           os.environ.get("PI_COMMANDS_HOME", "unset"))
                     """
                 ),
@@ -620,7 +583,7 @@ class WrapperTests(unittest.TestCase):
             )
             result = self._zsh(
                 f'source "{self.WRAPPER}"; PI_COMMANDS_QUIET=1 pi-write x; '
-                'print -r -- "after:${LITELLM_VIRTUAL_KEY-unset}"',
+                'print -r -- "after:${PI_PLAN_MODEL-unset}"',
                 home,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -635,7 +598,7 @@ class WrapperTests(unittest.TestCase):
         # marker instead of pre-empting argparse's semantics.
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            (home / "litellm.env").write_text("LITELLM_VIRTUAL_KEY=child-only\n", encoding="utf-8")
+            (home / "models.env").write_text("PI_PLAN_MODEL=child-only\n", encoding="utf-8")
             (home / "pi_runner.py").write_text(
                 "import sys\nprint(*sys.argv[1:])\n", encoding="utf-8"
             )
@@ -649,11 +612,11 @@ class WrapperTests(unittest.TestCase):
 
     def test_help_is_answered_by_the_runner_without_loading_the_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            # A litellm.env whose sourcing would abort proves --help never reads it.
+            # A models.env whose sourcing would abort proves --help never reads it.
             # The runner is symlinked so its repo-root lookup still resolves.
             home = Path(tmp)
             os.symlink(PI_ADAPTER_HOME / "pi_runner.py", home / "pi_runner.py")
-            (home / "litellm.env").write_text("exit 99\n", encoding="utf-8")
+            (home / "models.env").write_text("exit 99\n", encoding="utf-8")
             result = self._zsh(
                 f'source "{self.WRAPPER}"; PI_COMMANDS_QUIET=1 pi-plan --help', home
             )

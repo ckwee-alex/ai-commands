@@ -104,7 +104,7 @@ def plan_paths(ticket: str) -> PlanPaths:
 
 # git has no legitimate use for either harness's credentials; subprocess.run
 # inherits the caller's full environment by default, so strip these prefixes
-# explicitly rather than handing LITELLM_VIRTUAL_KEY (or a shell-exported
+# explicitly rather than handing LITELLM_API_KEY (or a shell-exported
 # CLAUDE_*/ANTHROPIC_* value) to an unrelated child.
 _GIT_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
 

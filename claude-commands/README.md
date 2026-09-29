@@ -28,8 +28,8 @@ claude-handoff LOAN-12345
 Reasons the defaults are what they are (override with `CLAUDE_*` env vars named like the flag):
 
 - Autocompact `auto` — a `100k` window compacted after the first file read and stalled the TTY. Range if you override: `100k`–`1m`.
-- Permission `auto` on plan/write — the safety classifier covers research Bash (`find -exec`); `acceptEdits` covers files only. Deny rules still run first. Review stays `plan`, which still allows read-only Bash, so the review template's `{{reviewEvidence}}` tells Claude to inspect `gh stack view` and the real diff.
-- Agent Teams off in every phase: the child gets `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0` even if your shell exports `1`. Turning teams on is a template change first (teammate guardrails in `workflow/system-prompts/plan.md.tpl`), then a runner change.
+- Permission `auto` on plan/write — the safety classifier covers research Bash (`find -exec`); `acceptEdits` covers files only. Deny rules still run first. Review stays `plan`, which still allows read-only Bash, so `REVIEW_EVIDENCE` (folded into the review user-turn's task context, not the system prompt) tells Claude to inspect `gh stack view` and the real diff.
+- Agent Teams off in every phase: the child gets `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0` even if your shell exports `1`. Turning teams on is a system-prompt change first (teammate guardrails in `workflow/system-prompts/plan.md`), then a runner change.
 - `ENABLE_TOOL_SEARCH=auto:5`. Output style: Concise. Cross-phase context lives in plan artifacts, not replay.
 - `CLAUDE_COMMANDS_FORCE_STREAM=1` for stream-json logs (`claude-{kind}-*.log`). `CLAUDE_COMMANDS_DEBUG=1` redacts the system prompt on stderr.
 

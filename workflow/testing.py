@@ -13,10 +13,10 @@ import json
 import os
 from pathlib import Path
 
-# A complete, valid litellm.env as pi_runner expects it.
+# A complete, valid models.env as pi_runner expects it. LiteLLM authentication
+# itself is not part of this file anymore (native `/login litellm`), so this
+# only carries the non-secret model/thinking selection pi_runner validates.
 LITELLM_ENV = {
-    "LITELLM_BASE_URL": "https://litellm.internal.example.com",
-    "LITELLM_VIRTUAL_KEY": "sk-litellm-test-key",
     "PI_PLAN_MODEL": "litellm-claude-sonnet",
     "PI_PLAN_THINKING": "high",
     "PI_WRITE_MODEL": "litellm-claude-sonnet",
