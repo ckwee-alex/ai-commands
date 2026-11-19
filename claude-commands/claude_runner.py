@@ -296,7 +296,7 @@ def _run_phase(invocation: PhaseInvocation) -> int:
 
 
 def run_plan(args: argparse.Namespace) -> int:
-    return plan_phase(args, run_phase=_run_phase)
+    return plan_phase(args, runner_script=Path(__file__).absolute(), run_phase=_run_phase)
 
 
 def run_write(args: argparse.Namespace) -> int:

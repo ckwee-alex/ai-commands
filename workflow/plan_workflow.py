@@ -164,7 +164,7 @@ def plan_context_pairs(request: PlanRequest, *, automatic_launch: bool) -> list[
 # --- phase flows ------------------------------------------------------------------
 
 
-def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
+def plan_phase(args: argparse.Namespace, *, runner_script: Path, run_phase: PhaseRunner) -> int:
     request = resolve_plan_request(args)
     paths = request.paths
     ticket = paths.ticket
@@ -172,7 +172,7 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
         if not paths.plan.is_file():
             raise SystemExit(f"Plan not found: {paths.plan}")
         print(f"-> Approved plan already exists: {paths.plan}")
-        return 0 if args.no_handoff else spawn_handoff(ticket)
+        return 0 if args.no_handoff else spawn_handoff(ticket, runner_script=runner_script)
     if args.replan:
         paths.approved.unlink(missing_ok=True)
     write_meta(ticket)
@@ -191,7 +191,7 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
         if not paths.approved.is_file():
             print(f"-> Awaiting approval marker: {paths.approved}")
         elif not args.no_handoff:
-            return spawn_handoff(ticket)
+            return spawn_handoff(ticket, runner_script=runner_script)
     return code
 
 
@@ -240,6 +240,19 @@ def write_phase(
 
 # Keep agent credentials out of Orca subprocesses.
 _ORCA_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_", "LITELLM_", "PI_")
+_HANDOFF_SETTINGS = (
+    "CLAUDE_WRITE_MODEL",
+    "CLAUDE_WRITE_EFFORT",
+    "CLAUDE_DELEGATE_MODEL",
+    "CLAUDE_DELEGATE_EFFORT",
+    "CLAUDE_DELEGATE_ADVISOR",
+    "CLAUDE_PERMISSION_MODE",
+    "CLAUDE_AUTOCOMPACT",
+    "CLAUDE_BIN",
+    "CLAUDE_COMMANDS_FORCE_STREAM",
+    "CLAUDE_COMMANDS_DEBUG",
+    "ENABLE_TOOL_SEARCH",
+)
 
 
 def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
@@ -283,11 +296,17 @@ def approved_plan_location(plan: Path, *, ticket: str | None) -> tuple[str, Path
     return recorded_ticket, repo_root
 
 
-def spawn_handoff(ticket: str) -> int:
+def spawn_handoff(ticket: str, *, runner_script: Path) -> int:
     """Start Claude in an Orca terminal at the repository recorded in the plan."""
-    plan = existing_plan(str(plan_paths(ticket).plan))
+    paths = plan_paths(ticket)
+    plan = existing_plan(str(paths.plan))
     _, repo_root = approved_plan_location(plan, ticket=ticket)
-    command = shlex.join(["claude-write", "--plan", str(plan)])
+    settings = [
+        f"CLAUDE_COMMANDS_HOME={runner_script.parent}",
+        f"AI_WORKFLOW_HOME={paths.workflow_home}",
+        *(f"{name}={os.environ[name]}" for name in _HANDOFF_SETTINGS if name in os.environ),
+    ]
+    command = shlex.join(["env", *settings, sys.executable, str(runner_script), "write", "--plan", str(plan)])
     if run_orca(["status", "--json"]).returncode != 0:
         print("-> Orca is unavailable; run manually:")
         print(f"   {shlex.join(['cd', str(repo_root)])}")

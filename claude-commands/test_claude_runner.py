@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -467,10 +468,62 @@ class HandoffTests(unittest.TestCase):
         )
         command = create_args[create_args.index("--command") + 1]
         self.assertEqual(
-            shlex.split(command),
-            ["claude-write", "--plan", str(self.plan.resolve())],
+            shlex.split(command)[-5:],
+            [sys.executable, str(CLAUDE_ADAPTER_HOME / "claude_runner.py"), "write", "--plan", str(self.plan.resolve())],
         )
         self.assertNotIn("send", create_args)
+
+    def test_handoff_preserves_settings_when_the_new_shell_defines_its_own(self) -> None:
+        (self.home / "system-prompts").symlink_to(SHARED_WORKFLOW_HOME / "system-prompts")
+        stub = self.home / "fake Claude's CLI"
+        stub.write_text(
+            "#!/usr/bin/env python3.15\n"
+            "import json, sys\n"
+            "print(json.dumps({'type':'result', 'result':json.dumps(sys.argv[1:])}))\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+        settings = {
+            "CLAUDE_BIN": str(stub),
+            "CLAUDE_COMMANDS_FORCE_STREAM": "1",
+            "CLAUDE_DELEGATE_MODEL": "test-sonnet",
+            "CLAUDE_DELEGATE_EFFORT": "high",
+            "CLAUDE_DELEGATE_ADVISOR": "test-opus",
+            "ANTHROPIC_API_KEY": "unrelated-placeholder",
+            "LITELLM_API_KEY": "unrelated-placeholder",
+        }
+        args = parser().parse_args(["plan", "--ticket", "LOAN-901"])
+        ok = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+        with (
+            patch.dict(os.environ, settings),
+            patch("workflow.plan_workflow.read_stdin", return_value=None),
+            patch("workflow.plan_workflow.run_orca", side_effect=[ok, ok]) as run_orca,
+        ):
+            self.assertEqual(args.run(args), 0)
+        launch = run_orca.call_args.args[0]
+        command = launch[launch.index("--command") + 1]
+        self.assertNotIn("unrelated-placeholder", command)
+
+        result = subprocess.run(
+            ["zsh", "-f", "-c", command],
+            cwd=self.repo,
+            env={
+                **os.environ,
+                "CLAUDE_COMMANDS_HOME": "/wrong/runner",
+                "AI_WORKFLOW_HOME": "/wrong/prompts",
+                "CLAUDE_DELEGATE_ADVISOR": "wrong-advisor",
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        claude_argv = json.loads(next(line for line in result.stdout.splitlines() if line.startswith("[")))
+        self.assertEqual(claude_argv[claude_argv.index("--advisor") + 1], "test-opus")
+        implementer = json.loads(claude_argv[claude_argv.index("--agents") + 1])["implementer"]
+        self.assertEqual(implementer["model"], "test-sonnet")
+        self.assertEqual(implementer["effort"], "high")
 
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
         rewrite_meta(self.plan, ticketId="LOAN-999")

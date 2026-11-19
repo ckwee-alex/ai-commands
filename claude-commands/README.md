@@ -27,6 +27,8 @@ claude-delegate LOAN-12345
 
 For automatic launch, omit `--no-handoff`. After approval and a successful planner exit, `claude-plan` starts the implementer in a new Orca terminal. Use one launch method per plan.
 
+Automatic launch uses the same runner and workflow directory as planning. It passes the write and delegate settings from the planning shell. Claude Code uses the credentials available in the new terminal.
+
 The implementer uses Sonnet 5.5 with medium effort and the Opus advisor by default.
 
 Set `CLAUDE_DELEGATE_ADVISOR`, `CLAUDE_DELEGATE_MODEL`, or `CLAUDE_DELEGATE_EFFORT` to change the defaults.

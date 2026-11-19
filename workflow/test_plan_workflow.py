@@ -32,6 +32,7 @@ from plan_workflow import (
 from testing import approved_plan
 
 WORKFLOW_HOME = Path(__file__).resolve().parent
+RUNNER_SCRIPT = WORKFLOW_HOME.parent / "claude-commands" / "claude_runner.py"
 
 
 class ExistingPlanTests(unittest.TestCase):
@@ -187,7 +188,7 @@ class PhaseFlowTests(unittest.TestCase):
             patch("plan_workflow.spawn_handoff") as handoff,
             redirect_stdout(stdout),
         ):
-            code = plan_phase(args, run_phase=self._run_phase)
+            code = plan_phase(args, runner_script=RUNNER_SCRIPT, run_phase=self._run_phase)
         self.assertEqual(code, 0)
         directory = (self.home / "plans" / "LOAN-501").resolve()
         self.assertTrue((directory / "meta.json").is_file())
@@ -217,9 +218,9 @@ class PhaseFlowTests(unittest.TestCase):
             patch("plan_workflow.spawn_handoff", return_value=7) as handoff,
             redirect_stdout(StringIO()),
         ):
-            code = plan_phase(args, run_phase=self._run_phase)
+            code = plan_phase(args, runner_script=RUNNER_SCRIPT, run_phase=self._run_phase)
         self.assertEqual(code, 7)
-        handoff.assert_called_once_with("LOAN-502")
+        handoff.assert_called_once_with("LOAN-502", runner_script=RUNNER_SCRIPT)
         self.assertEqual(self.invocations, [])
 
     def test_approval_without_a_plan_fails_even_when_handoff_is_disabled(self) -> None:
@@ -234,7 +235,7 @@ class PhaseFlowTests(unittest.TestCase):
             patch("plan_workflow.read_stdin", return_value=None),
             self.assertRaisesRegex(SystemExit, "Plan not found"),
         ):
-            plan_phase(args, run_phase=self._run_phase)
+            plan_phase(args, runner_script=RUNNER_SCRIPT, run_phase=self._run_phase)
         self.assertEqual(self.invocations, [])
 
     def test_planner_exit_starts_implementation_once_after_approval(self) -> None:
@@ -264,9 +265,9 @@ class PhaseFlowTests(unittest.TestCase):
                     patch("plan_workflow.read_stdin", return_value=None),
                     patch("plan_workflow.spawn_handoff", return_value=0) as handoff,
                 ):
-                    self.assertEqual(plan_phase(args, run_phase=approve), exit_code)
+                    self.assertEqual(plan_phase(args, runner_script=RUNNER_SCRIPT, run_phase=approve), exit_code)
                 if starts_implementation:
-                    handoff.assert_called_once_with("LOAN-503")
+                    handoff.assert_called_once_with("LOAN-503", runner_script=RUNNER_SCRIPT)
                 else:
                     handoff.assert_not_called()
 
@@ -312,17 +313,19 @@ class SpawnHandoffTests(unittest.TestCase):
     def test_starts_claude_write(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
         with patch("plan_workflow.run_orca", side_effect=[ok, ok]) as run_orca:
-            self.assertEqual(spawn_handoff("LOAN-778"), 0)
+            self.assertEqual(spawn_handoff("LOAN-778", runner_script=RUNNER_SCRIPT), 0)
         create_args = run_orca.call_args_list[1].args[0]
         self.assertEqual(create_args[create_args.index("--title") + 1], "claude-write: LOAN-778")
-        self.assertTrue(create_args[create_args.index("--command") + 1].startswith("claude-write --plan "))
+        command = shlex.split(create_args[create_args.index("--command") + 1])
+        self.assertEqual(command[0], "env")
+        self.assertEqual(command[-5:], [sys.executable, str(RUNNER_SCRIPT), "write", "--plan", str(self.plan.resolve())])
 
     def test_orca_down_prints_the_manual_command_and_exits_3(self) -> None:
         down = subprocess.CompletedProcess([], 1, stdout="", stderr="no orca")
         stdout = StringIO()
         with patch("plan_workflow.run_orca", return_value=down), redirect_stdout(stdout):
-            self.assertEqual(spawn_handoff("LOAN-778"), EXIT_ORCA_DOWN)
-        self.assertIn(shlex.join(["claude-write", "--plan", str(self.plan.resolve())]), stdout.getvalue())
+            self.assertEqual(spawn_handoff("LOAN-778", runner_script=RUNNER_SCRIPT), EXIT_ORCA_DOWN)
+        self.assertIn(shlex.join([sys.executable, str(RUNNER_SCRIPT), "write", "--plan", str(self.plan.resolve())]), stdout.getvalue())
 
     def test_orca_down_manual_command_is_shell_safe_for_paths_with_apostrophes(self) -> None:
         odd_home = Path(self.tmp.name) / "o'clock"
@@ -336,9 +339,9 @@ class SpawnHandoffTests(unittest.TestCase):
             patch("plan_workflow.run_orca", return_value=down),
             redirect_stdout(stdout),
         ):
-            self.assertEqual(spawn_handoff("LOAN-779"), EXIT_ORCA_DOWN)
+            self.assertEqual(spawn_handoff("LOAN-779", runner_script=RUNNER_SCRIPT), EXIT_ORCA_DOWN)
         printed = stdout.getvalue()
-        self.assertIn(shlex.join(["claude-write", "--plan", str(plan.resolve())]), printed)
+        self.assertIn(shlex.join([sys.executable, str(RUNNER_SCRIPT), "write", "--plan", str(plan.resolve())]), printed)
         # The printed command must be valid shell syntax despite the apostrophe in the path.
         self.assertEqual(shlex.split(printed.splitlines()[-1])[-1], str(plan.resolve()))
 
