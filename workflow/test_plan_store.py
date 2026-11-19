@@ -18,12 +18,10 @@ try:
         implementation_log_path,
         is_valid_ticket,
         merge_implementation_log,
-        migrate_meta_extras_to_implementation_log,
         plan_paths,
         read_implementation_log,
         read_meta,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
         write_meta,
@@ -36,12 +34,10 @@ except ImportError:  # Direct execution from workflow/.
         implementation_log_path,
         is_valid_ticket,
         merge_implementation_log,
-        migrate_meta_extras_to_implementation_log,
         plan_paths,
         read_implementation_log,
         read_meta,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
         write_meta,
@@ -53,12 +49,6 @@ class TicketTests(unittest.TestCase):
         self.assertTrue(is_valid_ticket("LOAN-12345"))
         self.assertFalse(is_valid_ticket("loan-12345"))
         self.assertFalse(is_valid_ticket("LOAN"))
-
-    def test_resolve_ticket_prefers_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("LOAN-1", ["LOAN-2"]), "LOAN-1")
-
-    def test_resolve_ticket_does_not_fall_back_on_invalid_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("nope", ["see LOAN-77 in notes"]), "nope")
 
 
 class CurrentBranchTests(unittest.TestCase):
@@ -145,12 +135,12 @@ class ResolvePlanInputsTests(unittest.TestCase):
     def test_explicit_ticket_with_stdin_prompt(self) -> None:
         inputs = resolve_plan_inputs(
             explicit_ticket="LOAN-100",
-            positional=[],
+            positional=["See LOAN-999 for context"],
             stdin_text="groom notes",
         )
         self.assertEqual(
             inputs,
-            PlanInputs(ticket="LOAN-100", prompts=["groom notes"], ticket_inferred=False),
+            PlanInputs(ticket="LOAN-100", prompts=["See LOAN-999 for context", "groom notes"]),
         )
 
     def test_lone_positional_ticket_plus_stdin(self) -> None:
@@ -210,7 +200,7 @@ class ResolvePlanInputsTests(unittest.TestCase):
 
     def test_invalid_explicit_ticket(self) -> None:
         with self.assertRaises(ValueError) as ctx:
-            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=[])
+            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=["See LOAN-77"])
         self.assertIn("not a valid ticket id", str(ctx.exception))
 
 
@@ -266,8 +256,8 @@ class ImplementationLogTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        migrated = migrate_meta_extras_to_implementation_log(meta_path, impl_path)
-        self.assertTrue(migrated)
+        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": self.tmp.name}):
+            write_meta("LOAN-900")
         self.assertEqual(read_implementation_log(impl_path)["pr99"], "https://example.com/pr/99")
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.assertEqual(set(meta.keys()), META_CORE_KEYS)

@@ -1,8 +1,7 @@
 """Static system prompts and a generated per-run context block.
 
-Claude receives the static plan and write prompts verbatim via
---append-system-prompt. The ticket, paths, and user request go into a separate
-context block in the user message.
+Load the plan, write, and delegate instructions from Markdown files. Put the
+ticket, paths, and user request in a separate block in the user message.
 """
 
 from __future__ import annotations

@@ -279,6 +279,35 @@ class InteractiveStdinTests(unittest.TestCase):
 
 
 class StreamProcessTests(unittest.TestCase):
+    def test_error_result_reports_the_reason_and_preserves_the_exit_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "fake-claude"
+            event = json.dumps({"type": "result", "is_error": True, "errors": ["Cannot start"]})
+            script.write_text(
+                f"#!/usr/bin/env python3.15\nprint({event!r})\nraise SystemExit(1)\n",
+                encoding="utf-8",
+            )
+            script.chmod(0o755)
+            log_path = Path(tmp) / "run.log"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch.dict(os.environ, {"CLAUDE_BIN": str(script), "CLAUDE_COMMANDS_FORCE_STREAM": "1"}),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                code = run_claude(
+                    prompt="SYSTEM",
+                    model="sonnet",
+                    effort="high",
+                    permission_mode="auto",
+                    user_prompt="USER",
+                    log_path=log_path,
+                )
+            self.assertEqual(code, 1)
+            self.assertIn("Claude failed: Cannot start", stderr.getvalue())
+            self.assertIn("Claude failed: Cannot start", log_path.read_text(encoding="utf-8"))
+            self.assertNotIn("Claude finished", stdout.getvalue())
+
     def test_large_stderr_is_drained_without_deadlock_and_logged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "fake-claude"

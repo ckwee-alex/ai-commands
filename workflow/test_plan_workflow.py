@@ -213,6 +213,21 @@ class PhaseFlowTests(unittest.TestCase):
         handoff.assert_called_once_with("LOAN-502")
         self.assertEqual(self.invocations, [])
 
+    def test_approval_without_a_plan_fails_even_when_handoff_is_disabled(self) -> None:
+        plan = approved_plan(self.home, "LOAN-502", repo=self.home)
+        plan.unlink()
+        args = argparse.Namespace(
+            ticket="LOAN-502", prompts=[], prompt_options=[], prompt_file=None,
+            no_handoff=True, replan=False,
+        )
+        with (
+            patch("plan_store.workflow_home", return_value=self.home),
+            patch("plan_workflow.read_stdin", return_value=None),
+            self.assertRaisesRegex(SystemExit, "Plan not found"),
+        ):
+            plan_phase(args, run_phase=self._run_phase)
+        self.assertEqual(self.invocations, [])
+
     def test_planner_exit_starts_implementation_once_after_approval(self) -> None:
         for no_handoff, exit_code, starts_implementation in (
             (False, 0, True),

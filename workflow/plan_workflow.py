@@ -164,7 +164,9 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
     request = resolve_plan_request(args)
     paths = request.paths
     ticket = paths.ticket
-    if paths.approved.exists() and not args.replan:
+    if paths.approved.is_file() and not args.replan:
+        if not paths.plan.is_file():
+            raise SystemExit(f"Plan not found: {paths.plan}")
         print(f"-> Approved plan already exists: {paths.plan}")
         return 0 if args.no_handoff else spawn_handoff(ticket)
     if args.replan:
@@ -197,20 +199,17 @@ def write_phase(
     expected_ticket: str | None = None,
 ) -> int:
     plan = existing_plan(args.plan) if args.plan else None
-    ticket = None
+    plan_dir = None
+    subject = "the request"
+    default_request = "Implement the requested change."
+    pairs: list[tuple[str, str]] = []
     if plan:
-        ticket, repo_root = approved_plan_location(
+        subject, repo_root = approved_plan_location(
             plan, ticket=expected_ticket or ticket_from_plan_path(plan)
         )
         if Path.cwd().resolve() != repo_root:
             raise SystemExit(f"Run this command from the plan repository: {repo_root}")
-    user_request = "\n\n".join(read_user_prompts(args))
-    plan_dir = None
-    subject = "the request"
-    pairs: list[tuple[str, str]] = []
-    if plan:
         plan_dir = plan.parent
-        subject = ticket or subject
         pairs = [
             ("Plan path", str(plan)),
             ("Plan directory", str(plan_dir)),
@@ -218,8 +217,9 @@ def write_phase(
             ("Lifecycle metadata", str(meta_path(plan_dir))),
             ("Patch-log command", patch_log_shell_command(commands_home / "claude_runner.py", plan)),
         ]
-        user_request = user_request or f"Implement the approved plan at {plan}."
-    pairs.append(("User request", user_request or "Implement the requested change."))
+        default_request = f"Implement the approved plan at {plan}."
+    user_request = "\n\n".join(read_user_prompts(args)) or default_request
+    pairs.append(("User request", user_request))
     context = render_context(pairs)
     return run_phase(
         PhaseInvocation(

@@ -117,16 +117,12 @@ def current_branch() -> str:
     ).stdout.strip()
 
 
-def resolve_ticket(explicit: str | None, args: list[str]) -> str | None:
-    if explicit:
-        return explicit
-    for arg in args:
-        if is_valid_ticket(arg):
-            return arg
-        match = TICKET_IN_TEXT_RE.search(arg)
+def _infer_ticket(prompts: list[str]) -> str | None:
+    for prompt in prompts:
+        match = TICKET_IN_TEXT_RE.search(prompt)
         if match:
             return match.group(1)
-    match = TICKET_IN_TEXT_RE.search(current_branch() or "")
+    match = TICKET_IN_TEXT_RE.search(current_branch())
     return match.group(1) if match else None
 
 
@@ -165,13 +161,10 @@ def resolve_plan_inputs(
     if stdin_text is not None and stdin_text.strip():
         prompts.append(stdin_text)
 
-    ticket_inferred = False
-    if not ticket:
-        ticket = resolve_ticket(None, prompts)
-        if ticket:
-            ticket_inferred = True
-
-    return PlanInputs(ticket=ticket, prompts=prompts, ticket_inferred=ticket_inferred)
+    if ticket:
+        return PlanInputs(ticket=ticket, prompts=prompts)
+    inferred_ticket = _infer_ticket(prompts)
+    return PlanInputs(ticket=inferred_ticket, prompts=prompts, ticket_inferred=bool(inferred_ticket))
 
 
 def ticket_from_plan_path(plan_path: str | Path) -> str | None:
@@ -190,7 +183,7 @@ def read_implementation_log(path: str | Path) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
-def merge_implementation_log(path: str | Path, updates: dict) -> dict:
+def merge_implementation_log(path: str | Path, updates: dict) -> None:
     if not isinstance(updates, dict):
         raise ValueError("implementation log updates must be a JSON object")
     log_path = Path(path)
@@ -198,35 +191,26 @@ def merge_implementation_log(path: str | Path, updates: dict) -> dict:
     payload = read_implementation_log(log_path)
     payload = {**payload, **updates}
     log_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return payload
 
 
-def migrate_meta_extras_to_implementation_log(meta_path: Path, impl_path: Path) -> bool:
-    """Move non-lifecycle keys from meta.json into implementation-log.json."""
-    if not meta_path.is_file():
-        return False
+def _save_legacy_log_fields(meta_path: Path, impl_path: Path) -> None:
+    """Save implementation progress from older metadata files."""
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
-        return False
+        return
     if not isinstance(meta, dict):
-        return False
+        return
 
     extras = {k: v for k, v in meta.items() if k not in META_CORE_KEYS}
-    if not extras:
-        return False
-
-    merge_implementation_log(impl_path, extras)
-    thin_meta = {k: meta[k] for k in META_CORE_KEYS if k in meta}
-    meta_path.write_text(json.dumps(thin_meta, indent=2) + "\n", encoding="utf-8")
-    return True
+    if extras:
+        merge_implementation_log(impl_path, extras)
 
 
 def write_meta(ticket: str) -> None:
     paths = plan_paths(ticket)
     path = paths.meta
     path.parent.mkdir(parents=True, exist_ok=True)
-    migrate_meta_extras_to_implementation_log(path, paths.implementation_log)
     payload = {
         "ticketId": ticket,
         "repoRoot": str(paths.repo_root),
@@ -234,6 +218,7 @@ def write_meta(ticket: str) -> None:
         "store": STORE_NAME,
         "updatedAt": time.time(),
     }
+    _save_legacy_log_fields(path, paths.implementation_log)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 

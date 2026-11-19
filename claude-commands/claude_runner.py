@@ -25,7 +25,15 @@ from workflow.plan_workflow import (
 )
 from workflow.plan_store import plan_paths
 from workflow.prompt_render import load_system_prompt
-from workflow.process_io import TRUTHY, debug_argv, emit, run_interactive, run_streamed, stream_mode
+from workflow.process_io import (
+    TRUTHY,
+    debug_argv,
+    emit,
+    emit_stderr,
+    run_interactive,
+    run_streamed,
+    stream_mode,
+)
 
 HARNESS_LABEL = "Claude Code"
 # Claude Code accepts `auto` or 100k-1M. The 100k floor compacts so aggressively that a
@@ -183,7 +191,12 @@ def render_stream_event(
         return
     if event_type == "result":
         result = event.get("result")
-        if result and not event.get("is_error") and not state.get("text_streamed"):
+        failed = event.get("is_error")
+        if failed:
+            errors = event.get("errors") or []
+            reason = "\n".join(errors) or result or event.get("subtype") or "unknown error"
+            emit_stderr(f"Claude failed: {reason}", log)
+        elif result and not state.get("text_streamed"):
             emit(str(result), log)
         cost = event.get("total_cost_usd")
         usage = event.get("usage") or {}
@@ -195,7 +208,8 @@ def render_stream_event(
         if usage.get("output_tokens") is not None:
             details.append(f"out={usage['output_tokens']}")
         suffix = f" ({', '.join(details)})" if details else ""
-        emit(f"\n-> Claude finished{suffix}", log)
+        outcome = "failed" if failed else "finished"
+        emit(f"\n-> Claude {outcome}{suffix}", log)
 
 
 # --- running Claude Code -------------------------------------------------------
