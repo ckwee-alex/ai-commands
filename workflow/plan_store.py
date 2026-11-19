@@ -96,8 +96,8 @@ def plan_paths(ticket: str) -> PlanPaths:
     )
 
 
-# Keep agent credentials, including legacy gateway exports, out of Git.
-_GIT_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
+# Keep Claude credentials out of Git subprocesses.
+_GIT_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
 
 
 def current_branch() -> str:

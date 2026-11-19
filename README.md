@@ -20,14 +20,13 @@ ai-commands/
     ├── prompt_render.py              Loads prompts and formats the task context
     ├── system-prompts/               Instructions for planning and implementation
     ├── plans/<TICKET>/               Local plan, approval marker, and logs (ignored by Git)
-    ├── automation-prompts/           Instructions for session cleanup
     ├── report-style.css              Styles plan.html
     └── test_*.py, testing.py         Workflow tests and test setup
 ```
 
 When you run `claude-plan`, the shell wrapper starts the runner. The runner uses the ticket ID to get the plan paths from the plan store. It then sends the planning prompt to Claude Code. After approval, the workflow can start `claude-write` in Orca.
 
-See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and automations.
+See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
 ## What Git tracks
 
@@ -39,7 +38,6 @@ Track source code, tests, documentation, and the prompts and stylesheet that the
 | `logs/` directories, `*.log`, and `.approved` files | A command can write logs or approval markers outside the default plan store. |
 | `__pycache__/` and `*.pyc` | Python can create these files again. |
 | `.idea/` and `.DS_Store` | Hold local editor and Finder settings. |
-| `pi-commands/models.env` | Older checkouts can still have this local configuration file. |
 
 Use `git check-ignore -v <path>` to see which rule applies. See [`.gitignore`](.gitignore) for the rules.
 
@@ -58,7 +56,7 @@ Add this line to `~/.zshrc`.
 [[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
 ```
 
-If you upgrade an existing installation, remove the old `agent-commands` and `pi-commands` source lines. Open a new shell and run `claude-plan --help`. Setup is complete when the command shows its options. Claude sessions use the Claude Enterprise login.
+Open a new shell and run `claude-plan --help`. Setup is complete when the command shows its options. Claude sessions use the Claude Enterprise login.
 
 ## Review with Codex
 

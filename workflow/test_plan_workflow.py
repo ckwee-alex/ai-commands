@@ -206,8 +206,6 @@ class RunOrcaTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "LITELLM_API_KEY": "sk-litellm-secret",
-                    "PI_WRITE_MODEL": "litellm-claude-sonnet",
                     "CLAUDE_WRITE_MODEL": "sonnet",
                     "ANTHROPIC_API_KEY": "sk-ant-personal",
                     "PATH": os.environ.get("PATH", ""),
@@ -217,8 +215,6 @@ class RunOrcaTests(unittest.TestCase):
         ):
             run_orca(["status", "--json"])
         env = run.call_args.kwargs["env"]
-        self.assertNotIn("LITELLM_API_KEY", env)
-        self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         self.assertEqual(env["PATH"], os.environ["PATH"])

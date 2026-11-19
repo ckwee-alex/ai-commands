@@ -223,9 +223,8 @@ def write_phase(
 
 # --- Orca handoff -------------------------------------------------------------
 
-# Orca only launches a terminal. Strip agent credentials, including gateway
-# variables that may still be exported by older shell setups.
-_ORCA_STRIPPED_PREFIXES = ("LITELLM_", "PI_", "CLAUDE_", "ANTHROPIC_")
+# Keep Claude credentials out of Orca subprocesses.
+_ORCA_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
 
 
 def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:

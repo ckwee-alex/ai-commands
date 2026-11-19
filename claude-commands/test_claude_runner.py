@@ -330,23 +330,6 @@ class EnvPinningTests(unittest.TestCase):
             env = claude_environment()
         self.assertEqual(env["ENABLE_TOOL_SEARCH"], "auto:5")
 
-    def test_litellm_and_pi_variables_are_stripped_from_child_env(self) -> None:
-        with patch.dict(
-            os.environ,
-            {
-                "LITELLM_API_KEY": "sk-litellm-test-key",
-                "LITELLM_BASE_URL": "https://litellm.internal.example.com",
-                "PI_WRITE_MODEL": "litellm-claude-sonnet",
-                "CLAUDE_WRITE_MODEL": "sonnet",
-            },
-            clear=False,
-        ):
-            env = claude_environment()
-        self.assertNotIn("LITELLM_API_KEY", env)
-        self.assertNotIn("LITELLM_BASE_URL", env)
-        self.assertNotIn("PI_WRITE_MODEL", env)
-        self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
-
     def test_commands_home_uses_configured_value_or_default(self) -> None:
         with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": " /x/home "}):
             self.assertEqual(commands_home(), Path("/x/home"))

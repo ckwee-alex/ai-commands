@@ -115,12 +115,7 @@ def autocompact_window() -> str:
 
 
 def claude_environment() -> dict[str, str]:
-    # Older shell setups may still export gateway credentials or Pi settings.
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("LITELLM_", "PI_"))
-    }
+    env = os.environ.copy()
     env.setdefault("ENABLE_TOOL_SEARCH", "auto:5")
     # Agent Teams stay off in every phase. The flag is pinned (not merely left
     # unset) so a shell export cannot switch teams on: the shared plan template
