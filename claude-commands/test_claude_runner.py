@@ -22,7 +22,6 @@ from claude_runner import (
     build_claude_argv,
     claude_environment,
     delegate_agents,
-    delegate_requested,
     commands_home,
     parser,
     permission_mode,
@@ -123,34 +122,41 @@ class DelegateTests(unittest.TestCase):
         self.assertEqual(json.loads(argv[argv.index("--agents") + 1]), {"a": {"model": "x"}})
         self.assertEqual(argv[-1], "U")
 
-    def test_delegate_requested_only_for_write_with_env(self) -> None:
-        with patch.dict(os.environ, {"CLAUDE_DELEGATE": "1"}):
-            self.assertTrue(delegate_requested("write"))
-            self.assertFalse(delegate_requested("plan"))
-        with patch.dict(os.environ, {"CLAUDE_DELEGATE": ""}):
-            self.assertFalse(delegate_requested("write"))
-
     def test_delegate_agent_defaults_and_overrides(self) -> None:
-        agent = delegate_agents()["implementer"]
+        agent = delegate_agents("WRITE RULES")["implementer"]
         self.assertEqual((agent["model"], agent["effort"]), ("claude-sonnet-5-5", "medium"))
         with patch.dict(os.environ, {"CLAUDE_DELEGATE_MODEL": "sonnet", "CLAUDE_DELEGATE_EFFORT": "high"}):
-            agent = delegate_agents()["implementer"]
+            agent = delegate_agents("WRITE RULES")["implementer"]
         self.assertEqual((agent["model"], agent["effort"]), ("sonnet", "high"))
 
-    def test_write_delegate_passes_advisor_agents_and_delegation_prompt(self) -> None:
-        args = argparse.Namespace(prompts=["go"], prompt_options=[], prompt_file=None, plan=None)
+    def test_approved_plan_uses_a_subagent_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            plan = approved_plan(Path(tmp), "LOAN-900", repo=Path.cwd())
             with (
-                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_DELEGATE": "1"}),
+                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_DELEGATE_ADVISOR": "opus"}),
                 patch("workflow.plan_workflow.read_stdin", return_value=None),
-                patch("workflow.plan_workflow.command_log_path", return_value=Path(tmp) / "w.log"),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
-                self.assertEqual(run_write(args), 0)
-        kwargs = run_claude_mock.call_args.kwargs
-        self.assertEqual(kwargs["advisor"], "opus")
-        self.assertIn("implementer", kwargs["agents"])
-        self.assertIn("Delegate the implementation", kwargs["user_prompt"])
+                for command in (
+                    ["write", "--plan", str(plan), "go"],
+                    ["delegate", "LOAN-900", "--plan", "other.md"],
+                ):
+                    with self.subTest(command=command):
+                        with patch("claude_runner.plan_paths") as paths:
+                            paths.return_value.plan = plan
+                            args = parser().parse_args(command)
+                            self.assertEqual(args.run(args), 0)
+                        kwargs = run_claude_mock.call_args.kwargs
+                        self.assertEqual(kwargs["advisor"], "opus")
+                        self.assertIn("full Task context", kwargs["prompt"])
+                        self.assertIn("full implementation diff", kwargs["prompt"])
+                        implementer = kwargs["agents"]["implementer"]["prompt"]
+                        self.assertIn("Implement the requested change directly", implementer)
+                        self.assertIn("Do not create commits", implementer)
+                        self.assertIn(str(plan.resolve()), kwargs["user_prompt"])
+                        self.assertIn("Patch-log command", kwargs["user_prompt"])
+                        if command[0] == "delegate":
+                            self.assertIn("User request: --plan\n\nother.md", kwargs["user_prompt"])
 
     def test_plain_write_has_no_advisor_or_agents(self) -> None:
         args = argparse.Namespace(prompts=["go"], prompt_options=[], prompt_file=None, plan=None)
@@ -161,7 +167,6 @@ class DelegateTests(unittest.TestCase):
                 patch("workflow.plan_workflow.command_log_path", return_value=Path(tmp) / "w.log"),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
-                os.environ.pop("CLAUDE_DELEGATE", None)
                 run_write(args)
         kwargs = run_claude_mock.call_args.kwargs
         self.assertIsNone(kwargs["advisor"])
@@ -407,8 +412,11 @@ class HandoffTests(unittest.TestCase):
 
     def test_handoff_targets_recorded_repo_and_uses_create_command(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout='{"ok":true}', stderr="")
-        args = parser().parse_args(["handoff", "LOAN-901"])
-        with patch("workflow.plan_workflow.run_orca", side_effect=[ok, ok]) as run_orca:
+        args = parser().parse_args(["plan", "--ticket", "LOAN-901"])
+        with (
+            patch("workflow.plan_workflow.read_stdin", return_value=None),
+            patch("workflow.plan_workflow.run_orca", side_effect=[ok, ok]) as run_orca,
+        ):
             self.assertEqual(args.run(args), 0)
 
         self.assertEqual(run_orca.call_count, 2)
@@ -426,8 +434,11 @@ class HandoffTests(unittest.TestCase):
 
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
         rewrite_meta(self.plan, ticketId="LOAN-999")
-        args = parser().parse_args(["handoff", "LOAN-901"])
-        with self.assertRaisesRegex(SystemExit, "ticket mismatch"):
+        args = parser().parse_args(["plan", "--ticket", "LOAN-901"])
+        with (
+            patch("workflow.plan_workflow.read_stdin", return_value=None),
+            self.assertRaisesRegex(SystemExit, "ticket mismatch"),
+        ):
             args.run(args)
 
     def test_status_reports_recorded_repo_not_callers_cwd(self) -> None:

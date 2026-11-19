@@ -23,15 +23,14 @@ def stream_mode(forced: str) -> bool:
 
 
 def debug_argv(command: list[str], *, enabled: bool) -> None:
-    """Print argv on stderr with the system prompt replaced by its length."""
+    """Print the command arguments on stderr with prompt text hidden."""
     if not enabled:
         return
-    parts = [
-        f"<system-prompt:{len(arg)}-chars>"
-        if index and command[index - 1] == "--append-system-prompt"
-        else arg
-        for index, arg in enumerate(command)
-    ]
+    redacted_options = {"--append-system-prompt": "system-prompt", "--agents": "agents"}
+    parts = command[:1]
+    for option, value in zip(command, command[1:]):
+        label = redacted_options.get(option)
+        parts.append(f"<{label}:{len(value)}-chars>" if label else value)
     print("-> argv: " + " ".join(shlex.quote(part) for part in parts), file=sys.stderr)
 
 

@@ -17,13 +17,14 @@ if str(_REPO_ROOT) not in sys.path:
 
 from workflow.plan_workflow import (
     PhaseInvocation,
-    handoff_ticket,
     patch_log,
     plan_phase,
-    spawn_handoff,
     status,
+    validate_ticket,
     write_phase,
 )
+from workflow.plan_store import plan_paths
+from workflow.prompt_render import load_system_prompt
 from workflow.process_io import TRUTHY, debug_argv, emit, run_interactive, run_streamed, stream_mode
 
 HARNESS_LABEL = "Claude Code"
@@ -46,25 +47,15 @@ PERMISSION_MODES = {
 PERMISSION_MODE_DEFAULT = "auto"
 MODEL_DEFAULTS = {"plan": "claude-opus-5-5", "write": "claude-sonnet-5-5"}
 EFFORT_DEFAULTS = {"plan": "high", "write": "medium"}
-# `claude-delegate`: the write session stays a thin orchestrator and an `implementer` subagent
-# does the coding. Subagents inherit the session's advisor (docs: advisor.md), so `--advisor`
-# is how the advisor is switched on for them. Overrides: CLAUDE_DELEGATE_ADVISOR /
-# CLAUDE_DELEGATE_MODEL / CLAUDE_DELEGATE_EFFORT.
 DELEGATE_ADVISOR_DEFAULT = "opus"
 DELEGATE_MODEL_DEFAULT = "claude-sonnet-5-5"
 DELEGATE_EFFORT_DEFAULT = "medium"
 DELEGATE_AGENT_NAME = "implementer"
 DELEGATE_AGENT_PROMPT = (
     "You implement an approved plan. Follow the plan and the repository conventions. "
-    "Call the advisor tool before committing to an approach, when stuck, and before "
-    "reporting done. If you have no advisor tool, say so in your report. Report the files "
-    "changed and the test results."
-)
-DELEGATE_USER_PROMPT = (
-    f"Do not implement in this thread. Delegate the implementation to the `{DELEGATE_AGENT_NAME}` "
-    "subagent via the Agent tool, briefing it with the plan path and the plan's scope and "
-    "constraints. When it returns, call the advisor yourself once to review its diff and test "
-    "results against the plan, then report the outcome."
+    "Call the advisor tool before you select an approach, when you need help, and before "
+    "you report the result. If the tool is unavailable, say so in your report. Report the "
+    "files you changed and the test results."
 )
 
 
@@ -221,6 +212,7 @@ def run_claude(
     additional_dirs: list[str] | None = None,
     advisor: str | None = None,
     agents: dict[str, Any] | None = None,
+    planning_ticket: str | None = None,
 ) -> int:
     stream = use_stream_mode()
     command = build_claude_argv(
@@ -238,6 +230,8 @@ def run_claude(
     )
     debug_argv(command, enabled=os.environ.get("CLAUDE_COMMANDS_DEBUG", "").lower() in TRUTHY)
     env = claude_environment()
+    if planning_ticket:
+        env["AI_COMMANDS_PLAN_TICKET"] = planning_ticket
     if not stream:
         print(f"-> Interactive Claude Code ({model}, effort={effort}, mode={permission_mode})")
         return run_interactive(command, env, harness_label=HARNESS_LABEL)
@@ -250,15 +244,11 @@ def run_claude(
     )
 
 
-def delegate_requested(phase: str) -> bool:
-    return phase == "write" and os.environ.get("CLAUDE_DELEGATE", "").lower() in TRUTHY
-
-
-def delegate_agents() -> dict[str, Any]:
+def delegate_agents(write_prompt: str) -> dict[str, Any]:
     return {
         DELEGATE_AGENT_NAME: {
             "description": "Implements an approved plan. Use for all code changes.",
-            "prompt": DELEGATE_AGENT_PROMPT,
+            "prompt": f"{write_prompt}\n\n{DELEGATE_AGENT_PROMPT}",
             "model": os.environ.get("CLAUDE_DELEGATE_MODEL", DELEGATE_MODEL_DEFAULT),
             "effort": os.environ.get("CLAUDE_DELEGATE_EFFORT", DELEGATE_EFFORT_DEFAULT),
         }
@@ -267,23 +257,24 @@ def delegate_agents() -> dict[str, Any]:
 
 def _run_phase(invocation: PhaseInvocation) -> int:
     phase = invocation.phase.upper()
-    user_prompt = invocation.user_prompt
+    system_prompt = invocation.system_prompt
     advisor = None
     agents = None
-    if delegate_requested(invocation.phase):
-        user_prompt += f"\n\n{DELEGATE_USER_PROMPT}"
+    if invocation.phase == "write" and invocation.plan_dir is not None:
+        system_prompt = load_system_prompt("delegate")
         advisor = os.environ.get("CLAUDE_DELEGATE_ADVISOR", DELEGATE_ADVISOR_DEFAULT)
-        agents = delegate_agents()
+        agents = delegate_agents(invocation.system_prompt)
     return run_claude(
-        prompt=invocation.system_prompt,
+        prompt=system_prompt,
         model=os.environ.get(f"CLAUDE_{phase}_MODEL", MODEL_DEFAULTS[invocation.phase]),
         effort=os.environ.get(f"CLAUDE_{phase}_EFFORT", EFFORT_DEFAULTS[invocation.phase]),
         permission_mode=permission_mode(),
         log_path=invocation.log_path,
         additional_dirs=[str(invocation.plan_dir)] if invocation.plan_dir else None,
-        user_prompt=user_prompt,
+        user_prompt=invocation.user_prompt,
         advisor=advisor,
         agents=agents,
+        planning_ticket=invocation.planning_ticket,
     )
 
 
@@ -298,8 +289,10 @@ def run_write(args: argparse.Namespace) -> int:
     return write_phase(args, commands_home=commands_home(), run_phase=_run_phase)
 
 
-def run_handoff(args: argparse.Namespace) -> int:
-    return spawn_handoff(handoff_ticket(args))
+def run_delegate(args: argparse.Namespace) -> int:
+    ticket = validate_ticket(args.ticket)
+    args.plan = str(plan_paths(ticket).plan)
+    return write_phase(args, commands_home=commands_home(), run_phase=_run_phase, expected_ticket=ticket)
 
 
 def _add_prompt_arguments(command: argparse.ArgumentParser) -> None:
@@ -345,17 +338,18 @@ def parser() -> argparse.ArgumentParser:
         description="Implement a request or an approved plan.",
         epilog="Defaults: Sonnet 5.5, medium effort, auto permission (CLAUDE_WRITE_MODEL / CLAUDE_WRITE_EFFORT).",
     )
-    write.add_argument("--plan", metavar="PATH", help="approved plan.md to implement")
+    write.add_argument("--plan", metavar="PATH", help="approved plan.md to give to an implementer subagent")
     _add_prompt_arguments(write)
     write.set_defaults(run=run_write)
 
-    handoff = commands.add_parser(
-        "handoff",
-        prog="claude-handoff",
-        description="Start claude-write for an approved plan in an Orca terminal.",
+    delegate = commands.add_parser(
+        "delegate",
+        prog="claude-delegate",
+        description="Give the ticket's approved plan to an implementer subagent.",
     )
-    handoff.add_argument("ticket", nargs="?", help="ticket ID; inferred from the branch when omitted")
-    handoff.set_defaults(run=run_handoff)
+    delegate.add_argument("ticket", help="ticket ID")
+    delegate.add_argument("prompts", nargs=argparse.REMAINDER, help="prompt text")
+    delegate.set_defaults(run=run_delegate)
 
     plan_status = commands.add_parser(
         "status",

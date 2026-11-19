@@ -4,7 +4,7 @@ Plan storage, prompts, and lifecycle commands for [Claude Code](../claude-comman
 
 ## System prompts
 
-The runner passes `system-prompts/plan.md` and `system-prompts/write.md` verbatim to Claude via `--append-system-prompt`. Edit either file directly.
+The runner uses `system-prompts/plan.md` for planning and `system-prompts/write.md` for implementation. For an approved plan, the parent uses `system-prompts/delegate.md` and the implementer subagent receives the write instructions.
 
 The ticket, plan paths, user request, and shell commands go in a **Task context** block in the user message. `plan_workflow.py` builds that block, runs the plan and write phases, and starts Orca handoff. `process_io.py` starts child processes, reads their output, and cleans up when they exit.
 
@@ -22,8 +22,10 @@ Plans live in the gitignored `plans/<TICKET>/` directory. Set `AI_WORKFLOW_HOME`
 
 ## Use an approved plan
 
+Run `claude-delegate` from the repository recorded in `meta.json`. The plan directory must contain `.approved` and `meta.json`.
+
 ```zsh
-claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+claude-delegate LOAN-12345
 ```
 
 See [Review with Codex](../README.md#review-with-codex) to check the implementation against the plan.

@@ -108,7 +108,7 @@ class PhaseFlowTests(unittest.TestCase):
         return 0
 
     def test_write_phase_with_plan_renders_paths_and_logs_beside_plan(self) -> None:
-        plan = approved_plan(self.home, "LOAN-500", repo=self.home).resolve()
+        plan = approved_plan(self.home, "LOAN-500", repo=Path.cwd()).resolve()
         args = argparse.Namespace(prompts=[], prompt_options=[], prompt_file=None, plan=str(plan))
         with patch("plan_workflow.read_stdin", return_value=None):
             code = write_phase(args, commands_home=self.home, run_phase=self._run_phase)
@@ -136,6 +136,19 @@ class PhaseFlowTests(unittest.TestCase):
         self.assertEqual(invocation.plan_dir, plan.parent)
         self.assertEqual(invocation.log_path.parent, plan.parent)
         self.assertTrue(invocation.log_path.name.startswith("claude-write-"))
+
+    def test_write_phase_rejects_an_unapproved_plan(self) -> None:
+        plan = approved_plan(self.home, "LOAN-500", repo=Path.cwd())
+        (plan.parent / ".approved").unlink()
+        with self.assertRaisesRegex(SystemExit, "Plan is not approved"):
+            write_phase(argparse.Namespace(plan=str(plan)), commands_home=self.home, run_phase=self._run_phase)
+        self.assertEqual(self.invocations, [])
+
+    def test_write_phase_rejects_a_different_repository(self) -> None:
+        plan = approved_plan(self.home, "LOAN-500", repo=self.home)
+        with self.assertRaisesRegex(SystemExit, "Run this command from the plan repository"):
+            write_phase(argparse.Namespace(plan=str(plan)), commands_home=self.home, run_phase=self._run_phase)
+        self.assertEqual(self.invocations, [])
 
     def test_write_phase_without_plan_logs_under_commands_home(self) -> None:
         args = argparse.Namespace(prompts=["build"], prompt_options=[], prompt_file=None, plan=None)
@@ -174,7 +187,8 @@ class PhaseFlowTests(unittest.TestCase):
         load.assert_called_once_with("plan")
         [invocation] = self.invocations
         self.assertEqual(invocation.system_prompt, "RENDERED")
-        self.assertIn("Handoff command: claude-handoff LOAN-501", invocation.user_prompt)
+        self.assertIn("Manual implementation command: claude-delegate LOAN-501", invocation.user_prompt)
+        self.assertEqual(invocation.planning_ticket, "LOAN-501")
         self.assertIn(f"Report stylesheet: {self.home / 'report-style.css'}", invocation.user_prompt)
         self.assertEqual(invocation.phase, "plan")
         self.assertEqual(invocation.plan_dir, directory)
@@ -198,6 +212,35 @@ class PhaseFlowTests(unittest.TestCase):
         self.assertEqual(code, 7)
         handoff.assert_called_once_with("LOAN-502")
         self.assertEqual(self.invocations, [])
+
+    def test_planner_exit_starts_implementation_once_after_approval(self) -> None:
+        for no_handoff, exit_code, starts_implementation in (
+            (False, 0, True),
+            (True, 0, False),
+            (False, 143, False),
+        ):
+            with self.subTest(no_handoff=no_handoff, exit_code=exit_code):
+                args = argparse.Namespace(
+                    ticket="LOAN-503", prompts=[], prompt_options=[], prompt_file=None,
+                    no_handoff=no_handoff, replan=True,
+                )
+
+                def approve(invocation: PhaseInvocation) -> int:
+                    self.assertEqual(invocation.planning_ticket, args.ticket)
+                    approved_plan(self.home, args.ticket, repo=Path.cwd())
+                    handoff.assert_not_called()
+                    return exit_code
+
+                with (
+                    patch("plan_store.workflow_home", return_value=self.home),
+                    patch("plan_workflow.read_stdin", return_value=None),
+                    patch("plan_workflow.spawn_handoff", return_value=0) as handoff,
+                ):
+                    self.assertEqual(plan_phase(args, run_phase=approve), exit_code)
+                if starts_implementation:
+                    handoff.assert_called_once_with("LOAN-503")
+                else:
+                    handoff.assert_not_called()
 
 
 class RunOrcaTests(unittest.TestCase):

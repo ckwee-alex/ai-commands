@@ -175,10 +175,8 @@ def resolve_plan_inputs(
 
 
 def ticket_from_plan_path(plan_path: str | Path) -> str | None:
-    for part in Path(plan_path).resolve().parts:
-        if is_valid_ticket(part):
-            return part
-    return None
+    ticket = Path(plan_path).resolve().parent.name
+    return ticket if is_valid_ticket(ticket) else None
 
 
 def read_implementation_log(path: str | Path) -> dict:

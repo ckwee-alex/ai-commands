@@ -24,7 +24,6 @@ try:
         read_meta,
         report_style_css,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         write_meta,
     )
@@ -40,7 +39,6 @@ except ImportError:  # executed as a top-level module, not a package
         read_meta,
         report_style_css,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         write_meta,
     )
@@ -58,6 +56,7 @@ class PhaseInvocation:
     user_prompt: str
     log_path: Path
     plan_dir: Path | None
+    planning_ticket: str | None = None
 
 
 PhaseRunner = Callable[[PhaseInvocation], int]
@@ -154,7 +153,7 @@ def plan_context_pairs(request: PlanRequest) -> list[tuple[str, str]]:
         ("Report stylesheet", str(report_style_css())),
         ("Repository root", str(paths.repo_root)),
         ("Approval marker", str(paths.approved)),
-        ("Handoff command", f"claude-handoff {paths.ticket}"),
+        ("Manual implementation command", f"claude-delegate {paths.ticket}"),
     ]
 
 
@@ -179,6 +178,7 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
             user_prompt=f"Plan {ticket} according to the workflow instructions.\n\n{context}",
             log_path=command_log_path("plan", paths.plan_dir),
             plan_dir=paths.plan_dir,
+            planning_ticket=ticket,
         )
     )
     if code == 0:
@@ -190,16 +190,27 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
 
 
 def write_phase(
-    args: argparse.Namespace, *, commands_home: Path, run_phase: PhaseRunner
+    args: argparse.Namespace,
+    *,
+    commands_home: Path,
+    run_phase: PhaseRunner,
+    expected_ticket: str | None = None,
 ) -> int:
-    user_request = "\n\n".join(read_user_prompts(args))
     plan = existing_plan(args.plan) if args.plan else None
+    ticket = None
+    if plan:
+        ticket, repo_root = approved_plan_location(
+            plan, ticket=expected_ticket or ticket_from_plan_path(plan)
+        )
+        if Path.cwd().resolve() != repo_root:
+            raise SystemExit(f"Run this command from the plan repository: {repo_root}")
+    user_request = "\n\n".join(read_user_prompts(args))
     plan_dir = None
     subject = "the request"
     pairs: list[tuple[str, str]] = []
     if plan:
         plan_dir = plan.parent
-        subject = ticket_from_plan_path(plan) or subject
+        subject = ticket or subject
         pairs = [
             ("Plan path", str(plan)),
             ("Plan directory", str(plan_dir)),
@@ -244,27 +255,36 @@ def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
         )
 
 
-def spawn_handoff(ticket: str) -> int:
-    """Start Claude in an Orca terminal at the repository recorded in the plan."""
-    paths = plan_paths(ticket)
-    if not paths.plan.is_file():
-        raise SystemExit(f"Plan not found: {paths.plan}")
-    if not paths.approved.is_file():
-        raise SystemExit(f"Plan is not approved; missing {paths.approved}")
-    meta = read_meta(paths.meta)
-    if meta.get("ticketId") != ticket:
+def approved_plan_location(plan: Path, *, ticket: str | None) -> tuple[str, Path]:
+    approved = plan.parent / ".approved"
+    if not approved.is_file():
+        raise SystemExit(f"Plan is not approved; missing {approved}")
+    metadata_path = meta_path(plan.parent)
+    meta = read_meta(metadata_path)
+    recorded_ticket = meta.get("ticketId")
+    if ticket is not None and recorded_ticket != ticket:
         raise SystemExit(
-            f"Plan metadata ticket mismatch: expected {ticket}, found {meta.get('ticketId')!r}"
+            f"Plan metadata ticket mismatch: expected {ticket}, found {recorded_ticket!r}"
         )
+    if not isinstance(recorded_ticket, str) or not is_valid_ticket(recorded_ticket):
+        raise SystemExit(f"Plan metadata has no valid ticketId: {metadata_path}")
     repo_root_value = meta.get("repoRoot")
     if not isinstance(repo_root_value, str) or not repo_root_value.strip():
-        raise SystemExit(f"Plan metadata has no repoRoot: {paths.meta}")
+        raise SystemExit(f"Plan metadata has no repoRoot: {metadata_path}")
     repo_root = Path(repo_root_value).expanduser().resolve()
     if not repo_root.is_dir():
         raise SystemExit(f"Plan repository no longer exists: {repo_root}")
-    command = shlex.join(["claude-write", "--plan", str(paths.plan)])
+    return recorded_ticket, repo_root
+
+
+def spawn_handoff(ticket: str) -> int:
+    """Start Claude in an Orca terminal at the repository recorded in the plan."""
+    plan = existing_plan(str(plan_paths(ticket).plan))
+    _, repo_root = approved_plan_location(plan, ticket=ticket)
+    command = shlex.join(["claude-write", "--plan", str(plan)])
     if run_orca(["status", "--json"]).returncode != 0:
         print("-> Orca is unavailable; run manually:")
+        print(f"   {shlex.join(['cd', str(repo_root)])}")
         print(f"   {command}")
         return EXIT_ORCA_DOWN
     created = run_orca(
@@ -284,10 +304,6 @@ def spawn_handoff(ticket: str) -> int:
         raise SystemExit(created.stderr.strip() or created.stdout.strip())
     print(f"-> Handoff started in {repo_root}")
     return 0
-
-
-def handoff_ticket(args: argparse.Namespace) -> str:
-    return validate_ticket(resolve_ticket(args.ticket, []))
 
 
 # --- status and implementation log ------------------------------------------

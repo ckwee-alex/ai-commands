@@ -29,8 +29,8 @@ class RunnerValueHelperTests(unittest.TestCase):
             stdout.isatty.return_value = False
             self.assertTrue(stream_mode(""))
 
-    def test_debug_argv_redacts_the_system_prompt_only_when_enabled(self) -> None:
-        command = ["claude", "--append-system-prompt", "SECRET PROMPT", "user text"]
+    def test_debug_argv_hides_parent_and_subagent_prompts(self) -> None:
+        command = ["claude", "--agents", "AGENT RULES", "--append-system-prompt", "SECRET PROMPT", "user text"]
         stderr = StringIO()
         with redirect_stderr(stderr):
             debug_argv(command, enabled=False)
@@ -39,6 +39,7 @@ class RunnerValueHelperTests(unittest.TestCase):
             debug_argv(command, enabled=True)
         self.assertIn("<system-prompt:13-chars>", stderr.getvalue())
         self.assertNotIn("SECRET PROMPT", stderr.getvalue())
+        self.assertNotIn("AGENT RULES", stderr.getvalue())
         self.assertIn("'user text'", stderr.getvalue())
 
 class RunStreamedTests(unittest.TestCase):
