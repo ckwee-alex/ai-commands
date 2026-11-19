@@ -144,6 +144,14 @@ class PhaseFlowTests(unittest.TestCase):
             write_phase(argparse.Namespace(plan=str(plan)), commands_home=self.home, run_phase=self._run_phase)
         self.assertEqual(self.invocations, [])
 
+    def test_write_phase_rejects_a_draft_beside_an_approved_plan(self) -> None:
+        plan = approved_plan(self.home, "LOAN-500", repo=Path.cwd())
+        draft = plan.with_name("draft.md")
+        draft.write_text("# Draft", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "Select plan.md"):
+            write_phase(argparse.Namespace(plan=str(draft)), commands_home=self.home, run_phase=self._run_phase)
+        self.assertEqual(self.invocations, [])
+
     def test_write_phase_rejects_a_different_repository(self) -> None:
         plan = approved_plan(self.home, "LOAN-500", repo=self.home)
         with self.assertRaisesRegex(SystemExit, "Run this command from the plan repository"):
@@ -187,7 +195,8 @@ class PhaseFlowTests(unittest.TestCase):
         load.assert_called_once_with("plan")
         [invocation] = self.invocations
         self.assertEqual(invocation.system_prompt, "RENDERED")
-        self.assertIn("Manual implementation command: claude-delegate LOAN-501", invocation.user_prompt)
+        self.assertIn("Implementation launch: Automatic", invocation.user_prompt)
+        self.assertIn("Fallback implementation command: claude-delegate LOAN-501", invocation.user_prompt)
         self.assertEqual(invocation.planning_ticket, "LOAN-501")
         self.assertIn(f"Report stylesheet: {self.home / 'report-style.css'}", invocation.user_prompt)
         self.assertEqual(invocation.phase, "plan")
@@ -242,6 +251,10 @@ class PhaseFlowTests(unittest.TestCase):
 
                 def approve(invocation: PhaseInvocation) -> int:
                     self.assertEqual(invocation.planning_ticket, args.ticket)
+                    mode = "Manual" if no_handoff else "Automatic"
+                    label = "Manual" if no_handoff else "Fallback"
+                    self.assertIn(f"Implementation launch: {mode}", invocation.user_prompt)
+                    self.assertIn(f"{label} implementation command: claude-delegate LOAN-503", invocation.user_prompt)
                     approved_plan(self.home, args.ticket, repo=Path.cwd())
                     handoff.assert_not_called()
                     return exit_code
@@ -266,6 +279,8 @@ class RunOrcaTests(unittest.TestCase):
                 {
                     "CLAUDE_WRITE_MODEL": "sonnet",
                     "ANTHROPIC_API_KEY": "sk-ant-personal",
+                    "LITELLM_API_KEY": "placeholder",
+                    "PI_WRITE_MODEL": "placeholder",
                     "PATH": os.environ.get("PATH", ""),
                 },
             ),
@@ -275,6 +290,8 @@ class RunOrcaTests(unittest.TestCase):
         env = run.call_args.kwargs["env"]
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
+        self.assertNotIn("LITELLM_API_KEY", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertEqual(env["PATH"], os.environ["PATH"])
 
 

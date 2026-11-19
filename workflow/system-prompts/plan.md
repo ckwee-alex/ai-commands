@@ -77,4 +77,4 @@ Every plan states, explicitly:
   answer instead of the HTML artifact.
 - When the human explicitly approves, apply any final edit to the plan HTML file, then create the
   empty marker at the approval-marker path (given in your task context), confirm approval, and stop planning. Do not implement code.
-- Show the manual implementation command from the task context. If automatic launch is enabled, the shell starts implementation after this session exits successfully.
+- Follow the implementation launch mode in the task context. In manual mode, show the manual command as the next step. In automatic mode, tell the user that implementation starts after this session exits successfully. Show the fallback command only for use if automatic launch fails.

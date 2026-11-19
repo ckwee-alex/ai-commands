@@ -59,6 +59,8 @@ class CurrentBranchTests(unittest.TestCase):
                 {
                     "CLAUDE_WRITE_MODEL": "sonnet",
                     "ANTHROPIC_API_KEY": "sk-ant-personal",
+                    "LITELLM_API_KEY": "placeholder",
+                    "PI_WRITE_MODEL": "placeholder",
                     "PATH": os.environ.get("PATH", ""),
                 },
             ),
@@ -69,6 +71,8 @@ class CurrentBranchTests(unittest.TestCase):
         env = run.call_args.kwargs["env"]
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
+        self.assertNotIn("LITELLM_API_KEY", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertEqual(env["PATH"], os.environ["PATH"])
 
 

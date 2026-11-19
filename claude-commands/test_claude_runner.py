@@ -345,6 +345,17 @@ class StreamProcessTests(unittest.TestCase):
 
 
 class EnvPinningTests(unittest.TestCase):
+    def test_claude_environment_excludes_unrelated_gateway_variables(self) -> None:
+        with patch.dict(os.environ, {
+            "LITELLM_API_KEY": "placeholder",
+            "PI_WRITE_MODEL": "placeholder",
+            "ANTHROPIC_API_KEY": "placeholder",
+        }):
+            env = claude_environment()
+        self.assertNotIn("LITELLM_API_KEY", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
+        self.assertEqual(env["ANTHROPIC_API_KEY"], "placeholder")
+
     def test_agent_teams_pinned_off_even_if_shell_exported(self) -> None:
         # No phase uses Agent Teams; the shared plan template has no teammate
         # guardrails, so a shell export must not be able to switch them on.

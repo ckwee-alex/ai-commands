@@ -142,7 +142,7 @@ def resolve_plan_request(args: argparse.Namespace) -> PlanRequest:
     return PlanRequest(prompts=inputs.prompts, paths=plan_paths(ticket))
 
 
-def plan_context_pairs(request: PlanRequest) -> list[tuple[str, str]]:
+def plan_context_pairs(request: PlanRequest, *, automatic_launch: bool) -> list[tuple[str, str]]:
     paths = request.paths
     user_request = "\n\n".join(request.prompts) or f"Research and plan {paths.ticket}."
     return [
@@ -153,7 +153,11 @@ def plan_context_pairs(request: PlanRequest) -> list[tuple[str, str]]:
         ("Report stylesheet", str(report_style_css())),
         ("Repository root", str(paths.repo_root)),
         ("Approval marker", str(paths.approved)),
-        ("Manual implementation command", f"claude-delegate {paths.ticket}"),
+        ("Implementation launch", "Automatic" if automatic_launch else "Manual"),
+        (
+            "Fallback implementation command" if automatic_launch else "Manual implementation command",
+            f"claude-delegate {paths.ticket}",
+        ),
     ]
 
 
@@ -172,7 +176,7 @@ def plan_phase(args: argparse.Namespace, *, run_phase: PhaseRunner) -> int:
     if args.replan:
         paths.approved.unlink(missing_ok=True)
     write_meta(ticket)
-    context = render_context(plan_context_pairs(request))
+    context = render_context(plan_context_pairs(request, automatic_launch=not args.no_handoff))
     code = run_phase(
         PhaseInvocation(
             phase="plan",
@@ -234,8 +238,8 @@ def write_phase(
 
 # --- Orca handoff -------------------------------------------------------------
 
-# Keep Claude credentials out of Orca subprocesses.
-_ORCA_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
+# Keep agent credentials out of Orca subprocesses.
+_ORCA_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_", "LITELLM_", "PI_")
 
 
 def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
@@ -256,6 +260,8 @@ def run_orca(arguments: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def approved_plan_location(plan: Path, *, ticket: str | None) -> tuple[str, Path]:
+    if plan.name != "plan.md":
+        raise SystemExit(f"Select plan.md to implement an approved plan: {plan}")
     approved = plan.parent / ".approved"
     if not approved.is_file():
         raise SystemExit(f"Plan is not approved; missing {approved}")

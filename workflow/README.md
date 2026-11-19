@@ -22,7 +22,7 @@ Plans live in the gitignored `plans/<TICKET>/` directory. Set `AI_WORKFLOW_HOME`
 
 ## Use an approved plan
 
-Run `claude-delegate` from the repository recorded in `meta.json`. The plan directory must contain `.approved` and `meta.json`.
+Run `claude-delegate` from the repository recorded in `meta.json`. The plan directory must contain `plan.md`, `.approved`, and `meta.json`. When you pass a plan path to `claude-write`, select `plan.md`.
 
 ```zsh
 claude-delegate LOAN-12345

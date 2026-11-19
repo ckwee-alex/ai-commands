@@ -96,8 +96,8 @@ def plan_paths(ticket: str) -> PlanPaths:
     )
 
 
-# Keep Claude credentials out of Git subprocesses.
-_GIT_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
+# Keep agent credentials out of Git subprocesses.
+_GIT_STRIPPED_PREFIXES = ("CLAUDE_", "ANTHROPIC_", "LITELLM_", "PI_")
 
 
 def current_branch() -> str:
