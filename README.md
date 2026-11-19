@@ -20,10 +20,8 @@ ai-commands/
     ├── prompt_render.py              Loads prompts and formats the task context
     ├── system-prompts/               Instructions for planning and implementation
     ├── plans/<TICKET>/               Local plan, approval marker, and logs (ignored by Git)
-    ├── automation-prompts/           Instructions for session cleanup and the Confluence digest
-    ├── render_digest.py              Builds an HTML digest from Markdown
-    ├── markdown_render.py            Converts Markdown to HTML for the digest
-    ├── report-style.css              Styles the plans and digest
+    ├── automation-prompts/           Instructions for session cleanup
+    ├── report-style.css              Styles plan.html
     └── test_*.py, testing.py         Workflow tests and test setup
 ```
 

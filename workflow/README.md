@@ -28,6 +28,6 @@ claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
 
 See [Review with Codex](../README.md#review-with-codex) to check the implementation against the plan.
 
-## Automations
+## Session cleanup
 
-The [automation prompts](automation-prompts/) include session cleanup and the Confluence reader digest. The digest uses `render_digest.py` to generate HTML from its Markdown source.
+The [session cleanup prompt](automation-prompts/agent-session-cleanup.md) tells the agent how to build a list of local Git work and agent sessions for review.
