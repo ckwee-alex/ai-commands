@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """Prevent live-automation instructions from drifting back to generated caches."""
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ class AutomationPromptTests(unittest.TestCase):
         self.assertIn("Write only the canonical Markdown source", prompt)
         self.assertIn("render_digest.py", prompt)
         self.assertNotIn("yesterday's file", prompt)
-        self.assertNotIn("agent-commands/report-style.css", prompt)
 
     def test_cleanup_delegates_to_build_apply_tool(self) -> None:
         prompt = (PROMPTS / "agent-session-cleanup.md").read_text(encoding="utf-8")

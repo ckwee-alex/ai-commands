@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
-"""Behavioral tests for the Claude Enterprise adapter: argv, session knobs, env pinning."""
+#!/usr/bin/env python3.15
+"""Behavioral tests for Claude commands, session settings, and child processes."""
 
 from __future__ import annotations
 
@@ -17,24 +17,22 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from claude_runner import (
-    PERMISSION_MODE_DEFAULTS,
     PERMISSION_MODES,
-    REVIEW_EVIDENCE,
-    adapter,
     autocompact_window,
     build_claude_argv,
     claude_environment,
+    delegate_agents,
+    delegate_requested,
     commands_home,
     parser,
     permission_mode,
     run_claude,
-    run_handoff_for,
-    run_review,
     run_write,
 )
-from workflow.plan_store import plan_dir, report_style_css, store_mode, workflow_home
+from workflow.plan_store import report_style_css, workflow_home
 from workflow.prompt_render import load_system_prompt, system_prompts_dir
-from workflow.runner_common import command_log_path, run_interactive
+from workflow.plan_workflow import positional_prompts
+from workflow.process_io import run_interactive
 from workflow.testing import approved_plan, rewrite_meta
 
 VARIADIC_FLAGS = {"--add-dir", "--allowedTools", "--disallowedTools", "--betas"}
@@ -113,29 +111,77 @@ class ClaudeArgvTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--append-system-prompt") + 1], "SYSTEM")
 
 
-class PermissionModeTests(unittest.TestCase):
-    def test_plan_and_write_use_auto_review_stays_read_only(self) -> None:
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("CLAUDE_PERMISSION_MODE", None)
-            self.assertEqual(permission_mode("plan"), "auto")
-            self.assertEqual(permission_mode("write"), "auto")
-            self.assertEqual(permission_mode("review"), "plan")
+class DelegateTests(unittest.TestCase):
+    def test_advisor_and_agents_are_emitted_only_when_given(self) -> None:
+        base = dict(binary="claude", model="m", effort="medium", permission_mode="auto",
+                    system_prompt="S", user_prompt="U", autocompact="auto")
+        plain = build_claude_argv(**base)  # type: ignore[arg-type]
+        self.assertNotIn("--advisor", plain)
+        self.assertNotIn("--agents", plain)
+        argv = build_claude_argv(**base, advisor="opus", agents={"a": {"model": "x"}})  # type: ignore[arg-type]
+        self.assertEqual(argv[argv.index("--advisor") + 1], "opus")
+        self.assertEqual(json.loads(argv[argv.index("--agents") + 1]), {"a": {"model": "x"}})
+        self.assertEqual(argv[-1], "U")
 
-    def test_env_override_applies_to_every_command(self) -> None:
-        with patch.dict(os.environ, {"CLAUDE_PERMISSION_MODE": "acceptEdits"}):
-            for command in ("plan", "write", "review"):
-                with self.subTest(command=command):
-                    self.assertEqual(permission_mode(command), "acceptEdits")
+    def test_delegate_requested_only_for_write_with_env(self) -> None:
+        with patch.dict(os.environ, {"CLAUDE_DELEGATE": "1"}):
+            self.assertTrue(delegate_requested("write"))
+            self.assertFalse(delegate_requested("plan"))
+        with patch.dict(os.environ, {"CLAUDE_DELEGATE": ""}):
+            self.assertFalse(delegate_requested("write"))
+
+    def test_delegate_agent_defaults_and_overrides(self) -> None:
+        agent = delegate_agents()["implementer"]
+        self.assertEqual((agent["model"], agent["effort"]), ("claude-sonnet-5-5", "medium"))
+        with patch.dict(os.environ, {"CLAUDE_DELEGATE_MODEL": "sonnet", "CLAUDE_DELEGATE_EFFORT": "high"}):
+            agent = delegate_agents()["implementer"]
+        self.assertEqual((agent["model"], agent["effort"]), ("sonnet", "high"))
+
+    def test_write_delegate_passes_advisor_agents_and_delegation_prompt(self) -> None:
+        args = argparse.Namespace(prompts=["go"], prompt_options=[], prompt_file=None, plan=None)
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_DELEGATE": "1"}),
+                patch("workflow.plan_workflow.read_stdin", return_value=None),
+                patch("workflow.plan_workflow.command_log_path", return_value=Path(tmp) / "w.log"),
+                patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
+            ):
+                self.assertEqual(run_write(args), 0)
+        kwargs = run_claude_mock.call_args.kwargs
+        self.assertEqual(kwargs["advisor"], "opus")
+        self.assertIn("implementer", kwargs["agents"])
+        self.assertIn("Delegate the implementation", kwargs["user_prompt"])
+
+    def test_plain_write_has_no_advisor_or_agents(self) -> None:
+        args = argparse.Namespace(prompts=["go"], prompt_options=[], prompt_file=None, plan=None)
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.dict(os.environ, ADAPTER_ENV),
+                patch("workflow.plan_workflow.read_stdin", return_value=None),
+                patch("workflow.plan_workflow.command_log_path", return_value=Path(tmp) / "w.log"),
+                patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
+            ):
+                os.environ.pop("CLAUDE_DELEGATE", None)
+                run_write(args)
+        kwargs = run_claude_mock.call_args.kwargs
+        self.assertIsNone(kwargs["advisor"])
+        self.assertIsNone(kwargs["agents"])
+
+
+class PermissionModeTests(unittest.TestCase):
+    def test_permission_defaults_to_auto(self) -> None:
+        with patch.dict(os.environ, {"CLAUDE_PERMISSION_MODE": ""}):
+            self.assertEqual(permission_mode(), "auto")
+
+    def test_env_override_accepts_valid_modes(self) -> None:
+        for mode in PERMISSION_MODES:
+            with self.subTest(mode=mode), patch.dict(os.environ, {"CLAUDE_PERMISSION_MODE": mode}):
+                self.assertEqual(permission_mode(), mode)
 
     def test_unknown_mode_fails_fast(self) -> None:
         with patch.dict(os.environ, {"CLAUDE_PERMISSION_MODE": "yolo"}):
             with self.assertRaisesRegex(SystemExit, "Invalid permission mode"):
-                permission_mode("plan")
-
-    def test_every_default_is_a_mode_the_cli_accepts(self) -> None:
-        for command, mode in PERMISSION_MODE_DEFAULTS.items():
-            with self.subTest(command=command):
-                self.assertIn(mode, PERMISSION_MODES)
+                permission_mode()
 
 
 class AutocompactTests(unittest.TestCase):
@@ -165,7 +211,7 @@ class AutocompactTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"CLAUDE_AUTOCOMPACT": "750k"}),
             patch("claude_runner.use_stream_mode", return_value=True),
-            patch("workflow.runner_common.subprocess.Popen", side_effect=RuntimeError("stop")),
+            patch("workflow.process_io.subprocess.Popen", side_effect=RuntimeError("stop")),
             patch("claude_runner.build_claude_argv", return_value=["claude"]) as build,
         ):
             with self.assertRaises(RuntimeError):
@@ -174,12 +220,13 @@ class AutocompactTests(unittest.TestCase):
                     model="sonnet",
                     effort="high",
                     permission_mode="acceptEdits",
+                    user_prompt="USER",
                 )
         self.assertEqual(build.call_args.kwargs["autocompact"], "750k")
 
 
 class InteractiveStdinTests(unittest.TestCase):
-    COMMON = "workflow.runner_common"
+    COMMON = "workflow.process_io"
 
     def test_tty_stdin_is_inherited_not_reopened(self) -> None:
         process = MagicMock()
@@ -231,7 +278,7 @@ class StreamProcessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "fake-claude"
             script.write_text(
-                "#!/usr/bin/env python3\n"
+                "#!/usr/bin/env python3.15\n"
                 "import json, sys\n"
                 "sys.stderr.write('warning-' * 32768)\n"
                 "sys.stderr.flush()\n"
@@ -254,6 +301,7 @@ class StreamProcessTests(unittest.TestCase):
                     model="sonnet",
                     effort="high",
                     permission_mode="acceptEdits",
+                    user_prompt="USER",
                     log_path=log_path,
                 )
             self.assertEqual(code, 0)
@@ -299,58 +347,39 @@ class EnvPinningTests(unittest.TestCase):
         self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertEqual(env["CLAUDE_WRITE_MODEL"], "sonnet")
 
-    def test_commands_home_and_plan_store(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch.dict(
-                os.environ,
-                {
-                    "CLAUDE_COMMANDS_HOME": tmp,
-                    "AI_WORKFLOW_HOME": tmp,
-                },
-            ):
-                self.assertEqual(commands_home(), Path(tmp))
-                self.assertEqual(workflow_home(), Path(tmp))
-                self.assertEqual(store_mode(), "shared")
-                self.assertEqual(plan_dir("LOAN-1"), Path(tmp) / "plans" / "LOAN-1")
-                self.assertEqual(report_style_css(), Path(tmp) / "report-style.css")
+    def test_commands_home_uses_configured_value_or_default(self) -> None:
+        with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": " /x/home "}):
+            self.assertEqual(commands_home(), Path("/x/home"))
+        with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": ""}):
+            self.assertEqual(commands_home(), Path.home() / "Documents/ai-commands/claude-commands")
 
-    def test_shared_system_prompts_are_static_files(self) -> None:
+
+class SystemPromptTests(unittest.TestCase):
+    def test_system_prompts_are_static_files(self) -> None:
         with patch.dict(os.environ, ADAPTER_ENV):
-            prompt = load_system_prompt("write")
-            review = load_system_prompt("review")
-        self.assertNotIn("{{", prompt)
-        self.assertNotIn("{{", review)
-        self.assertIn("Invoke `/repo-convention-precedence`", prompt)
-        self.assertIn("invoke `/create-tests`", prompt)
-        self.assertIn("# Implementation", prompt)
-        # Claude's `plan` permission mode still allows read-only Bash; its evidence
-        # sentence (assembled into the user-turn context, not the system prompt)
-        # points it at the real diff.
-        self.assertIn("Invoke `/code-review`", REVIEW_EVIDENCE)
-        self.assertIn("gh stack view", REVIEW_EVIDENCE)
+            plan = load_system_prompt("plan")
+            write = load_system_prompt("write")
+        self.assertNotIn("{{", plan)
+        self.assertIn("impl-plan-html", plan)
+        self.assertIn("forward", plan)
+        self.assertNotIn("{{", write)
+        self.assertIn("Invoke `/repo-convention-precedence`", write)
+        self.assertIn("invoke `/create-tests`", write)
+        self.assertIn("# Implementation", write)
 
-
-class SystemPromptSkillTests(unittest.TestCase):
-    """Shared system prompts must not name skills the model cannot invoke."""
 
     SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
     # Named deliberately as human-invoked-only, never as an instruction to invoke.
     ALLOWED_MENTIONS = {"wayfinder"}
 
-    def _skills_root(self) -> Path | None:
-        for candidate in (Path.home() / ".claude" / "skills",):
-            if candidate.is_dir():
-                return candidate
-        return None
-
     def test_system_prompts_reference_only_model_invocable_skills(self) -> None:
-        root = self._skills_root()
-        if root is None:
+        root = Path.home() / ".claude" / "skills"
+        if not root.is_dir():
             self.skipTest("no personal skills directory on this machine")
         with patch.dict(os.environ, ADAPTER_ENV):
             templates = {
                 name: (system_prompts_dir() / f"{name}.md").read_text(encoding="utf-8")
-                for name in ("plan", "write", "review")
+                for name in ("plan", "write")
             }
         dead = []
         for phase, text in templates.items():
@@ -395,8 +424,9 @@ class HandoffTests(unittest.TestCase):
 
     def test_handoff_targets_recorded_repo_and_uses_create_command(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout='{"ok":true}', stderr="")
-        with patch("workflow.runner_common.run_orca", side_effect=[ok, ok]) as run_orca:
-            self.assertEqual(run_handoff_for("LOAN-901"), 0)
+        args = parser().parse_args(["handoff", "LOAN-901"])
+        with patch("workflow.plan_workflow.run_orca", side_effect=[ok, ok]) as run_orca:
+            self.assertEqual(args.run(args), 0)
 
         self.assertEqual(run_orca.call_count, 2)
         create_args = run_orca.call_args_list[1].args[0]
@@ -411,17 +441,11 @@ class HandoffTests(unittest.TestCase):
         )
         self.assertNotIn("send", create_args)
 
-    def test_handoff_has_no_runner_selection(self) -> None:
-        # Enterprise and LiteLLM credentials must never be selectable from the same
-        # handoff path: run_handoff_for takes no runner argument at all.
-        import inspect
-
-        self.assertNotIn("runner", inspect.signature(run_handoff_for).parameters)
-
     def test_handoff_rejects_ticket_mismatched_metadata(self) -> None:
         rewrite_meta(self.plan, ticketId="LOAN-999")
+        args = parser().parse_args(["handoff", "LOAN-901"])
         with self.assertRaisesRegex(SystemExit, "ticket mismatch"):
-            run_handoff_for("LOAN-901")
+            args.run(args)
 
     def test_status_reports_recorded_repo_not_callers_cwd(self) -> None:
         stdout = StringIO()
@@ -442,17 +466,16 @@ class CommandCallSiteTests(unittest.TestCase):
             plan=None,
         )
         with tempfile.TemporaryDirectory() as tmp:
-            log_path = Path(tmp) / "logs" / "write.log"
             with (
-                patch.dict(os.environ, ADAPTER_ENV),
-                patch("workflow.runner_common.read_stdin", return_value=None),
-                patch("workflow.runner_common.command_log_path", return_value=log_path),
+                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_COMMANDS_HOME": tmp}),
+                patch("workflow.plan_workflow.read_stdin", return_value=None),
                 patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
             ):
                 self.assertEqual(run_write(args), 0)
             kwargs = run_claude_mock.call_args.kwargs
-            self.assertEqual(kwargs["log_path"], log_path)
-            self.assertEqual(kwargs["model"], "sonnet")
+            self.assertEqual(kwargs["log_path"].parent, Path(tmp) / "logs")
+            self.assertTrue(kwargs["log_path"].name.startswith("claude-write-"))
+            self.assertEqual(kwargs["model"], "claude-sonnet-5-5")
             self.assertEqual(kwargs["effort"], "medium")
             self.assertIsNone(kwargs["additional_dirs"])
             self.assertTrue(
@@ -461,46 +484,36 @@ class CommandCallSiteTests(unittest.TestCase):
                 )
             )
 
-    def test_review_configures_log_and_descriptive_user_prompt(self) -> None:
-        args = argparse.Namespace(
-            prompts=["review it"],
-            prompt_options=[],
-            prompt_file=None,
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            log_path = Path(tmp) / "logs" / "review.log"
-            with (
-                patch.dict(os.environ, {**ADAPTER_ENV, "CLAUDE_REVIEW_MODEL": "opus-next"}),
-                patch("workflow.runner_common.read_stdin", return_value=None),
-                patch("workflow.runner_common.command_log_path", return_value=log_path),
-                patch("claude_runner.run_claude", return_value=0) as run_claude_mock,
-            ):
-                self.assertEqual(run_review(args), 0)
-            kwargs = run_claude_mock.call_args.kwargs
-            self.assertEqual(kwargs["log_path"], log_path)
-            self.assertEqual(kwargs["model"], "opus-next")
-            self.assertEqual(kwargs["permission_mode"], "plan")
-            self.assertTrue(
-                kwargs["user_prompt"].startswith(
-                    "Review the current branch according to the workflow instructions."
-                )
-            )
 
+class ParserTests(unittest.TestCase):
+    def test_missing_command_prints_usage(self) -> None:
+        stderr = StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            parser().parse_args([])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("usage: claude-commands", stderr.getvalue())
 
-class LogPathTests(unittest.TestCase):
-    def test_default_logs_live_under_commands_home(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": tmp}):
-                path = command_log_path(adapter(), "review", None)
-            self.assertEqual(path.parent, Path(tmp) / "logs")
-            self.assertTrue(path.name.startswith("claude-review-"))
+    def test_review_is_absent_from_cli(self) -> None:
+        root = parser()
+        self.assertNotIn("review", root.format_help())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            root.parse_args(["review"])
+        self.assertEqual(error.exception.code, 2)
 
-    def test_plan_logs_live_beside_the_plan(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch.dict(os.environ, {"CLAUDE_COMMANDS_HOME": tmp}):
-                path = command_log_path(adapter(), "plan", Path(tmp) / "plans" / "LOAN-1")
-            self.assertEqual(path.parent, Path(tmp) / "plans" / "LOAN-1")
-            self.assertTrue(path.name.startswith("claude-plan-"))
+    def test_explicit_and_positional_prompts_are_preserved(self) -> None:
+        args = parser().parse_args(["plan", "--ticket", "LOAN-1", "--prompt=-first", "second"])
+        self.assertEqual(positional_prompts(args), ["-first", "second"])
+
+    def test_help_shows_shell_command_names_and_plan_settings(self) -> None:
+        for name, shell_name in (("plan", "claude-plan"), ("status", "claude-plan-status")):
+            with self.subTest(command=name):
+                stdout = StringIO()
+                with redirect_stdout(stdout), self.assertRaises(SystemExit) as error:
+                    parser().parse_args([name, "--help"])
+                self.assertEqual(error.exception.code, 0)
+                self.assertIn(f"usage: {shell_name}", stdout.getvalue())
+                if name == "plan":
+                    self.assertIn("CLAUDE_PLAN_MODEL", stdout.getvalue())
 
 
 if __name__ == "__main__":

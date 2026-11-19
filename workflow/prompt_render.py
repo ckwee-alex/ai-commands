@@ -1,12 +1,8 @@
-#!/usr/bin/env python3
 """Static system prompts and a generated per-run context block.
 
-One complete, static prompt per role (plan, write, review), loaded verbatim and
-identically by both the Claude and Pi runners as --append-system-prompt. These
-files hold no {{variable}} placeholders — they are safe to edit at any time
-without touching any Python code. Everything that varies run-to-run (ticket,
-paths, the user's request, harness-specific instructions) is instead formatted
-by `render_context()` and appended to the phase's user-turn message.
+Claude receives the static plan and write prompts verbatim via
+--append-system-prompt. The ticket, paths, and user request go into a separate
+context block in the user message.
 """
 
 from __future__ import annotations
