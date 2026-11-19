@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """Render a Confluence digest's Markdown into a task-shaped review page."""
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 
 try:
-    from .markdown_render import PLAN_CSS, Renderer
+    from .markdown_render import MARKDOWN_CSS, Renderer
 except ImportError:  # Script execution from workflow/.
-    from markdown_render import PLAN_CSS, Renderer
+    from markdown_render import MARKDOWN_CSS, Renderer
 
 DIGEST_CSS = """
 /* Digest additions: optimize for action scanning and source inspection. */
@@ -60,15 +60,6 @@ def normalize_digest_markdown(markdown: str) -> str:
     return "\n".join(lines)
 
 
-def digest_metrics(markdown: str, renderer: Renderer) -> tuple[int, int, int]:
-    top_level_items = sum(1 for line in markdown.splitlines() if re.match(r"^[-*+]\s+", line))
-    sources = len(
-        re.findall(r"\[[^\]]+\]\(https?://[^)\s]+(?:\s+\"[^\"]*\")?\)", markdown)
-    )
-    sections = sum(1 for heading in renderer.headings if heading.render_level == 2)
-    return top_level_items, sources, sections
-
-
 def navigation(renderer: Renderer) -> str:
     primary = [heading for heading in renderer.headings if heading.render_level == 2]
     if not primary:
@@ -86,8 +77,10 @@ def render_digest(markdown: str, *, css: str = "", title: str | None = None) -> 
     renderer = Renderer(normalized.split("\n"))
     body = renderer.render()
     page_title = title or renderer.title or "Confluence Reader's Digest"
-    items, sources, sections = digest_metrics(normalized, renderer)
-    styles = "\n".join(part for part in (css.strip(), PLAN_CSS.strip(), DIGEST_CSS.strip()) if part)
+    items = sum(1 for line in normalized.splitlines() if re.match(r"^[-*+]\s+", line))
+    sources = len(re.findall(r'<a href="https?://', body))
+    sections = sum(1 for heading in renderer.headings if heading.render_level == 2)
+    styles = "\n".join(part for part in (css.strip(), MARKDOWN_CSS.strip(), DIGEST_CSS.strip()) if part)
 
     return f"""<!DOCTYPE html>
 <html lang="en">

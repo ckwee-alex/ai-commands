@@ -1,11 +1,8 @@
-#!/usr/bin/env python3
-"""Shared markdown-to-HTML renderer.
+"""Markdown-to-HTML renderer for the Confluence digest.
 
-Renders the markdown subset the workflow's HTML pages use (ATX headings,
+Renders the Markdown subset the digest uses (ATX headings,
 unordered and ordered lists, pipe tables, fenced code, thematic breaks, and
-inline bold, italic, code and links). `render_digest.py` depends on this
-directly. `plan.html` pages are now hand-authored via the `impl-plan-html`
-skill rather than generated from this renderer.
+inline bold, italic, code and links).
 """
 
 from __future__ import annotations
@@ -43,8 +40,8 @@ LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 
-PLAN_CSS = """
-/* Generated-plan additions: constructs report-style.css does not cover. */
+MARKDOWN_CSS = """
+/* Markdown elements beyond the base report stylesheet. */
 main { max-width: 62rem; margin: 0 auto; }
 section { margin-bottom: 2rem; }
 h3 { font-family: var(--sans); font-size: 1rem; margin: 1.4rem 0 .5rem; color: var(--gray-700); }
@@ -105,8 +102,11 @@ SEVERITY_PILLS = {
 
 
 def safe_href(value: str) -> str | None:
-    """Return a link target unless it uses a browser-executable URL scheme."""
-    scheme = urlsplit(html.unescape(value)).scheme.casefold()
+    """Return a valid link target with a supported scheme."""
+    try:
+        scheme = urlsplit(html.unescape(value)).scheme.casefold()
+    except ValueError:
+        return None
     if scheme and scheme not in {"http", "https", "mailto", "file"}:
         return None
     return value
@@ -124,6 +124,7 @@ def render_inline(text: str) -> str:
     # A valid entity reference in the source is already an entity; re-escaping it
     # would surface the raw "&amp;" to the reader.
     text = ENTITY_RE.sub(lambda m: stash(m.group(0)), text)
+
     def render_link(match: re.Match[str]) -> str:
         href = safe_href(match.group(2))
         label = html.escape(match.group(1))
@@ -221,7 +222,6 @@ def heading_slug(text: str) -> str:
 
 @dataclass(frozen=True)
 class Heading:
-    source_level: int
     render_level: int
     text: str
     raw: str
@@ -267,7 +267,6 @@ class Renderer:
         self.i = 0
         self.out: list[str] = []
         self.title = ""
-        self.source_title = ""
         self.section_open = False
         self.headings_by_line, self.headings = self.scan_headings()
 
@@ -294,14 +293,12 @@ class Renderer:
             source_level = len(match.group("hashes"))
             if source_level == 1 and not title_seen:
                 title_seen = True
-                self.source_title = match.group("text")
                 continue
             base = heading_slug(match.group("text"))
             anchors[base] = anchors.get(base, 0) + 1
             anchor = base if anchors[base] == 1 else f"{base}-{anchors[base]}"
             heading = Heading(
-                source_level=source_level,
-                render_level=2 if source_level <= 2 else source_level,
+                render_level=max(2, source_level),
                 text=plain_heading(match.group("text")),
                 raw=match.group("text"),
                 anchor=anchor,
@@ -349,14 +346,11 @@ class Renderer:
             self.title = match.group("text")
             return
         assert heading
-        rendered_heading = heading_html(heading)
-        if level <= 2:
+        if heading.render_level == 2:
             self.close_section()
             self.out.append(f'<section aria-labelledby="{html.escape(heading.anchor, quote=True)}">')
             self.section_open = True
-            self.out.append(rendered_heading)
-            return
-        self.out.append(rendered_heading)
+        self.out.append(heading_html(heading))
 
     def code_block(self) -> None:
         opening = FENCE_RE.match(self.lines[self.i])

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """Behavioral tests for the task-shaped digest renderer."""
 
 from __future__ import annotations
@@ -52,6 +52,11 @@ class DigestRenderTests(unittest.TestCase):
         self.assertIn("@media (prefers-reduced-motion: reduce)", page)
         self.assertIn("@media print", page)
         self.assertIn("edit the Markdown and re-render", page)
+
+    def test_renders_malformed_links_as_text_without_counting_them(self) -> None:
+        page = render_digest("# Digest\n\n[Malformed source](https://[)\n")
+        self.assertIn("<p>Malformed source</p>", page)
+        self.assertIn('<div class="stat-num">0</div><div class="stat-label">Source links</div>', page)
 
     def test_is_deterministic(self) -> None:
         self.assertEqual(render_digest(SAMPLE), render_digest(SAMPLE))

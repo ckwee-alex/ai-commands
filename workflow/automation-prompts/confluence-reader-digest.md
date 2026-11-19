@@ -27,7 +27,7 @@ into fact.
 
 ## Publish
 Generate the disposable review page from the Markdown:
-`python3 /Users/cwee/Documents/ai-commands/workflow/render_digest.py --digest "<markdown-path>"`
+`python3.15 /Users/cwee/Documents/ai-commands/workflow/render_digest.py --digest "<markdown-path>"`
 
 Open the emitted HTML in Orca's embedded browser and the Markdown in Orca's editor. The human
 uses Orca annotation or terminal feedback; the HTML contains no feedback bridge or cloud share.
