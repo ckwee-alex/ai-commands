@@ -1,54 +1,84 @@
 # AI commands
 
-Two isolated adapters over one plan contract.
+Plan and implement with Claude Code, then review with Codex.
 
-| Path | Reach when |
-|------|------------|
-| [`workflow/README.md`](workflow/README.md) | Editing templates, plan.md / plan.html, or the plan store |
-| [`claude-commands/README.md`](claude-commands/README.md) | Running `claude-*` on Claude Enterprise |
-| [`pi-commands/README.md`](pi-commands/README.md) | Running `pi-*` on LiteLLM |
-| [`docs/pi-litellm-setup-runbook.md`](docs/pi-litellm-setup-runbook.md) | Configuring the gateway |
+## Repository layout
 
-Canonical layout: `claude-commands/`, `pi-commands/`, `workflow/` (templates, `plan_store.py`, `runner_common.py`, `report-style.css`, gitignored `plans/<TICKET>/`). Paths are used as written.
+```text
+ai-commands/
+├── README.md                         Repository layout, setup, and tests
+├── AGENTS.md                         Rules for agents that work on this repository
+├── CLAUDE.md                         Loads AGENTS.md in Claude Code
+├── claude-commands/                  Shell commands for Claude Code
+│   ├── claude-commands.zsh           Defines claude-plan, claude-write, and related commands
+│   ├── claude_runner.py              Reads options and starts a Claude Code session
+│   └── test_claude_runner.py         Tests the Claude Code runner
+└── workflow/                         Plans, prompts, and reports
+    ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
+    ├── process_io.py                  Runs child processes and manages their input and output
+    ├── plan_store.py                 Resolves ticket IDs and stores plan metadata and progress
+    ├── prompt_render.py              Loads prompts and formats the task context
+    ├── system-prompts/               Instructions for planning and implementation
+    ├── plans/<TICKET>/               Local plan, approval marker, and logs (ignored by Git)
+    ├── report-style.css              Styles plan.html
+    └── test_*.py, testing.py         Workflow tests and test setup
+```
 
-## Isolation
+When you run `claude-plan`, the shell wrapper starts the runner. The runner uses the ticket ID to get the plan paths from the plan store. It then sends the planning prompt to Claude Code. After approval, the workflow can start `claude-write` in Orca. An implementer subagent carries out the approved plan.
 
-This section is the single home for the credential boundary; the adapter READMEs and runbook point here.
+See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
-- `claude-commands.zsh` reads no config file. `claude-*` runs on the Claude Enterprise login.
-- `pi-commands.zsh` sources `pi-commands/models.env` **inside the `pi-*` dispatch subshell only**. The interactive shell never holds `PI_*` — the wrapper keeps its own home in a private variable and exports `PI_COMMANDS_HOME` only into that subshell. `--help` is handed to the runner before the file is read.
-- Each **child** also drops the other's variables: Claude drops `LITELLM_*`/`PI_*`, Pi drops `CLAUDE_*`/`ANTHROPIC_*` (Pi reaches Anthropic only through the gateway, so a personal key has no use there).
-- LiteLLM authentication is not a repo-managed secret: `pi`'s own native `/login litellm` stores the credential in `~/.pi/agent/auth.json` — the same trust model already used for Claude Enterprise login. `models.env` only carries non-secret model/thinking selection, and `pi_runner.py` never places anything secret on argv or in the child environment — see `pi-commands/README.md` Env gotchas.
-- **Pinned handoff:** `claude-handoff` starts `claude-write`; `pi-handoff` starts `pi-write`. There is no runner selector.
+## What Git tracks
+
+Track source code, tests, documentation, and the prompts and stylesheet that the workflow uses. Keep files that a command writes for one run or ticket out of Git.
+
+| Keep out of Git | Reason |
+|---|---|
+| `workflow/plans/` | Holds local ticket plans, approval markers, metadata, and implementation logs. |
+| `logs/` directories, `*.log`, and `.approved` files | A command can write logs or approval markers outside the default plan store. |
+| `__pycache__/` and `*.pyc` | Python can create these files again. |
+| `.idea/` and `.DS_Store` | Hold local editor and Finder settings. |
+
+Use `git check-ignore -v <path>` to see which rule applies. See [`.gitignore`](.gitignore) for the rules.
 
 ## Setup
 
+Install Python 3.15 and check the version.
+
 ```zsh
-[[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
-[[ -f "$HOME/Documents/ai-commands/pi-commands/pi-commands.zsh" ]] && source "$HOME/Documents/ai-commands/pi-commands/pi-commands.zsh"
+brew install python@3.15
+python3.15 --version
 ```
 
-This is the source line for both wrappers (replaces any `agent-commands.zsh` source). Claude is ready after reload. Pi needs the runbook (`/login litellm` plus `pi-commands/models.env`).
+Add this line to `~/.zshrc`.
 
-**Done when:** `claude-plan --help` and `pi-plan --help` both print usage; neither needs `models.env` to print help.
+```zsh
+[[ -f "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh" ]] && source "$HOME/Documents/ai-commands/claude-commands/claude-commands.zsh"
+```
 
-## Rollback
+Open a new shell and run `claude-plan --help`. Setup is complete when the command shows its options. Claude sessions use the Claude Enterprise login.
 
-Pi only: [runbook § Rollback](docs/pi-litellm-setup-runbook.md#rollback) — `/logout litellm`, empty `models.env`, drop the `pi-commands.zsh` source line. Claude has nothing to roll back; remove its source line to stop using it.
+## Review with Codex
+
+From the repository you want to review, run Codex with GPT-6.2 Sol at max reasoning effort. Use `--uncommitted` for local changes or `--base main` to compare against a base branch.
+
+```zsh
+codex exec review -m gpt-6.2-sol -c 'model_reasoning_effort="max"' --uncommitted
+```
+
+For a review against an approved plan, give Codex the plan path and diff scope in a custom prompt.
+
+```zsh
+plan="${AI_WORKFLOW_HOME:-$HOME/Documents/ai-commands/workflow}/plans/LOAN-12345/plan.md"
+codex exec review -m gpt-6.2-sol -c 'model_reasoning_effort="max"' \
+  "Review the current branch against main and verify the changes against the approved plan at $plan."
+```
 
 ## Tests
 
-Offline — no Claude, Pi, or LiteLLM network calls.
+The tests run offline.
 
 ```zsh
-python3 test_shared_contract.py
-python3 claude-commands/test_claude_runner.py
-python3 pi-commands/test_pi_runner.py
-python3 workflow/test_plan_store.py
-python3 workflow/test_prompt_render.py
-python3 workflow/test_runner_common.py
-python3 workflow/test_automation_prompts.py
-python3 workflow/test_render_digest.py
+python3.15 -m unittest discover -s claude-commands
+python3.15 -m unittest discover -s workflow
 ```
-
-**Done when:** every command exits 0.

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """System prompts are loaded verbatim; per-run facts render as a separate context block."""
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ class LoadSystemPromptTests(unittest.TestCase):
             prompts = Path(tmp) / "system-prompts"
             prompts.mkdir()
             content = "Static instructions.\nNo {{placeholders}} are ever substituted here.\n"
-            (prompts / "review.md").write_text(content, encoding="utf-8")
+            (prompts / "write.md").write_text(content, encoding="utf-8")
             with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
-                self.assertEqual(load_system_prompt("review"), content)
+                self.assertEqual(load_system_prompt("write"), content)
 
 
 class RenderContextTests(unittest.TestCase):

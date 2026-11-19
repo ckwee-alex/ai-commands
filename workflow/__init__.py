@@ -1,1 +1,1 @@
-"""Shared Claude Enterprise / Pi+LiteLLM workflow contract."""
+"""Plan and process support for the Claude Code workflow."""

@@ -5,5 +5,4 @@ workflow/plans/
 **/logs/
 **/*.log
 **/.approved
-pi-commands/models.env
 .idea/

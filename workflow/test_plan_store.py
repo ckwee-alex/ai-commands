@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """Behavioral tests for the shared plan store (paths, inputs, implementation log)."""
 
 from __future__ import annotations
@@ -15,17 +15,13 @@ try:
         META_CORE_KEYS,
         PlanInputs,
         current_branch,
-        implementation_log_path_for_plan,
+        implementation_log_path,
         is_valid_ticket,
         merge_implementation_log,
-        migrate_meta_extras_to_implementation_log,
-        plan_context_from_path,
-        plan_dir_for,
         plan_paths,
         read_implementation_log,
         read_meta,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
         write_meta,
@@ -35,17 +31,13 @@ except ImportError:  # Direct execution from workflow/.
         META_CORE_KEYS,
         PlanInputs,
         current_branch,
-        implementation_log_path_for_plan,
+        implementation_log_path,
         is_valid_ticket,
         merge_implementation_log,
-        migrate_meta_extras_to_implementation_log,
-        plan_context_from_path,
-        plan_dir_for,
         plan_paths,
         read_implementation_log,
         read_meta,
         resolve_plan_inputs,
-        resolve_ticket,
         ticket_from_plan_path,
         workflow_home,
         write_meta,
@@ -58,38 +50,29 @@ class TicketTests(unittest.TestCase):
         self.assertFalse(is_valid_ticket("loan-12345"))
         self.assertFalse(is_valid_ticket("LOAN"))
 
-    def test_resolve_ticket_prefers_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("LOAN-1", ["LOAN-2"]), "LOAN-1")
-
-    def test_resolve_ticket_does_not_fall_back_on_invalid_explicit(self) -> None:
-        self.assertEqual(resolve_ticket("nope", ["see LOAN-77 in notes"]), "nope")
-
 
 class CurrentBranchTests(unittest.TestCase):
     def test_credential_prefixes_are_stripped_from_the_git_subprocess(self) -> None:
-        # write_meta and resolve_ticket's branch fallback both call this; git
-        # has no legitimate use for either harness's credentials, and
-        # subprocess.run would otherwise pass through the whole environment.
         with (
             patch.dict(
                 os.environ,
                 {
-                    "LITELLM_API_KEY": "sk-litellm-secret",
-                    "PI_WRITE_MODEL": "litellm-claude-sonnet",
                     "CLAUDE_WRITE_MODEL": "sonnet",
                     "ANTHROPIC_API_KEY": "sk-ant-personal",
+                    "LITELLM_API_KEY": "placeholder",
+                    "PI_WRITE_MODEL": "placeholder",
                     "PATH": os.environ.get("PATH", ""),
                 },
             ),
-            patch("plan_store.subprocess.run") as run,
+            patch("subprocess.run") as run,
         ):
             run.return_value.stdout = "main"
             current_branch()
         env = run.call_args.kwargs["env"]
-        self.assertNotIn("LITELLM_API_KEY", env)
-        self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertNotIn("CLAUDE_WRITE_MODEL", env)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
+        self.assertNotIn("LITELLM_API_KEY", env)
+        self.assertNotIn("PI_WRITE_MODEL", env)
         self.assertEqual(env["PATH"], os.environ["PATH"])
 
 
@@ -105,12 +88,11 @@ class PlanPathsTests(unittest.TestCase):
         self.assertEqual(paths.approved, plan_dir / ".approved")
         self.assertEqual(paths.meta, plan_dir / "meta.json")
         self.assertEqual(paths.implementation_log, plan_dir / "implementation-log.json")
-        self.assertEqual(paths.store, "shared")
 
-    def test_template_values_are_the_camel_case_view(self) -> None:
+    def test_status_fields_are_the_camel_case_view(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
-                values = plan_paths("LOAN-711").as_template_values()
+                values = plan_paths("LOAN-711").status_fields()
         self.assertEqual(
             set(values),
             {
@@ -119,6 +101,7 @@ class PlanPathsTests(unittest.TestCase):
             },
         )
         self.assertEqual(values["ticketId"], "LOAN-711")
+        self.assertEqual(values["store"], "shared")
         self.assertTrue(values["approvedPath"].endswith("/LOAN-711/.approved"))
         self.assertTrue(all(isinstance(v, str) for v in values.values()))
 
@@ -129,8 +112,18 @@ class PlanPathsTests(unittest.TestCase):
                 paths = plan_paths("LOAN-712")
                 meta = read_meta(paths.meta)
         self.assertEqual(meta["ticketId"], "LOAN-712")
+        self.assertEqual(meta["store"], "shared")
         self.assertEqual(meta["repoRoot"], str(paths.repo_root))
-        self.assertLessEqual(set(meta), META_CORE_KEYS)
+        self.assertEqual(set(meta), META_CORE_KEYS)
+
+    def test_write_meta_replaces_non_object_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
+                path = plan_paths("LOAN-712").meta
+                path.parent.mkdir(parents=True)
+                path.write_text("null", encoding="utf-8")
+                write_meta("LOAN-712")
+                self.assertEqual(read_meta(path)["ticketId"], "LOAN-712")
 
     def test_read_meta_reports_missing_and_malformed_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,12 +139,12 @@ class ResolvePlanInputsTests(unittest.TestCase):
     def test_explicit_ticket_with_stdin_prompt(self) -> None:
         inputs = resolve_plan_inputs(
             explicit_ticket="LOAN-100",
-            positional=[],
+            positional=["See LOAN-999 for context"],
             stdin_text="groom notes",
         )
         self.assertEqual(
             inputs,
-            PlanInputs(ticket="LOAN-100", prompts=["groom notes"], ticket_inferred=False),
+            PlanInputs(ticket="LOAN-100", prompts=["See LOAN-999 for context", "groom notes"]),
         )
 
     def test_lone_positional_ticket_plus_stdin(self) -> None:
@@ -211,16 +204,18 @@ class ResolvePlanInputsTests(unittest.TestCase):
 
     def test_invalid_explicit_ticket(self) -> None:
         with self.assertRaises(ValueError) as ctx:
-            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=[])
+            resolve_plan_inputs(explicit_ticket="not-a-ticket", positional=["See LOAN-77"])
         self.assertIn("not a valid ticket id", str(ctx.exception))
 
 
-class SharedWorkflowTests(unittest.TestCase):
-    def test_plan_path_uses_shared_workflow_home(self) -> None:
+class WorkflowHomeTests(unittest.TestCase):
+    def test_plan_path_uses_configured_workflow_home(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {"AI_WORKFLOW_HOME": tmp}):
                 self.assertEqual(workflow_home(), Path(tmp))
-                self.assertEqual(plan_dir_for("LOAN-700"), Path(tmp) / "plans" / "LOAN-700")
+                self.assertEqual(
+                    plan_paths("LOAN-700").plan_dir, Path(tmp).resolve() / "plans" / "LOAN-700"
+                )
 
 
 class ImplementationLogTests(unittest.TestCase):
@@ -238,14 +233,8 @@ class ImplementationLogTests(unittest.TestCase):
         self.assertEqual(ticket_from_plan_path(self.plan_path), "LOAN-900")
         self.assertIsNone(ticket_from_plan_path("/tmp/no-ticket/plan.md"))
 
-    def test_plan_context_from_path(self) -> None:
-        ctx = plan_context_from_path(self.plan_path)
-        self.assertEqual(ctx["ticketId"], "LOAN-900")
-        self.assertEqual(ctx["planPath"], str(self.plan_path.resolve()))
-        self.assertTrue(ctx["implementationLogPath"].endswith("implementation-log.json"))
-
     def test_merge_and_read_implementation_log(self) -> None:
-        log_path = implementation_log_path_for_plan(self.plan_path)
+        log_path = implementation_log_path(self.plan_dir)
         merge_implementation_log(log_path, {"step1Status": "open"})
         merge_implementation_log(log_path, {"pr1": "https://example.com/pr/1"})
         payload = read_implementation_log(log_path)
@@ -271,8 +260,8 @@ class ImplementationLogTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        migrated = migrate_meta_extras_to_implementation_log(meta_path, impl_path)
-        self.assertTrue(migrated)
+        with patch.dict(os.environ, {"AI_WORKFLOW_HOME": self.tmp.name}):
+            write_meta("LOAN-900")
         self.assertEqual(read_implementation_log(impl_path)["pr99"], "https://example.com/pr/99")
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.assertEqual(set(meta.keys()), META_CORE_KEYS)

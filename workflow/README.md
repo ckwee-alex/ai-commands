@@ -1,32 +1,31 @@
 # Workflow
 
-Shared plan contract for `claude-commands` and `pi-commands`. Isolation and pinned handoff live in the [root README](../README.md).
+Plan storage, prompts, and lifecycle commands for [Claude Code](../claude-commands/README.md).
 
 ## System prompts
 
-One **static file** per role: `system-prompts/{plan,write,review}.md`. Both runners load it verbatim (`prompt_render.load_system_prompt`) as `--append-system-prompt` — no `{{variable}}` placeholders, no substitution, so you can edit these three files freely at any time without touching Python.
+The runner uses `system-prompts/plan.md` for planning and `system-prompts/write.md` for implementation. For an approved plan, the parent uses `system-prompts/delegate.md` and the implementer subagent receives the write instructions.
 
-Everything that varies per run (the ticket, plan-store paths, the user's request, which `patch-log`/handoff command to run, and a harness-specific evidence sentence for review — Claude is told to inspect `gh stack view` and the diff; Pi, which reviews with `--tools read,grep,find,ls` and no shell, is told to review the working tree directly) is instead assembled as an ordered list of `(label, value)` pairs in `runner_common.py` (`plan_context_pairs`, `write_context_pairs`, `review_context_pairs`) and formatted by `prompt_render.render_context()` into a "Task context" block appended to the phase's user-turn message. Empty values (e.g. no plan given) are omitted from the block. Plan-store paths come from `plan_store.py`.
+The ticket, plan paths, user request, and shell commands go in a **Task context** block in the user message. `plan_workflow.py` builds that block, runs the plan and write phases, and starts Orca handoff. `process_io.py` starts child processes, reads their output, and cleans up when they exit.
 
 ## Plan artifacts
 
-| File | Audience | Rule |
+| File | Audience | Use |
 |------|----------|------|
-| `plan.md` | Agent | Full spec: every command, every caveat |
-| `plan.html` | Human | Scan-first overview via `/impl-plan-html`; **forward edit** the sections the `plan.md` diff implies |
-| `.approved`, `meta.json`, `implementation-log.json` | Lifecycle | Shared under `plans/<TICKET>/` |
+| `plan.md` | Agent | Read the full plan, commands, and constraints. |
+| `plan.html` | Reviewer | Read the overview. Use `/impl-plan-html` and update only the sections affected by changes to `plan.md`. |
+| `.approved`, `meta.json`, `implementation-log.json` | Workflow | Record approval, plan metadata, and implementation progress. |
 
-Read the plan in `plan.md`; scan it in `plan.html`. Agent-only verification, release tracking, and review logs stay in markdown. Presentation tokens: `report-style.css` (inlined) and [anthropics/html-effectiveness](https://github.com/anthropics/html-effectiveness) `16-implementation-plan` / contents-rail patterns.
+Keep verification, release tracking, and review logs in Markdown. Include `report-style.css` in the HTML. For the page layout, see the implementation plan and contents rail patterns in [HTML effectiveness](https://github.com/anthropics/html-effectiveness).
 
-`runner_common.py` is the harness-neutral half of both runners: prompt collection, plan lookup, the three phase flows (`plan_phase`, `write_phase`, `review_phase` — each loads the static system prompt, builds the task-context block, and hands the runner one `PhaseInvocation`), the stream loop, Orca handoff (`spawn_handoff`, writer pinned by the caller), status, `patch-log`, and the shared argv parser including every `--help` text. It reads no `CLAUDE_*`/`LITELLM_*`/`PI_*` variable: a runner describes itself with an `Adapter` (name, log root, patch-log command, review sentence) and passes in the values it read (`debug_argv(..., enabled=)`, `stream_mode(forced)`). Plan artifacts are addressed through `plan_store.PlanPaths`, never string-keyed dicts. Other files here (`plan_store.py`, `markdown_render.py`, `render_digest.py`, `automation-prompts/`, `testing.py` for shared test fixtures) do what their names say.
+Plans live in the gitignored `plans/<TICKET>/` directory. Set `AI_WORKFLOW_HOME` to use another workflow directory with the same layout.
 
-## Consume
+## Use an approved plan
 
-Same approved plan, either adapter:
+Run `claude-delegate` from the repository recorded in `meta.json`. The plan directory must contain `plan.md`, `.approved`, and `meta.json`. When you pass a plan path to `claude-write`, select `plan.md`.
 
 ```zsh
-claude-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
-pi-write --plan ~/Documents/ai-commands/workflow/plans/LOAN-12345/plan.md
+claude-delegate LOAN-12345
 ```
 
-Move the store with `AI_WORKFLOW_HOME`.
+See [Review with Codex](../README.md#review-with-codex) to check the implementation against the plan.

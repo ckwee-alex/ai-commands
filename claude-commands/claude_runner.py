@@ -1,22 +1,13 @@
-#!/usr/bin/env python3
-"""Claude Code workflow commands with persistent plans and Orca handoff.
-
-This module owns only what differs from pi_runner.py: Claude Code session knobs
-(model, effort, permission mode, autocompact), the `claude` argv, the
-child environment, and the stream-json event renderer. Everything harness-neutral
-lives in workflow/runner_common.py.
-
-Credential boundary: this module reads only CLAUDE_* variables and never a
-LITELLM_*/PI_* one. pi_runner.py must not import anything from here.
-"""
+#!/usr/bin/env python3.15
+"""Claude Code CLI, session settings, and stream event rendering."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
-from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -24,29 +15,26 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from workflow.runner_common import (
-    TRUTHY,
-    WORKFLOW_USER_PROMPT,
-    Adapter,
+from workflow.plan_workflow import (
     PhaseInvocation,
-    build_parser,
-    debug_argv,
-    emit,
-    handoff_ticket,
     patch_log,
-    patch_log_shell_command,
     plan_phase,
-    resolve_commands_home,
-    review_phase,
-    run_interactive,
-    run_streamed,
-    spawn_handoff,
     status,
-    stream_mode,
+    validate_ticket,
     write_phase,
 )
+from workflow.plan_store import plan_paths
+from workflow.prompt_render import load_system_prompt
+from workflow.process_io import (
+    TRUTHY,
+    debug_argv,
+    emit,
+    emit_stderr,
+    run_interactive,
+    run_streamed,
+    stream_mode,
+)
 
-HARNESS = "claude"
 HARNESS_LABEL = "Claude Code"
 # Claude Code accepts `auto` or 100k-1M. The 100k floor compacts so aggressively that a
 # session thrashes after its first file read, blocking input for minutes at a time.
@@ -63,44 +51,29 @@ PERMISSION_MODES = {
 }
 # `auto` routes each call through the safety classifier, so research Bash commands stop
 # prompting while deny rules still apply. `acceptEdits` covers edits but not Bash, which
-# stalls a planning run on things like `find -exec`. Review stays read-only.
-PERMISSION_MODE_DEFAULTS = {"plan": "auto", "write": "auto", "review": "plan"}
-MODEL_DEFAULTS = {"plan": "sonnet", "write": "sonnet", "review": "opus"}
-EFFORT_DEFAULTS = {"plan": "high", "write": "medium", "review": "high"}
-# Claude Code's `plan` permission mode still allows read-only Bash, so the review
-# can inspect the real diff.
-REVIEW_EVIDENCE = (
-    "Invoke `/code-review`. Inspect `gh stack view`, the complete relevant diff, the "
-    "approved plan when supplied, and repository conventions."
+# stalls a planning run on things like `find -exec`.
+PERMISSION_MODE_DEFAULT = "auto"
+MODEL_DEFAULTS = {"plan": "claude-opus-5-5", "write": "claude-sonnet-5-5"}
+EFFORT_DEFAULTS = {"plan": "high", "write": "medium"}
+DELEGATE_ADVISOR_DEFAULT = "opus"
+DELEGATE_MODEL_DEFAULT = "claude-sonnet-5-5"
+DELEGATE_EFFORT_DEFAULT = "medium"
+DELEGATE_AGENT_NAME = "implementer"
+DELEGATE_AGENT_PROMPT = (
+    "You implement an approved plan. Follow the plan and the repository conventions. "
+    "Call the advisor tool before you select an approach, when you need help, and before "
+    "you report the result. If the tool is unavailable, say so in your report. Report the "
+    "files you changed and the test results."
 )
-HELP_NOTES = {
-    "plan": "Defaults: Sonnet, high effort, `auto` permission. Override with CLAUDE_PLAN_MODEL,\nCLAUDE_PLAN_EFFORT, CLAUDE_PERMISSION_MODE, CLAUDE_AUTOCOMPACT (claude-commands/README.md).",
-    "write": "Defaults: Sonnet, medium effort, `auto` permission (CLAUDE_WRITE_MODEL / CLAUDE_WRITE_EFFORT).",
-    "review": "Defaults: Opus, high effort, `plan` permission — read-only (CLAUDE_REVIEW_MODEL / CLAUDE_REVIEW_EFFORT).",
-    "handoff": "Pinned: always starts claude-write for the approved plan.",
-}
 
 
 def commands_home() -> Path:
-    return resolve_commands_home(os.environ.get("CLAUDE_COMMANDS_HOME", ""), "claude-commands")
+    configured = os.environ.get("CLAUDE_COMMANDS_HOME", "").strip()
+    return Path(configured or Path.home() / "Documents" / "ai-commands" / "claude-commands")
 
 
 def use_stream_mode() -> bool:
     return stream_mode(os.environ.get("CLAUDE_COMMANDS_FORCE_STREAM", ""))
-
-
-def patch_log_command(plan_path: str) -> str:
-    return patch_log_shell_command(commands_home() / "claude_runner.py", plan_path)
-
-
-def adapter() -> Adapter:
-    return Adapter(
-        name=HARNESS,
-        label=HARNESS_LABEL,
-        log_root=commands_home() / "logs",
-        patch_log_command=patch_log_command,
-        review_evidence=REVIEW_EVIDENCE,
-    )
 
 
 # --- session knobs -------------------------------------------------------------
@@ -122,11 +95,8 @@ def validate_autocompact(value: str) -> str:
     )
 
 
-def permission_mode(command: str) -> str:
-    value = (
-        os.environ.get("CLAUDE_PERMISSION_MODE", "").strip()
-        or PERMISSION_MODE_DEFAULTS[command]
-    )
+def permission_mode() -> str:
+    value = os.environ.get("CLAUDE_PERMISSION_MODE", "").strip() or PERMISSION_MODE_DEFAULT
     if value not in PERMISSION_MODES:
         raise SystemExit(
             f"Invalid permission mode {value!r}. Choose one of: "
@@ -144,14 +114,7 @@ def autocompact_window() -> str:
 
 
 def claude_environment() -> dict[str, str]:
-    # Defense in depth: pi-commands.zsh scopes models.env to its own child, but a
-    # user may still have LITELLM_*/PI_* exported by hand. Drop them so the Claude
-    # child never inherits the LiteLLM gateway credentials or Pi's model selection.
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith("LITELLM_") and not key.startswith("PI_")
-    }
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("LITELLM_", "PI_"))}
     env.setdefault("ENABLE_TOOL_SEARCH", "auto:5")
     # Agent Teams stay off in every phase. The flag is pinned (not merely left
     # unset) so a shell export cannot switch teams on: the shared plan template
@@ -171,6 +134,8 @@ def build_claude_argv(
     autocompact: str,
     additional_dirs: list[str] | None = None,
     stream: bool = False,
+    advisor: str | None = None,
+    agents: dict[str, Any] | None = None,
 ) -> list[str]:
     argv = [
         binary,
@@ -183,6 +148,10 @@ def build_claude_argv(
         "--autocompact",
         autocompact,
     ]
+    if advisor:
+        argv.extend(["--advisor", advisor])
+    if agents:
+        argv.extend(["--agents", json.dumps(agents)])
     for directory in additional_dirs or []:
         argv.extend(["--add-dir", directory])
     if stream:
@@ -222,7 +191,12 @@ def render_stream_event(
         return
     if event_type == "result":
         result = event.get("result")
-        if result and not event.get("is_error") and not state.get("text_streamed"):
+        failed = event.get("is_error")
+        if failed:
+            errors = event.get("errors") or []
+            reason = "\n".join(errors) or result or event.get("subtype") or "unknown error"
+            emit_stderr(f"Claude failed: {reason}", log)
+        elif result and not state.get("text_streamed"):
             emit(str(result), log)
         cost = event.get("total_cost_usd")
         usage = event.get("usage") or {}
@@ -234,7 +208,8 @@ def render_stream_event(
         if usage.get("output_tokens") is not None:
             details.append(f"out={usage['output_tokens']}")
         suffix = f" ({', '.join(details)})" if details else ""
-        emit(f"\n-> Claude finished{suffix}", log)
+        outcome = "failed" if failed else "finished"
+        emit(f"\n-> Claude {outcome}{suffix}", log)
 
 
 # --- running Claude Code -------------------------------------------------------
@@ -246,9 +221,12 @@ def run_claude(
     model: str,
     effort: str,
     permission_mode: str,
+    user_prompt: str,
     log_path: Path | None = None,
     additional_dirs: list[str] | None = None,
-    user_prompt: str = WORKFLOW_USER_PROMPT,
+    advisor: str | None = None,
+    agents: dict[str, Any] | None = None,
+    planning_ticket: str | None = None,
 ) -> int:
     stream = use_stream_mode()
     command = build_claude_argv(
@@ -261,9 +239,13 @@ def run_claude(
         autocompact=autocompact_window(),
         additional_dirs=additional_dirs,
         stream=stream,
+        advisor=advisor,
+        agents=agents,
     )
     debug_argv(command, enabled=os.environ.get("CLAUDE_COMMANDS_DEBUG", "").lower() in TRUTHY)
     env = claude_environment()
+    if planning_ticket:
+        env["AI_COMMANDS_PLAN_TICKET"] = planning_ticket
     if not stream:
         print(f"-> Interactive Claude Code ({model}, effort={effort}, mode={permission_mode})")
         return run_interactive(command, env, harness_label=HARNESS_LABEL)
@@ -276,16 +258,37 @@ def run_claude(
     )
 
 
+def delegate_agents(write_prompt: str) -> dict[str, Any]:
+    return {
+        DELEGATE_AGENT_NAME: {
+            "description": "Implements an approved plan. Use for all code changes.",
+            "prompt": f"{write_prompt}\n\n{DELEGATE_AGENT_PROMPT}",
+            "model": os.environ.get("CLAUDE_DELEGATE_MODEL", DELEGATE_MODEL_DEFAULT),
+            "effort": os.environ.get("CLAUDE_DELEGATE_EFFORT", DELEGATE_EFFORT_DEFAULT),
+        }
+    }
+
+
 def _run_phase(invocation: PhaseInvocation) -> int:
     phase = invocation.phase.upper()
+    system_prompt = invocation.system_prompt
+    advisor = None
+    agents = None
+    if invocation.phase == "write" and invocation.plan_dir is not None:
+        system_prompt = load_system_prompt("delegate")
+        advisor = os.environ.get("CLAUDE_DELEGATE_ADVISOR", DELEGATE_ADVISOR_DEFAULT)
+        agents = delegate_agents(invocation.system_prompt)
     return run_claude(
-        prompt=invocation.system_prompt,
+        prompt=system_prompt,
         model=os.environ.get(f"CLAUDE_{phase}_MODEL", MODEL_DEFAULTS[invocation.phase]),
         effort=os.environ.get(f"CLAUDE_{phase}_EFFORT", EFFORT_DEFAULTS[invocation.phase]),
-        permission_mode=permission_mode(invocation.phase),
+        permission_mode=permission_mode(),
         log_path=invocation.log_path,
         additional_dirs=[str(invocation.plan_dir)] if invocation.plan_dir else None,
         user_prompt=invocation.user_prompt,
+        advisor=advisor,
+        agents=agents,
+        planning_ticket=invocation.planning_ticket,
     )
 
 
@@ -293,39 +296,93 @@ def _run_phase(invocation: PhaseInvocation) -> int:
 
 
 def run_plan(args: argparse.Namespace) -> int:
-    return plan_phase(args, adapter(), run_phase=_run_phase, handoff=run_handoff_for)
+    return plan_phase(args, runner_script=Path(__file__).absolute(), run_phase=_run_phase)
 
 
 def run_write(args: argparse.Namespace) -> int:
-    return write_phase(args, adapter(), run_phase=_run_phase)
+    return write_phase(args, commands_home=commands_home(), run_phase=_run_phase)
 
 
-def run_review(args: argparse.Namespace) -> int:
-    return review_phase(args, adapter(), run_phase=_run_phase)
+def run_delegate(args: argparse.Namespace) -> int:
+    ticket = validate_ticket(args.ticket)
+    args.plan = str(plan_paths(ticket).plan)
+    return write_phase(args, commands_home=commands_home(), run_phase=_run_phase, expected_ticket=ticket)
 
 
-def run_handoff_for(ticket: str) -> int:
-    """Pinned: an approved plan under claude-commands always hands off to claude-write."""
-    return spawn_handoff(ticket, write_command="claude-write")
-
-
-def run_handoff(args: argparse.Namespace) -> int:
-    return run_handoff_for(handoff_ticket(args))
+def _add_prompt_arguments(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--prompt-file", metavar="PATH", help="read prompt text from a file")
+    command.add_argument(
+        "--prompt",
+        dest="prompt_options",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="prompt text; repeatable. Use --prompt=-text when it begins with a dash",
+    )
+    command.add_argument("prompts", nargs="*", help="prompt text")
 
 
 def parser() -> argparse.ArgumentParser:
-    return build_parser(
-        HARNESS,
-        {
-            "plan": run_plan,
-            "write": run_write,
-            "review": run_review,
-            "handoff": run_handoff,
-            "status": partial(status, adapter=adapter()),
-            "patch-log": patch_log,
-        },
-        notes=HELP_NOTES,
+    root = argparse.ArgumentParser(prog="claude-commands")
+    commands = root.add_subparsers(dest="command", required=True)
+
+    plan = commands.add_parser(
+        "plan",
+        prog="claude-plan",
+        description="Research and write plan.md + plan.html for a ticket, then hand off once approved.",
+        epilog=(
+            "Defaults: Opus 5.5, high effort, auto permission. Override with CLAUDE_PLAN_MODEL,\n"
+            "CLAUDE_PLAN_EFFORT, CLAUDE_PERMISSION_MODE, CLAUDE_AUTOCOMPACT (claude-commands/README.md)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    plan.add_argument(
+        "--ticket",
+        metavar="TICKET",
+        help="Jira ticket ID (e.g. LOAN-12345); inferred from a Jira URL, the prompt, or the branch",
+    )
+    _add_prompt_arguments(plan)
+    plan.add_argument("--no-handoff", action="store_true", help="plan only; never start the writer")
+    plan.add_argument("--replan", action="store_true", help="clear the approval marker and plan again")
+    plan.set_defaults(run=run_plan)
+
+    write = commands.add_parser(
+        "write",
+        prog="claude-write",
+        description="Implement a request or an approved plan.",
+        epilog="Defaults: Sonnet 5.5, medium effort, auto permission (CLAUDE_WRITE_MODEL / CLAUDE_WRITE_EFFORT).",
+    )
+    write.add_argument("--plan", metavar="PATH", help="approved plan.md to give to an implementer subagent")
+    _add_prompt_arguments(write)
+    write.set_defaults(run=run_write)
+
+    delegate = commands.add_parser(
+        "delegate",
+        prog="claude-delegate",
+        description="Give the ticket's approved plan to an implementer subagent.",
+    )
+    delegate.add_argument("ticket", help="ticket ID")
+    delegate.add_argument("prompts", nargs=argparse.REMAINDER, help="prompt text")
+    delegate.set_defaults(run=run_delegate)
+
+    plan_status = commands.add_parser(
+        "status",
+        prog="claude-plan-status",
+        description="Show plan artifacts and stream-mode logs for a ticket.",
+    )
+    plan_status.add_argument("ticket")
+    plan_status.add_argument("--json", action="store_true", help="machine-readable output")
+    plan_status.set_defaults(run=status)
+
+    patch = commands.add_parser(
+        "patch-log",
+        prog="claude_runner.py patch-log",
+        description="Merge keys into plans/<TICKET>/implementation-log.json.",
+    )
+    patch.add_argument("--plan", required=True, metavar="PATH")
+    patch.add_argument("--json", required=True, metavar="OBJECT")
+    patch.set_defaults(run=patch_log)
+    return root
 
 
 def main() -> int:
