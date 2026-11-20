@@ -408,7 +408,7 @@ def cache_scrcpy():
 
 def orca_emulator(orca, workspace, *args, timeout=60):
     reply = subprocess.run(
-        [orca, "emulator", *args, "--json"], cwd=workspace, timeout=timeout,
+        [orca, "emulator", *args, "--worktree", "current", "--json"], cwd=workspace, timeout=timeout,
         capture_output=True, text=True,
     )
     try:

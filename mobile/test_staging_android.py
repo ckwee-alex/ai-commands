@@ -1,4 +1,5 @@
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,46 @@ def published(number, artifact_id, *, expired=False, original_run_id=None):
 
 def emulator(serial, name):
     return {"id": serial, "name": name, "state": "booted", "backend": "android"}
+
+
+class PublishedBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.metadata = {
+            "platform": "android",
+            "build_type": "test",
+            "include_debug": True,
+            "run_id": 1010,
+            "build_number": "784",
+            "install_url": f"https://{launcher.OTA_HOST}/install.html",
+            "expires_at": "2026-11-21T01:00:00Z",
+        }
+
+    def read_build(self, **changes):
+        archive = io.BytesIO()
+        with ZipFile(archive, "w") as bundle:
+            bundle.writestr("ota-links.json", json.dumps(self.metadata | changes))
+        with patch.object(launcher.subprocess, "run", return_value=Mock(stdout=archive.getvalue())):
+            return launcher.read_published_build({"id": 10}, 1010)
+
+    def test_reads_original_and_renewed_links(self):
+        for changes, original_run in (({}, 1010), ({"original_publish_run_id": 1002}, 1002)):
+            with self.subTest(changes=changes):
+                self.assertEqual(
+                    self.read_build(**changes),
+                    launcher.PublishedBuild(
+                        784, 10, 1010, original_run, self.metadata["install_url"],
+                        datetime(2026, 11, 21, 1, tzinfo=timezone.utc),
+                    ),
+                )
+
+    def test_skips_other_build_types(self):
+        for changes in ({"platform": "ios"}, {"build_type": "release"}, {"include_debug": False}):
+            with self.subTest(changes=changes):
+                self.assertIsNone(self.read_build(**changes))
+
+    def test_rejects_a_different_run_id(self):
+        with self.assertRaisesRegex(launcher.LauncherError, "do not match GitHub Actions run 1010"):
+            self.read_build(run_id=1011)
 
 
 class BuildSelectionTests(unittest.TestCase):
@@ -149,6 +190,19 @@ class CacheTests(unittest.TestCase):
 
 
 class EmulatorTests(unittest.TestCase):
+    def test_orca_uses_the_selected_workspace_with_an_inherited_worktree(self):
+        workspace = Path("/selected/mobile-app")
+        reply = Mock(stdout='{"ok": true, "result": {"id": "emulator-5554"}}', returncode=0)
+        with (
+            patch.dict(launcher.os.environ, {"ORCA_WORKTREE_ID": "another-worktree"}),
+            patch.object(launcher.subprocess, "run", return_value=reply) as run,
+        ):
+            launcher.orca_emulator("orca", workspace, "attach", "MoneyLion_Staging")
+        run.assert_called_once_with(
+            ["orca", "emulator", "attach", "MoneyLion_Staging", "--worktree", "current", "--json"],
+            cwd=workspace, timeout=60, capture_output=True, text=True,
+        )
+
     def test_accepts_the_sign_in_tab_in_the_moneylion_task(self):
         activities = """
   * Task{7932378 #9 type=standard A=10232:com.moneylion.beta U=0 visible=true}
