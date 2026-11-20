@@ -13,6 +13,7 @@ ai-commands/
 │   ├── claude-commands.zsh           Defines claude-plan, claude-write, and related commands
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
 │   └── test_claude_runner.py         Tests the Claude Code runner
+├── mobile/                           Installs and opens the Android staging build in Orca
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output
@@ -27,6 +28,8 @@ ai-commands/
 When you run `claude-plan`, the shell wrapper starts the runner. The runner uses the ticket ID to get the plan paths from the plan store. It then sends the planning prompt to Claude Code. After approval, the workflow can start `claude-write` in Orca. An implementer subagent carries out the approved plan.
 
 See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
+
+To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](mobile/README.md).
 
 ## What Git tracks
 
@@ -81,4 +84,5 @@ The tests run offline.
 ```zsh
 python3.15 -m unittest discover -s claude-commands
 python3.15 -m unittest discover -s workflow
+python3.15 -m unittest discover -s mobile
 ```
