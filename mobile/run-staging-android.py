@@ -32,8 +32,7 @@ APK_CACHE = Path.home() / "Library/Caches/MoneyLion/android-staging"
 APK_CACHE_LIMIT = 3
 PACKAGE = "com.moneylion.beta"
 STAGING_ROUTE = "https://staging-mobile.moneylion.io"
-STAGING_AVD = "MoneyLion_Staging"
-DEFAULT_AVD = "Medium_Phone_API_37.0"
+DEFAULT_AVD = "MoneyLion_Staging"
 DEFAULT_WORKSPACE = Path.home() / "Documents/Projects/mobile-app"
 DEFAULT_SDK = Path.home() / "Library/Android/sdk"
 ORCA_BUNDLE_CLI = Path("/Applications/Orca.app/Contents/Resources/bin/orca")
@@ -487,19 +486,6 @@ def running_staging_emulators(adb, devices, *, skip_serial=None):
             yield emulator, build
 
 
-def choose_avd(adb, devices, avds, build, *, prefer_staging):
-    configured = [emulator for emulator in devices if emulator["name"] in avds]
-    running = list(running_staging_emulators(adb, configured))
-    if build is None and running:
-        return max(running, key=lambda entry: entry[1])[0]["name"]
-    for emulator, installed in running:
-        if installed == build:
-            return emulator["name"]
-    if STAGING_AVD in avds and (prefer_staging or DEFAULT_AVD not in avds):
-        return STAGING_AVD
-    return DEFAULT_AVD
-
-
 def print_emulator_builds(orca, workspace, sdk):
     devices = orca_emulator(orca, workspace, "devices", timeout=10)
     avds = set(run([sdk / "emulator/emulator", "-list-avds"], timeout=10).splitlines())
@@ -601,6 +587,9 @@ def launcher_command(workspace, *options):
 
 
 def print_install_help(workspace, adb, devices, serial, avd, build, installed):
+    if installed is not None:
+        print(f"To open build {installed} again on {avd}, run", file=sys.stderr)
+        print(f"  {launcher_command(workspace, '--installed', '--avd', avd)}", file=sys.stderr)
     for emulator, version in running_staging_emulators(adb, devices, skip_serial=serial):
         if version == build:
             name = emulator["name"]
@@ -608,10 +597,10 @@ def print_install_help(workspace, adb, devices, serial, avd, build, installed):
             print(f"  {launcher_command(workspace, '--build', str(build), '--avd', name)}", file=sys.stderr)
             break
     else:
-        print("Use --avd with a clean virtual device to install the selected build.", file=sys.stderr)
-    if installed is not None:
-        print(f"To open build {installed} again on {avd}, run", file=sys.stderr)
-        print(f"  {launcher_command(workspace, '--installed', '--avd', avd)}", file=sys.stderr)
+        print(
+            f"To install build {build} on {avd}, first uninstall MoneyLion in Android Settings. "
+            "This clears its local app data.", file=sys.stderr,
+        )
 
 
 def moneylion_is_open(activities):
@@ -649,7 +638,7 @@ def launch_installed(orca, workspace, device, serial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--avd", help="Choose an Android virtual device by name."
+        "--avd", default=DEFAULT_AVD, help="Choose an Android virtual device by name. The default is %(default)s."
     )
     parser.add_argument(
         "--workspace", type=Path, default=DEFAULT_WORKSPACE,
@@ -685,6 +674,8 @@ def main():
         sdk = find_sdk()
         adb = sdk / "platform-tools/adb"
         avds = run([sdk / "emulator/emulator", "-list-avds"]).splitlines()
+        if avd not in avds:
+            raise LauncherError(f"Android did not find {avd}. Use --avd with an existing device name.")
         with locked_launch(sdk) as verified_apks:
             devices = orca_emulator(orca, workspace, "devices")
             build = args.build
@@ -692,10 +683,6 @@ def main():
             if use_latest:
                 published = published_build()
                 build = published.number
-            if avd is None:
-                avd = choose_avd(adb, devices, avds, build, prefer_staging=use_latest or args.installed)
-            if avd not in avds:
-                raise LauncherError(f"Android did not find {avd}. Use --avd with an existing device name.")
 
             serial = attach_device(orca, workspace, avd, adb)
             device = [adb, "-s", serial]

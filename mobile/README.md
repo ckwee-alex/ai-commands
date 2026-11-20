@@ -23,7 +23,7 @@ The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/s
 
 4. In Orca, select **+ → Mobile Emulator**. If Orca asks for a device, select the AVD. Confirm that MoneyLion opens.
 
-The default workspace is `~/Documents/Projects/mobile-app`. Set `--workspace` or `--avd` to choose a different workspace or AVD.
+The default workspace is `~/Documents/Projects/mobile-app`. The launcher uses `MoneyLion_Staging` for every build option. Set `--workspace` or `--avd` to choose another workspace or AVD.
 
 ```sh
 ./mobile/run-staging-android.py --workspace "$HOME/work/mobile-app" --avd My_Android_Device
@@ -33,16 +33,16 @@ The default workspace is `~/Documents/Projects/mobile-app`. Set `--workspace` or
 
 The default mode selects the highest build number in the recent GitHub build details for `master`. A renewed link keeps the original build number.
 
-| Option | Build | AVD when you omit `--avd` |
-|---|---|---|
-| Default | Highest published build number | A running AVD with that build, then `MoneyLion_Staging`, then `Medium_Phone_API_37.0` |
-| `--build NUMBER` | The specified build | A running AVD with that build, then `Medium_Phone_API_37.0`, then `MoneyLion_Staging` |
-| `--installed` | The installed staging debug build | The running AVD with the highest installed build, then `MoneyLion_Staging`, then `Medium_Phone_API_37.0` |
+| Option | Build |
+|---|---|
+| Default | Highest published build number |
+| `--build NUMBER` | The specified build |
+| `--installed` | The installed staging debug build |
 
 To open a specific build, add `--build` and the build number.
 
 ```sh
-./mobile/run-staging-android.py --build 780
+./mobile/run-staging-android.py --build 784
 ```
 
 The launcher uses the installed app if it matches the selected build. If it needs an APK, it looks in the Mac cache before it downloads the file. The installed app and the cached APK stay available after the link expires. [Android staging builds on GitHub](https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml?query=branch%3Amaster)
@@ -71,7 +71,7 @@ The list shows installed builds, cached APK paths, and recent GitHub builds. It 
 
 ## Where to find the app and APKs
 
-- Android installs the app inside the AVD. On this Mac, `Medium_Phone_API_37.0` stores its virtual disk in `~/.android/avd/Medium_Phone.avd`. To see the APK path inside Android, run this command with the serial that the launcher prints.
+- Android installs the app inside the AVD. On this Mac, `MoneyLion_Staging` stores its virtual disk in `~/.android/avd/MoneyLion_Staging.avd`. To see the APK path inside Android, run this command with the serial that the launcher prints.
 
   ```sh
   "$HOME/Library/Android/sdk/platform-tools/adb" -s emulator-5554 \
@@ -86,8 +86,10 @@ The list shows installed builds, cached APK paths, and recent GitHub builds. It 
 - **Expired link or HTTP 403.** Check the link expiry with `--list-builds`. If you need to download the APK and it is still stored, use the original **Test** run URL in **Regenerate OTA install link** on `master`. When the workflow finishes, run the launcher again with `--build NUMBER`. [Regenerate OTA install link](https://github.com/MoneyLion/mobile-app/actions/workflows/regenerate-ota-link.yml)
 - **Orca cannot attach to the AVD.** Check that Orca is open and the AVD exists. If Android is still starting, wait for it to boot. Run the launcher again. [Orca Android guide](https://github.com/stablyai/orca/blob/main/skill-guides/orca-emulator-android.md)
 - **Orca reports a `scrcpy` certificate error.** The launcher downloads the official `scrcpy` 2.4 server, checks its SHA-256 hash, and tries again. When `curl` reports a certificate error, the launcher uses `/usr/local/gen-certs/gen-ca-bundle.crt` if the file exists. [scrcpy 2.4 release](https://github.com/Genymobile/scrcpy/releases/tag/v2.4)
-- **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`.** Android requires the same signing key for an in-place update. The launcher shows a command to reopen the installed build. If another running AVD has the requested build, it shows a command to open that AVD too. To install on a clean device, use `--avd` with its name. This keeps the app data on the original AVD. [Android signing guide](https://developer.android.com/studio/publish/app-signing#considerations)
-- **`INSTALL_FAILED_VERSION_DOWNGRADE`.** Use `--build` with `--avd` to open the older build on a clean device. This keeps the newer build and its data on the original device.
+- **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`.** Android requires the same signing key for an in-place update. Use the command the launcher prints to reopen the installed build. [Android signing guide](https://developer.android.com/studio/publish/app-signing#considerations)
+- **`INSTALL_FAILED_VERSION_DOWNGRADE`.** Android rejected an older build over the installed build. Use the command the launcher prints to reopen the installed build.
+
+To switch builds on the same AVD after either error, uninstall MoneyLion in Android Settings and run the launcher again. Uninstalling clears the app's local data. If you need to keep that data, use `--avd` to install on another device.
 
 ### MoneyLion cannot connect on the company network
 
