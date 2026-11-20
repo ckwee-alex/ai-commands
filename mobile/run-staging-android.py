@@ -3,7 +3,8 @@
 
 import argparse
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
 from html.parser import HTMLParser
@@ -12,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,7 @@ from zipfile import BadZipFile, ZipFile
 REPO = "MoneyLion/mobile-app"
 BRANCH = "master"
 ARTIFACT = "ota-links-android-test"
+REFRESH_WORKFLOW = "regenerate-ota-link.yml"
 APK_NAME = "app-beta-debug.apk"
 APK_CACHE = Path.home() / "Library/Caches/MoneyLion/android-staging"
 APK_CACHE_LIMIT = 3
@@ -45,6 +48,23 @@ SCRCPY_CACHE = Path.home() / "Library/Application Support/orca/scrcpy/scrcpy-ser
 
 class LauncherError(Exception):
     """Report an error that the user can act on."""
+
+
+class InstallConflict(LauncherError):
+    """Report when Android cannot update the installed app."""
+
+
+@dataclass(frozen=True)
+class PublishedBuild:
+    number: int
+    artifact_id: int
+    run_id: int
+    original_run_id: int
+    install_url: str = field(repr=False)
+    expires_at: datetime | None
+
+    def has_live_link(self, now):
+        return self.expires_at is not None and self.expires_at > now and is_ota_url(self.install_url)
 
 
 def run(command, *, cwd=None, timeout=60):
@@ -84,22 +104,22 @@ def find_sdk():
     raise LauncherError(f"Android SDK tools were not found. Check {DEFAULT_SDK} or ANDROID_HOME.")
 
 
-def available_artifacts():
-    pages = json.loads(run([
-        "gh", "api", "--hostname", "github.com", "--method", "GET", "--paginate",
-        "--slurp", f"repos/{REPO}/actions/artifacts", "-f", f"name={ARTIFACT}",
-        "-F", "per_page=100",
-    ]))
+def github_json(path, *args):
+    return json.loads(run([
+        "gh", "api", "--hostname", "github.com", "--method", "GET", f"repos/{REPO}/{path}", *args,
+    ], timeout=20))
+
+
+def github_entries(path, key, *filters):
+    pages = github_json(path, "--paginate", "--slurp", "-F", "per_page=100", *filters)
+    return (entry for page in pages for entry in page[key])
+
+
+def active_artifacts(path, *filters):
     now = datetime.now(timezone.utc)
-    available = []
-    for page in pages:
-        for artifact in page["artifacts"]:
-            workflow = artifact.get("workflow_run") or {}
-            if artifact["expired"] or workflow.get("head_branch") != BRANCH:
-                continue
-            if datetime.fromisoformat(artifact["expires_at"]) > now:
-                available.append(artifact)
-    return sorted(available, key=lambda artifact: artifact["created_at"], reverse=True)
+    for artifact in github_entries(path, "artifacts", *filters):
+        if not artifact["expired"] and datetime.fromisoformat(artifact["expires_at"]) > now:
+            yield artifact
 
 
 def is_ota_url(url):
@@ -117,38 +137,100 @@ class DebugApkLink(HTMLParser):
                 self.url = href
 
 
-def build_metadata(artifact):
+def read_published_build(artifact, run_id):
     artifact_id = int(artifact["id"])
     result = subprocess.run(
         ["gh", "api", "--hostname", "github.com", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip"],
-        timeout=60, check=True, capture_output=True,
+        timeout=20, check=True, capture_output=True,
     )
     with ZipFile(BytesIO(result.stdout)) as bundle:
         metadata = json.loads(bundle.read("ota-links.json"))
-    run_id = str(artifact["workflow_run"]["id"])
     if (
         metadata.get("platform") != "android"
         or metadata.get("build_type") != "test"
-        or str(metadata.get("run_id")) != run_id
+        or metadata.get("include_debug") is not True
     ):
-        raise LauncherError("This artifact does not describe an Android staging Test run.")
-    return metadata
+        return None
+    if str(metadata.get("run_id")) != str(run_id):
+        raise LauncherError(f"The Android build details do not match GitHub Actions run {run_id}.")
+    number = str(metadata.get("build_number"))
+    if not number.isdecimal() or int(number) < 1:
+        return None
+    expires_at = metadata.get("expires_at")
+    return PublishedBuild(
+        int(number), artifact_id, run_id, int(metadata.get("original_publish_run_id") or run_id),
+        metadata.get("install_url") or "", datetime.fromisoformat(expires_at) if expires_at else None,
+    )
+
+
+def original_builds():
+    for artifact in active_artifacts("actions/artifacts", "-f", f"name={ARTIFACT}"):
+        workflow = artifact.get("workflow_run") or {}
+        if workflow.get("head_branch") != BRANCH:
+            continue
+        build = read_published_build(artifact, workflow["id"])
+        if build is not None:
+            yield build
+
+
+def regenerated_builds(now):
+    # GitHub keeps the link details for one day. Include runs that started the day before.
+    since = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    runs = github_entries(
+        f"actions/workflows/{REFRESH_WORKFLOW}/runs", "workflow_runs",
+        "-f", f"branch={BRANCH}", "-f", f"created=>={since}",
+    )
+    for workflow in runs:
+        for artifact in active_artifacts(f"actions/runs/{workflow['id']}/artifacts"):
+            if not artifact["name"].startswith("ota-links-android-"):
+                continue
+            build = read_published_build(artifact, workflow["id"])
+            if build is None:
+                continue
+            original = github_json(f"actions/runs/{build.original_run_id}")
+            if (
+                original["head_branch"] == BRANCH and original["path"] == ".github/workflows/test.yml"
+                and original["run_number"] == build.number
+            ):
+                yield build
+
+
+def published_builds():
+    if not shutil.which("gh"):
+        raise LauncherError("Install GitHub CLI (gh) and sign in to check for published builds.")
+    now = datetime.now(timezone.utc)
+    candidates = sorted(
+        [*original_builds(), *regenerated_builds(now)],
+        key=lambda build: (build.number, build.has_live_link(now), build.artifact_id), reverse=True,
+    )
+    builds = {}
+    for build in candidates:
+        builds.setdefault(build.number, build)
+    return list(builds.values())
+
+
+def run_url(run_id):
+    return f"https://github.com/{REPO}/actions/runs/{run_id}"
+
+
+def refresh_link_help(run_id=None):
+    source = run_url(run_id) if run_id else "the original Test run URL"
+    return (
+        f"If the APK is still stored, use {source} in Regenerate OTA install link. "
+        f"https://github.com/{REPO}/actions/workflows/{REFRESH_WORKFLOW}"
+    )
 
 
 def published_build(build=None):
-    if not shutil.which("gh"):
-        raise LauncherError("Install GitHub CLI (gh) and sign in to check for published builds.")
-    for artifact in available_artifacts():
-        metadata = build_metadata(artifact)
-        if metadata.get("include_debug") is not True:
-            continue
-        if build is None or int(metadata["build_number"]) == build:
-            run_id = artifact["workflow_run"]["id"]
-            print(f"GitHub Actions run https://github.com/{REPO}/actions/runs/{run_id}", flush=True)
-            return artifact, metadata
-    if build is not None:
-        raise LauncherError(f"Build {build} is unavailable. Choose an installed, cached, or published build.")
-    raise LauncherError(f"No active Android debug download for {BRANCH}. Use --installed or choose a cached build.")
+    for candidate in published_builds():
+        if build is None or candidate.number == build:
+            print(f"GitHub Actions run {run_url(candidate.run_id)}", flush=True)
+            return candidate
+    missing = "the latest build" if build is None else f"build {build}"
+    raise LauncherError(
+        f"GitHub has no recent Android staging debug details for {missing}. "
+        f"Use --list-builds to see the local builds. {refresh_link_help()}"
+    )
 
 
 def usable_cached_apk(apk, build, sdk):
@@ -156,7 +238,7 @@ def usable_cached_apk(apk, build, sdk):
         return False
     try:
         verify_apk(apk, build, sdk)
-    except (BadZipFile, LauncherError):
+    except (BadZipFile, LauncherError, subprocess.CalledProcessError):
         return False
     print(f"Using the cached APK for build {build}.", flush=True)
     return True
@@ -184,28 +266,39 @@ def find_cached_build(build, sdk):
     return None
 
 
-def prune_apk_cache(sdk):
-    build_dirs = [
-        folder for folder in APK_CACHE.iterdir()
+def cached_build_dirs():
+    return [
+        folder for folder in APK_CACHE.glob("*")
         if re.fullmatch(r"[0-9]+", folder.name) and not folder.is_symlink() and folder.is_dir()
     ]
-    entries = []
-    for folder in build_dirs:
-        entries.extend((int(folder.name), artifact_id, apk) for artifact_id, apk in cached_apks(folder))
 
+
+def cached_build_entries(sdk, build_dirs, *, verified_apks=None):
+    verified_apks = verified_apks or {}
+    entries = [
+        (int(folder.name), artifact_id, apk)
+        for folder in build_dirs
+        for artifact_id, apk in cached_apks(folder)
+    ]
     old_files = cached_apks(APK_CACHE)
-    tools = android_build_tools(sdk) if old_files else None
+    tools = android_build_tools(sdk) if old_files and sdk is not None else None
     for artifact_id, apk in old_files:
-        build = None
-        if tools is not None:
+        build = verified_apks.get(apk)
+        if build is None and tools is not None:
             try:
                 build = apk_build_number(apk, tools)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 pass
         entries.append((build or 0, artifact_id, apk))
+    return sorted(
+        entries, key=lambda entry: (entry[0], entry[2] in verified_apks, entry[1]), reverse=True,
+    )
 
+
+def prune_apk_cache(sdk, *, verified_apks=None):
+    build_dirs = cached_build_dirs()
     kept = set()
-    for build, artifact_id, apk in sorted(entries, key=lambda entry: entry[:2], reverse=True):
+    for build, artifact_id, apk in cached_build_entries(sdk, build_dirs, verified_apks=verified_apks):
         key = ("build", build) if build else ("artifact", artifact_id)
         if key in kept or len(kept) == APK_CACHE_LIMIT:
             apk.unlink(missing_ok=True)
@@ -222,36 +315,37 @@ def locked_launch(sdk):
     with (APK_CACHE / ".lock").open("a") as lock:
         # Run one launch at a time so two runs cannot stop each other's emulators.
         fcntl.flock(lock, fcntl.LOCK_EX)
+        verified_apks = {}
         try:
-            yield
+            yield verified_apks
         finally:
             try:
-                prune_apk_cache(sdk)
+                prune_apk_cache(sdk, verified_apks=verified_apks)
             except OSError as error:
                 print(f"Could not clean the APK cache. {error}", file=sys.stderr)
 
 
-def cached_apk(artifact, metadata, sdk):
-    build = int(metadata["build_number"])
-    cache_dir = APK_CACHE / str(build)
-    name = f"{int(artifact['id'])}-{APK_NAME}"
-    for cached in (cache_dir / name, APK_CACHE / name):
-        if usable_cached_apk(cached, build, sdk):
-            return cached
+def apk_for_build(build, sdk, published=None):
+    cached = find_cached_build(build, sdk)
+    if cached is not None:
+        return cached
+    return download_apk(published or published_build(build), sdk)
 
-    expires_at = metadata.get("expires_at")
-    if not expires_at or datetime.fromisoformat(expires_at) <= datetime.now(timezone.utc):
-        raise LauncherError("The signed install link has expired. Use a newer Test run when it is available.")
-    if not is_ota_url(metadata["install_url"]):
-        raise LauncherError(f"The signed install page must use {OTA_HOST} over HTTPS.")
 
-    print(f"Downloading MoneyLion staging debug build {build}.", flush=True)
+def download_apk(build, sdk):
+    if not build.has_live_link(datetime.now(timezone.utc)):
+        raise LauncherError(
+            f"Build {build.number} has no active download link. {refresh_link_help(build.original_run_id)}"
+        )
+
+    print(f"Downloading MoneyLion staging debug build {build.number}.", flush=True)
+    cache_dir = APK_CACHE / str(build.number)
     cache_dir.mkdir(exist_ok=True)
-    cached = cache_dir / name
+    cached = cache_dir / f"{build.artifact_id}-{APK_NAME}"
     with tempfile.TemporaryDirectory(prefix="download-", dir=cache_dir) as temporary:
         folder = Path(temporary)
         page = folder / "install.html"
-        download(metadata["install_url"], page, timeout=30)
+        download(build.install_url, page, timeout=30)
         parser = DebugApkLink()
         parser.feed(page.read_text(encoding="utf-8"))
         if not parser.url:
@@ -260,7 +354,7 @@ def cached_apk(artifact, metadata, sdk):
         apk = folder / APK_NAME
         download(parser.url, apk, timeout=600)
         print(f"Downloaded {apk.stat().st_size // (1024 * 1024)} MiB.", flush=True)
-        verify_apk(apk, build, sdk)
+        verify_apk(apk, build.number, sdk)
         apk.replace(cached)
     return cached
 
@@ -295,7 +389,7 @@ def verify_apk(apk, build, sdk):
     if apk_build_number(apk, tools) != build:
         raise LauncherError(f"The APK is not the expected debuggable {PACKAGE} build {build}.")
     run([tools / "apksigner", "verify", apk], timeout=90)
-    print("Verified the APK package, build number, and signature.", flush=True)
+    print("Verified the APK package, build number, and file signature.", flush=True)
 
 
 def cache_scrcpy():
@@ -371,13 +465,18 @@ def installed_staging_debug_build(device):
     return int(version[1])
 
 
+def booted_android_emulators(devices):
+    return (
+        device for device in devices
+        if device["backend"] == "android" and device["state"] == "booted"
+        and re.fullmatch(r"emulator-\d+", device["id"])
+    )
+
+
 def running_staging_emulators(adb, devices, *, skip_serial=None):
-    for emulator in devices:
+    for emulator in booted_android_emulators(devices):
         serial = emulator["id"]
-        if (
-            emulator["backend"] != "android" or emulator["state"] != "booted"
-            or serial == skip_serial or not re.fullmatch(r"emulator-\d+", serial)
-        ):
+        if serial == skip_serial:
             continue
         try:
             build = installed_staging_debug_build([adb, "-s", serial])
@@ -388,11 +487,73 @@ def running_staging_emulators(adb, devices, *, skip_serial=None):
             yield emulator, build
 
 
-def latest_build_avd(adb, devices, avds, build):
-    for emulator, installed in running_staging_emulators(adb, devices):
-        if installed == build and emulator["name"] in avds:
+def choose_avd(adb, devices, avds, build, *, prefer_staging):
+    configured = [emulator for emulator in devices if emulator["name"] in avds]
+    running = list(running_staging_emulators(adb, configured))
+    if build is None and running:
+        return max(running, key=lambda entry: entry[1])[0]["name"]
+    for emulator, installed in running:
+        if installed == build:
             return emulator["name"]
-    return STAGING_AVD if STAGING_AVD in avds else DEFAULT_AVD
+    if STAGING_AVD in avds and (prefer_staging or DEFAULT_AVD not in avds):
+        return STAGING_AVD
+    return DEFAULT_AVD
+
+
+def print_emulator_builds(orca, workspace, sdk):
+    devices = orca_emulator(orca, workspace, "devices", timeout=10)
+    avds = set(run([sdk / "emulator/emulator", "-list-avds"], timeout=10).splitlines())
+    installed = {emulator["id"]: build for emulator, build in running_staging_emulators(
+        sdk / "platform-tools/adb", devices,
+    )}
+    running = list(booted_android_emulators(devices))
+    if not avds and not running:
+        print("  No Android emulators found.")
+    for emulator in running:
+        name, serial = emulator["name"], emulator["id"]
+        avds.discard(name)
+        build = installed.get(serial)
+        version = f", staging debug build {build}" if build is not None else ""
+        print(f"  {name} ({serial})  running{version}")
+    for avd in sorted(avds):
+        print(f"  {avd}  stopped")
+
+
+def list_builds(orca, workspace):
+    print("Android emulators")
+    sdk = None
+    try:
+        sdk = find_sdk()
+        print_emulator_builds(orca, workspace, sdk)
+    except (LauncherError, OSError, subprocess.SubprocessError) as error:
+        print(f"  Emulator status unavailable. {error}")
+
+    print("\nCached APKs")
+    cached = cached_build_entries(sdk, cached_build_dirs())
+    if not cached:
+        print(f"  No cached APKs in {APK_CACHE}.")
+    for build, _, apk in cached:
+        label = f"Build {build}" if build else "Unknown build"
+        print(f"  {label}  {apk}")
+
+    print("\nGitHub staging debug builds", flush=True)
+    try:
+        published = published_builds()
+    except (LauncherError, BadZipFile, OSError, subprocess.SubprocessError, KeyError, ValueError):
+        print("  GitHub builds unavailable. Check your connection and run gh auth status.")
+        return
+    if not published:
+        print("  No recent build details found.")
+    now = datetime.now(timezone.utc)
+    for build in published:
+        link = "no available link"
+        if build.expires_at is not None:
+            expiry = build.expires_at.astimezone(timezone.utc)
+            if build.has_live_link(now):
+                link = f"link expires {expiry:%Y-%m-%d %H:%M UTC}"
+            elif expiry <= now:
+                link = f"link expired {expiry:%Y-%m-%d %H:%M UTC}"
+        print(f"  Build {build.number}  {link}  {run_url(build.run_id)}")
 
 
 def stop_other_staging_emulators(orca, workspace, adb, serial, build):
@@ -402,9 +563,11 @@ def stop_other_staging_emulators(orca, workspace, adb, serial, build):
         if installed > build:
             continue
         name = emulator["name"]
+        other_serial = emulator["id"]
         try:
-            orca_emulator(orca, workspace, "shutdown", "--device", emulator["id"])
-        except (LauncherError, OSError, subprocess.TimeoutExpired) as error:
+            orca_emulator(orca, workspace, "shutdown", "--device", other_serial)
+            run([adb, "-s", other_serial, "wait-for-disconnect"], timeout=30)
+        except (LauncherError, OSError, subprocess.SubprocessError) as error:
             print(f"Could not stop {name}. {error}", file=sys.stderr)
             stopped_all = False
         else:
@@ -424,12 +587,46 @@ def install_apk(device, serial, apk, build, installed):
             reason = "This build number is lower than the installed build number."
         else:
             raise
-        hint = "Use --avd with a clean virtual device to install the selected build."
-        if installed is not None:
-            hint = f"Run with --installed to open build {installed}. {hint}"
-        raise LauncherError(f"Android rejected build {build}. {reason} {hint}") from error
+        current = f" over build {installed}" if installed is not None else ""
+        raise InstallConflict(f"Android cannot install build {build}{current}. {reason}") from error
     if installed_staging_debug_build(device) != build:
         raise LauncherError(f"Android did not report the expected staging debug build {build}.")
+
+
+def launcher_command(workspace, *options):
+    command = [str(Path(__file__).resolve()), *options]
+    if workspace != DEFAULT_WORKSPACE:
+        command.extend(("--workspace", str(workspace)))
+    return shlex.join(command)
+
+
+def print_install_help(workspace, adb, devices, serial, avd, build, installed):
+    for emulator, version in running_staging_emulators(adb, devices, skip_serial=serial):
+        if version == build:
+            name = emulator["name"]
+            print(f"Build {build} is already installed on {name}. Run", file=sys.stderr)
+            print(f"  {launcher_command(workspace, '--build', str(build), '--avd', name)}", file=sys.stderr)
+            break
+    else:
+        print("Use --avd with a clean virtual device to install the selected build.", file=sys.stderr)
+    if installed is not None:
+        print(f"To open build {installed} again on {avd}, run", file=sys.stderr)
+        print(f"  {launcher_command(workspace, '--installed', '--avd', avd)}", file=sys.stderr)
+
+
+def moneylion_is_open(activities):
+    resumed = re.findall(r"(?:topResumedActivity|mResumedActivity)=([^\n]+)", activities)
+    for activity in resumed:
+        if f" {PACKAGE}/" in activity:
+            return True
+        # The sign-in page can open in a browser tab in the MoneyLion task.
+        task = re.search(r" t(\d+)\b", activity)
+        if task and re.search(
+            rf"^\s*\* Task\{{[^\n]* #{task[1]} [^\n]*\bA=(?:\d+:)?{re.escape(PACKAGE)}(?=\s|\}})",
+            activities, re.M,
+        ):
+            return True
+    return False
 
 
 def launch_installed(orca, workspace, device, serial):
@@ -443,7 +640,7 @@ def launch_installed(orca, workspace, device, serial):
     orca_emulator(orca, workspace, "launch", PACKAGE, "--device", serial, "--activity", activity[1])
     for _ in range(15):
         activities = run([*device, "shell", "dumpsys", "activity", "activities"], timeout=10)
-        if re.search(rf"(?:topResumedActivity|mResumedActivity)=.*{re.escape(PACKAGE)}/", activities):
+        if moneylion_is_open(activities):
             return
         time.sleep(1)
     raise LauncherError("Open MoneyLion in the emulator to finish launching it.")
@@ -465,32 +662,38 @@ def main():
     selection.add_argument(
         "--build", type=int, metavar="NUMBER", help="Open this build number. The default is the latest published build.",
     )
+    selection.add_argument(
+        "--list-builds", action="store_true", help="Show running emulators, cached APKs, and download links.",
+    )
     args = parser.parse_args()
     if args.build is not None and args.build < 1:
         parser.error("--build needs a positive build number")
     workspace = args.workspace.expanduser().resolve()
-    avd = args.avd or DEFAULT_AVD
+    avd = args.avd
     use_latest = args.build is None and not args.installed
     stopped_all = True
 
     try:
         if sys.platform != "darwin":
             raise LauncherError("This launcher uses the macOS Android SDK and Orca.")
+        orca = os.getenv("ORCA_CLI_COMMAND") or (str(ORCA_BUNDLE_CLI) if ORCA_BUNDLE_CLI.is_file() else "orca")
+        if args.list_builds:
+            list_builds(orca, workspace)
+            return 0
         if not workspace.is_dir():
             raise LauncherError(f"Workspace folder not found at {workspace}. Set --workspace to the mobile-app folder.")
-        orca = os.getenv("ORCA_CLI_COMMAND") or (str(ORCA_BUNDLE_CLI) if ORCA_BUNDLE_CLI.is_file() else "orca")
         sdk = find_sdk()
         adb = sdk / "platform-tools/adb"
         avds = run([sdk / "emulator/emulator", "-list-avds"]).splitlines()
-        with locked_launch(sdk):
+        with locked_launch(sdk) as verified_apks:
             devices = orca_emulator(orca, workspace, "devices")
             build = args.build
-            artifact = metadata = None
+            published = None
             if use_latest:
-                artifact, metadata = published_build()
-                build = int(metadata["build_number"])
-                if args.avd is None:
-                    avd = latest_build_avd(adb, devices, avds, build)
+                published = published_build()
+                build = published.number
+            if avd is None:
+                avd = choose_avd(adb, devices, avds, build, prefer_staging=use_latest or args.installed)
             if avd not in avds:
                 raise LauncherError(f"Android did not find {avd}. Use --avd with an existing device name.")
 
@@ -506,11 +709,8 @@ def main():
             if installed == build:
                 print(f"Using installed staging debug build {build} on {serial}.", flush=True)
             else:
-                apk = find_cached_build(build, sdk) if args.build is not None else None
-                if apk is None:
-                    if artifact is None:
-                        artifact, metadata = published_build(build)
-                    apk = cached_apk(artifact, metadata, sdk)
+                apk = apk_for_build(build, sdk, published)
+                verified_apks[apk] = build
                 install_apk(device, serial, apk, build, installed)
             launch_installed(orca, workspace, device, serial)
             if use_latest:
@@ -519,6 +719,10 @@ def main():
                 except (LauncherError, OSError, subprocess.TimeoutExpired) as error:
                     print(f"Could not check the other running emulators. {error}", file=sys.stderr)
                     stopped_all = False
+    except InstallConflict as error:
+        print(f"Could not update MoneyLion on {avd}. {error}", file=sys.stderr)
+        print_install_help(workspace, adb, devices, serial, avd, build, installed)
+        return 1
     except subprocess.CalledProcessError as error:
         tool = Path(error.cmd[0]).name
         detail = error.stderr or (error.stdout if isinstance(error.stdout, str) else "")

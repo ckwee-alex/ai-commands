@@ -29,7 +29,7 @@ When you run `claude-plan`, the shell wrapper starts the runner. The runner uses
 
 See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
-To run the MoneyLion staging build on Android, follow the [Android launcher guide](mobile/README.md).
+To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](mobile/README.md).
 
 ## What Git tracks
 
@@ -84,4 +84,5 @@ The tests run offline.
 ```zsh
 python3.15 -m unittest discover -s claude-commands
 python3.15 -m unittest discover -s workflow
+python3.15 -m unittest discover -s mobile
 ```
