@@ -23,7 +23,7 @@ The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/s
 
 4. In Orca, select **+ → Mobile Emulator**. If Orca asks for a device, select the AVD. Confirm that MoneyLion opens.
 
-The default workspace is `~/Documents/Projects/mobile-app`. The default AVD is `Medium_Phone_API_37.0`. To use a different workspace or AVD, set `--workspace` or `--avd`.
+The default workspace is `~/Documents/Projects/mobile-app`. Set `--workspace` or `--avd` to choose a different workspace or AVD.
 
 ```sh
 ./mobile/run-staging-android.py --workspace "$HOME/work/mobile-app" --avd My_Android_Device
@@ -33,7 +33,9 @@ The default workspace is `~/Documents/Projects/mobile-app`. The default AVD is `
 
 Run the launcher without `--build` or `--installed` to use the newest published Android debug build on `master`. The launcher checks GitHub first. It opens the installed app if the build number and staging debug settings match.
 
-To choose a build, add `--build` and the build number.
+For the newest build, the launcher first looks for a running AVD with that build. Otherwise it uses `MoneyLion_Staging` if it exists, or `Medium_Phone_API_37.0`.
+
+To choose a build, add `--build` and the build number. The default AVD for `--build` and `--installed` is `Medium_Phone_API_37.0`.
 
 ```sh
 ./mobile/run-staging-android.py --build 780
@@ -51,7 +53,9 @@ When the launcher uses a published build, it prints the GitHub Actions run link.
 
 The launcher checks the APK for an Android manifest and ARM64 libraries. When SDK Build-Tools provides `aapt` and `apksigner`, the launcher checks the package, build number, debug flag, and signature. The `apksigner` command requires Java.
 
-The launcher checks that `com.moneylion.beta` opens in the foreground. It leaves the emulator running. Use a staging test account to sign in.
+The launcher asks Android for the first screen of `com.moneylion.beta`. It opens that screen in Orca and checks that the app is in front. Use a staging test account to sign in.
+
+When the launcher picks the newest build, it shuts down other emulators running the same or an older MoneyLion staging debug build. It does this after MoneyLion opens. Each emulator keeps its app data when it shuts down.
 
 ## Where to find the app and APKs
 

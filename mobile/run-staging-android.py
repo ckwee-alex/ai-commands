@@ -29,6 +29,7 @@ APK_CACHE = Path.home() / "Library/Caches/MoneyLion/android-staging"
 APK_CACHE_LIMIT = 3
 PACKAGE = "com.moneylion.beta"
 STAGING_ROUTE = "https://staging-mobile.moneylion.io"
+STAGING_AVD = "MoneyLion_Staging"
 DEFAULT_AVD = "Medium_Phone_API_37.0"
 DEFAULT_WORKSPACE = Path.home() / "Documents/Projects/mobile-app"
 DEFAULT_SDK = Path.home() / "Library/Android/sdk"
@@ -216,10 +217,10 @@ def prune_apk_cache(sdk):
 
 
 @contextmanager
-def locked_apk_cache(sdk):
+def locked_launch(sdk):
     APK_CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (APK_CACHE / ".lock").open("a") as lock:
-        # Keep the lock until Android finishes reading the APK.
+        # Run one launch at a time so two runs cannot stop each other's emulators.
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             yield
@@ -370,6 +371,47 @@ def installed_staging_debug_build(device):
     return int(version[1])
 
 
+def running_staging_emulators(adb, devices, *, skip_serial=None):
+    for emulator in devices:
+        serial = emulator["id"]
+        if (
+            emulator["backend"] != "android" or emulator["state"] != "booted"
+            or serial == skip_serial or not re.fullmatch(r"emulator-\d+", serial)
+        ):
+            continue
+        try:
+            build = installed_staging_debug_build([adb, "-s", serial])
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            print(f"Could not check the staging build on {emulator['name']}.", file=sys.stderr)
+            continue
+        if build is not None:
+            yield emulator, build
+
+
+def latest_build_avd(adb, devices, avds, build):
+    for emulator, installed in running_staging_emulators(adb, devices):
+        if installed == build and emulator["name"] in avds:
+            return emulator["name"]
+    return STAGING_AVD if STAGING_AVD in avds else DEFAULT_AVD
+
+
+def stop_other_staging_emulators(orca, workspace, adb, serial, build):
+    devices = orca_emulator(orca, workspace, "devices")
+    stopped_all = True
+    for emulator, installed in running_staging_emulators(adb, devices, skip_serial=serial):
+        if installed > build:
+            continue
+        name = emulator["name"]
+        try:
+            orca_emulator(orca, workspace, "shutdown", "--device", emulator["id"])
+        except (LauncherError, OSError, subprocess.TimeoutExpired) as error:
+            print(f"Could not stop {name}. {error}", file=sys.stderr)
+            stopped_all = False
+        else:
+            print(f"Stopped {name} with build {installed}. Its app data is saved.", flush=True)
+    return stopped_all
+
+
 def install_apk(device, serial, apk, build, installed):
     print(f"Installing build {build} on {serial}.", flush=True)
     try:
@@ -391,7 +433,14 @@ def install_apk(device, serial, apk, build, installed):
 
 
 def launch_installed(orca, workspace, device, serial):
-    orca_emulator(orca, workspace, "launch", PACKAGE, "--device", serial)
+    activity_output = run([
+        *device, "shell", "cmd", "package", "resolve-activity", "--brief", "--user", "current",
+        "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
+    ])
+    activity = re.search(rf"^{re.escape(PACKAGE)}/([A-Za-z0-9_.$]+)$", activity_output, re.M)
+    if activity is None:
+        raise LauncherError("Android could not find the MoneyLion launch activity.")
+    orca_emulator(orca, workspace, "launch", PACKAGE, "--device", serial, "--activity", activity[1])
     for _ in range(15):
         activities = run([*device, "shell", "dumpsys", "activity", "activities"], timeout=10)
         if re.search(rf"(?:topResumedActivity|mResumedActivity)=.*{re.escape(PACKAGE)}/", activities):
@@ -403,7 +452,7 @@ def launch_installed(orca, workspace, device, serial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--avd", default=DEFAULT_AVD, help="Android virtual device name. The default is %(default)s."
+        "--avd", help="Choose an Android virtual device by name."
     )
     parser.add_argument(
         "--workspace", type=Path, default=DEFAULT_WORKSPACE,
@@ -420,6 +469,9 @@ def main():
     if args.build is not None and args.build < 1:
         parser.error("--build needs a positive build number")
     workspace = args.workspace.expanduser().resolve()
+    avd = args.avd or DEFAULT_AVD
+    use_latest = args.build is None and not args.installed
+    stopped_all = True
 
     try:
         if sys.platform != "darwin":
@@ -429,38 +481,44 @@ def main():
         orca = os.getenv("ORCA_CLI_COMMAND") or (str(ORCA_BUNDLE_CLI) if ORCA_BUNDLE_CLI.is_file() else "orca")
         sdk = find_sdk()
         adb = sdk / "platform-tools/adb"
-        if args.avd not in run([sdk / "emulator/emulator", "-list-avds"]).splitlines():
-            raise LauncherError(f"Android did not find {args.avd}. Use --avd with an existing device name.")
-        orca_emulator(orca, workspace, "devices")
+        avds = run([sdk / "emulator/emulator", "-list-avds"]).splitlines()
+        with locked_launch(sdk):
+            devices = orca_emulator(orca, workspace, "devices")
+            build = args.build
+            artifact = metadata = None
+            if use_latest:
+                artifact, metadata = published_build()
+                build = int(metadata["build_number"])
+                if args.avd is None:
+                    avd = latest_build_avd(adb, devices, avds, build)
+            if avd not in avds:
+                raise LauncherError(f"Android did not find {avd}. Use --avd with an existing device name.")
 
-        build = args.build
-        artifact = metadata = None
-        if not args.installed and build is None:
-            artifact, metadata = published_build()
-            build = int(metadata["build_number"])
-
-        serial = attach_device(orca, workspace, args.avd, adb)
-        device = [adb, "-s", serial]
-        installed = installed_staging_debug_build(device)
-        if args.installed:
-            if installed is None:
-                raise LauncherError(
-                    "The AVD has no hosted staging debug build. Run the launcher without --installed."
-                )
-            build = installed
-        needs_apk = installed != build
-        if not needs_apk:
-            print(f"Using installed staging debug build {build} on {serial}.", flush=True)
-        if needs_apk or APK_CACHE.is_dir():
-            with locked_apk_cache(sdk):
-                if needs_apk:
-                    apk = find_cached_build(build, sdk) if args.build is not None else None
-                    if apk is None:
-                        if artifact is None:
-                            artifact, metadata = published_build(build)
-                        apk = cached_apk(artifact, metadata, sdk)
-                    install_apk(device, serial, apk, build, installed)
-        launch_installed(orca, workspace, device, serial)
+            serial = attach_device(orca, workspace, avd, adb)
+            device = [adb, "-s", serial]
+            installed = installed_staging_debug_build(device)
+            if args.installed:
+                if installed is None:
+                    raise LauncherError(
+                        "The AVD has no hosted staging debug build. Run the launcher without --installed."
+                    )
+                build = installed
+            if installed == build:
+                print(f"Using installed staging debug build {build} on {serial}.", flush=True)
+            else:
+                apk = find_cached_build(build, sdk) if args.build is not None else None
+                if apk is None:
+                    if artifact is None:
+                        artifact, metadata = published_build(build)
+                    apk = cached_apk(artifact, metadata, sdk)
+                install_apk(device, serial, apk, build, installed)
+            launch_installed(orca, workspace, device, serial)
+            if use_latest:
+                try:
+                    stopped_all = stop_other_staging_emulators(orca, workspace, adb, serial, build)
+                except (LauncherError, OSError, subprocess.TimeoutExpired) as error:
+                    print(f"Could not check the other running emulators. {error}", file=sys.stderr)
+                    stopped_all = False
     except subprocess.CalledProcessError as error:
         tool = Path(error.cmd[0]).name
         detail = error.stderr or (error.stdout if isinstance(error.stdout, str) else "")
@@ -478,8 +536,8 @@ def main():
         print("Stopped by the user.", file=sys.stderr)
         return 130
 
-    print(f"Build {build} is open on {args.avd}. In Orca, use + → Mobile Emulator to view it.")
-    return 0
+    print(f"Build {build} is open on {avd}. In Orca, use + → Mobile Emulator to view it.")
+    return 0 if stopped_all else 1
 
 
 if __name__ == "__main__":
