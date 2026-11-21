@@ -42,7 +42,7 @@ Use the [Credit Builder Loan entry-point map](mobile-loan-entry-points.md) and t
 
 ## Add images
 
-- If a journey requires a different account state, find a matching QA fixture. Run it for a fresh staging account. Confirm the account state, Split treatment, and feed conditions before you capture the screen.
+- If you need a fresh staging CB+ member with no active loan, use the [loan test data MCP server](../loan-test-data/README.md). If the server cannot supply the requested state, run a matching QA fixture. Confirm the account state, Split treatment, and feed conditions before you capture the screen.
 - Use the account's assigned Split treatment. Keep the shared Split Admin API key outside this workflow. Use the built-in test feed if the screen requires it.
 - On the Android staging emulator, select **Phone**. Enter the approved QA verification code. Set and confirm the QA passcode if prompted. Select **Allow** at the notification prompt. If the emulator shows **Your session has expired**, enter the QA passcode again.
 - Verify the action and the next screen. Follow a request trace for background calls. Use focused app tests for failures, delays, and states that staging cannot supply.

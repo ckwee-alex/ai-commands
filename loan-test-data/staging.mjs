@@ -1,0 +1,112 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { OperationError } from './workflow.mjs';
+
+const exec = promisify(execFile);
+const services = {
+  auth: 'auth-api', user: 'user', lifecycle: 'lifecycleapi', mfa: 'mfaapi',
+  bv: 'bv3api', bve: 'bvenrichmentapi-ai', bankInfo: 'bvenrichmentinfoapi-ai',
+  plus: 'plusapi', investment: 'investment-account-management',
+  subscription: 'subscriptionapi', cbplus: 'cbplus-api', loan: 'loan-api',
+};
+const secretId = 'staging-qa-ml-karateAPI-automated-test';
+
+export function stagingTransport(fixtures, fetchRequest = fetch) {
+  return async (service, method, path, options = {}) => {
+    if (!Object.hasOwn(services, service) || !path.startsWith('/') || path.startsWith('//')) {
+      throw new OperationError('invalid_endpoint', 'The operation has no staging endpoint.');
+    }
+    const origin = new URL('https://staging-' + services[service] + '.moneylion.io');
+    const url = new URL(path, origin);
+    if (url.origin !== origin.origin) {
+      throw new OperationError('invalid_endpoint', 'The operation has no staging endpoint.');
+    }
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      url.searchParams.set(key, String(value));
+    }
+    const headers = { accept: 'application/json', ...options.headers };
+    if (service === 'bv') {
+      headers['BV3-API-KEY'] = fixtures.bvKey;
+      headers['BV3-API-SECRET'] = fixtures.bvSecret;
+    }
+    if (service === 'bankInfo') headers.Authorization = fixtures.bveKey;
+    if (options.body !== undefined) headers['content-type'] = 'application/json';
+
+    try {
+      const timeout = AbortSignal.timeout(25_000);
+      const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+      const response = await fetchRequest(url, {
+        method, headers, redirect: 'error', signal, body: JSON.stringify(options.body),
+      });
+      if (response.status !== (options.status ?? 200)) {
+        throw new OperationError('http_error', service + ' returned HTTP ' + response.status + '.');
+      }
+      const body = await response.text();
+      return body ? JSON.parse(body) : null;
+    } catch (error) {
+      if (error instanceof OperationError) throw error;
+      throw new OperationError('request_failed',
+        method === 'GET' ? 'The staging read failed.' : 'The staging write could not be confirmed. Inspect its effect before creating another account.');
+    }
+  };
+}
+
+async function readStagingSecret() {
+  const profile = process.env.AWS_PROFILE;
+  const profileArgs = profile ? ['--profile', profile] : [];
+  const args = [
+    'secretsmanager', 'get-secret-value', '--secret-id', secretId,
+    '--query', 'SecretString', '--output', 'text', '--no-cli-pager',
+  ];
+  const direct = { timeout: 20_000 };
+  try {
+    const { stdout } = await exec('aws', [...profileArgs, ...args], direct);
+    return JSON.parse(stdout);
+  } catch (error) {
+    if (!error.stderr?.includes('AccessDeniedException')) throw error;
+  }
+
+  const { stdout } = await exec('aws', [
+    ...profileArgs, 'sts', 'assume-role', '--role-arn',
+    'arn:aws:iam::264207711414:role/staging-ml-karateAPI-automated-test',
+    '--role-session-name', 'loan-test-data', '--query', 'Credentials',
+    '--output', 'json', '--no-cli-pager',
+  ], direct);
+  const credentials = JSON.parse(stdout);
+  const { stdout: secret } = await exec('aws', args, {
+    ...direct,
+    env: {
+      ...process.env,
+      AWS_ACCESS_KEY_ID: credentials.AccessKeyId,
+      AWS_SECRET_ACCESS_KEY: credentials.SecretAccessKey,
+      AWS_SESSION_TOKEN: credentials.SessionToken,
+    },
+  });
+  return JSON.parse(secret);
+}
+
+export async function connectStaging() {
+  const phone = process.env.LOAN_QA_PHONE;
+  const verificationCode = process.env.LOAN_QA_PHONE_CODE;
+  const emailDomain = process.env.LOAN_QA_EMAIL_DOMAIN;
+  if (!/^\d{10}$/.test(phone ?? '') || !/^\d{4,8}$/.test(verificationCode ?? '') ||
+      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(emailDomain ?? '')) {
+    throw new OperationError('staging_setup', 'Set the approved staging phone, phone code, and QA email domain.');
+  }
+
+  let secret;
+  try {
+    secret = await readStagingSecret();
+    for (const key of ['stagingauthclientid', 'stagingbv3apikey', 'stagingbv3apisecret', 'stagingbveapikey']) {
+      if (typeof secret?.[key] !== 'string' || !secret[key]) throw new Error('Missing key');
+    }
+  } catch {
+    throw new OperationError('staging_credentials', 'Could not load the staging credentials. Check the active staging AWS role and region.');
+  }
+
+  const fixtures = {
+    phone, verificationCode, emailDomain,
+    authClientId: secret.stagingauthclientid, bvKey: secret.stagingbv3apikey, bvSecret: secret.stagingbv3apisecret, bveKey: secret.stagingbveapikey,
+  };
+  return { request: stagingTransport(fixtures), fixtures };
+}

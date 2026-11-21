@@ -15,6 +15,7 @@ ai-commands/
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
 │   └── test_claude_runner.py         Tests the Claude Code runner
 ├── loan-docs/                        Loan Docs skill, journey pages, and images
+├── loan-test-data/                   Local MCP server for staging loan test data
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output
@@ -34,6 +35,7 @@ To list, install, or open MoneyLion staging builds in Orca, use the [Android lau
 
 Find app controls and downstream calls in the [Credit Builder Loan entry-point map](loan-docs/mobile-loan-entry-points.md).
 Use the [Loan Docs skill](loan-docs/SKILL.md) to update the map or an endpoint page.
+Use the [loan test data server](loan-test-data/README.md) to prepare a staging account from an MCP client.
 
 ## What Git tracks
 
@@ -89,4 +91,10 @@ The tests run offline.
 python3.15 -m unittest discover -s claude-commands
 python3.15 -m unittest discover -s workflow
 python3.15 -m unittest discover -s android-staging
+```
+
+Run the offline loan test data tests after you install the Node dependencies. [Loan test data setup](loan-test-data/README.md#set-up-the-server)
+
+```zsh
+npm --prefix loan-test-data test
 ```
