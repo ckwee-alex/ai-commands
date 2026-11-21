@@ -23,7 +23,13 @@ Install the Node dependencies and run the local server.
 node loan-test-data/playground.mjs
 ```
 
-Open [the local playground](http://127.0.0.1:8787). Run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
+Open [the local playground](http://127.0.0.1:8787). Select **Inference** and run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
+
+### View live telemetry
+
+Open [Observability](http://127.0.0.1:8787/#observability) to see the current inference stage and recent results from the local playground server. Keep it open in another browser tab to watch a run. Select a request to see its timeline, scores, and the threshold for that run. The trace identifies options by position, such as `option-1`.
+
+The playground server keeps the last 50 finished traces in memory. A restart clears them.
 
 ## Create a staging account
 
@@ -40,6 +46,8 @@ Open [the local playground](http://127.0.0.1:8787). Run a decision to see the op
 4. Use the returned QA email and user ID for the journey. If a request fails, use the operation and completed steps to inspect the account. Check the effect of an unconfirmed write before you try again. For signup, search by the generated email.
 
 ## Inspect MCP traces
+
+Open [Observability in the local playground](http://127.0.0.1:8787/#observability). Select **Open stderr log** and choose a saved MCP server log. The browser reads the log locally and skips other stderr lines. Select a request to inspect its timeline and Laya scores.
 
 Each tool call returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
 

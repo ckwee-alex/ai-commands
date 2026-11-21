@@ -296,14 +296,35 @@ footer a {
     font-size: 12px;
   }
 }
+.view-switch {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--rule);
+  margin: 0 0 18px;
+}
+.view-switch a {
+  padding: 10px 2px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 650;
+  border-bottom: 2px solid transparent;
+}
+.view-switch a[aria-current=page] {
+  border-color: var(--green);
+  color: var(--ink);
+}
 </style>
 </head>
 <body>
 <main>
 <header>
 <h1>Laya playground</h1>
-<p>Run a Laya decision and inspect its scores.</p>
+<p>Run Laya decisions and inspect their traces.</p>
 </header>
+<nav class="view-switch" aria-label="Playground views">
+<a href="#inference" id="inference-link">Inference</a>
+<a href="#observability" id="observability-link">Observability</a>
+</nav>
 <section id="inference" aria-label="Inference">
 <div class="flow" aria-label="Decision process">
 <div><strong>State</strong><span>Describe the goal</span></div>
@@ -348,6 +369,286 @@ footer a {
 <div class="history"><table><thead><tr><th scope="col">Run</th><th scope="col">Source</th><th scope="col">Top choice</th><th scope="col">Confidence</th><th scope="col">Result</th><th scope="col">Inference</th></tr></thead><tbody id="history"></tbody></table></div>
 </section>
 </section>
+<section id="observability" aria-label="Observability" hidden></section>
+<template id="dashboard-template">
+<style>
+:host {
+  display: block;
+  --rust: #914724;
+  --wash: #f5e6dc;
+}
+* {
+  box-sizing: border-box;
+}
+h2,h3,p {
+  margin: 0;
+}
+h2 {
+  font-family: Georgia,serif;
+  font-weight: normal;
+  letter-spacing: -.04em;
+}
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.toolbar {
+  justify-content: space-between;
+  margin: 18px 0;
+}
+.label,button,input,select {
+  font: inherit;
+}
+button,input,select,.label {
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 7px 10px;
+  color: var(--ink);
+  background: var(--panel);
+}
+button,.label {
+  cursor: pointer;
+  font-weight: 650;
+}
+.primary {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.label:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+small,.muted {
+  color: var(--muted);
+}
+.metrics {
+  margin: 0 0 18px;
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+.metrics div {
+  padding: 11px 16px;
+}
+.metrics div+div {
+  border-left: 1px solid var(--rule);
+}
+dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  font: 24px ui-monospace,Menlo,monospace;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, .82fr) minmax(0,1.18fr);
+  gap: 14px;
+}
+.panel {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: clamp(12px,2vw,22px);
+}
+h2 {
+  margin-bottom: 10px;
+}
+h3 {
+  font-size: 15px;
+  margin: 15px 0 6px;
+}
+.filters {
+  margin: 8px 0 13px;
+}
+.filters input {
+  flex: 1;
+  min-width: 155px;
+}
+.scroll {
+  overflow: auto;
+  max-height: 570px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+th,td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+}
+td button {
+  padding: 2px 5px;
+  font: inherit;
+  font-family: ui-monospace,Menlo,monospace;
+}
+.selected {
+  background: var(--pale);
+}
+.status {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--rule);
+  background: var(--pale);
+  white-space: nowrap;
+}
+.status[data-tone=bad] {
+  color: var(--rust);
+  background: var(--wash);
+}
+.id,code {
+  font-family: ui-monospace,Menlo,monospace;
+  overflow-wrap: anywhere;
+}
+.summary {
+  overflow-wrap: anywhere;
+}
+.timeline {
+  margin-top: 8px;
+}
+.span {
+  display: grid;
+  grid-template-columns: minmax(115px,1.2fr) minmax(60px,1fr) minmax(57px,auto);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+.span strong,.span small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.track,.score-track {
+  position: relative;
+  height: 10px;
+  background: #e7ece4;
+  overflow: hidden;
+}
+.bar,.score-bar {
+  position: absolute;
+  height: 100%;
+  background: var(--green);
+  min-width: 2px;
+}
+.bar[data-tone=bad] {
+  background: var(--rust);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.decision {
+  border-top: 1px solid var(--rule);
+  padding: 7px 0;
+}
+.decision summary {
+  cursor: pointer;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.score {
+  display: grid;
+  grid-template-columns: minmax(85px,1fr) 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 5px;
+}
+.score span {
+  overflow-wrap: anywhere;
+}
+.score-track i {
+  position: absolute;
+  width: 2px;
+  height: 100%;
+  background: var(--rust);
+}
+.score small {
+  text-align: right;
+}
+.empty {
+  padding: 12px 0;
+  color: var(--muted);
+}
+.key {
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+@media(max-width:860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media(max-width:520px) {
+  .metrics {
+    grid-template-columns: repeat(2,1fr);
+  }
+  .metrics div:nth-child(3) {
+    border-left: 0;
+  }
+  .metrics div:nth-child(n+3) {
+    border-top: 1px solid var(--rule);
+  }
+}
+</style>
+<div class="row toolbar">
+<p class="muted" id="live-source" role="status">Connecting to the playground…</p>
+<div class="row">
+<label class="label primary">Open stderr log<input class="file" id="file" type="file" accept=".log,.jsonl,.txt,.json"></label>
+<p class="muted" id="log-source" role="status" hidden></p>
+</div>
+</div>
+<dl class="metrics">
+<div><dt>Requests</dt><dd id="count">—</dd></div>
+<div><dt>Request p95</dt><dd id="p95">—</dd></div>
+<div><dt>Laya abstention rate</dt><dd id="abstentions">—</dd></div>
+<div><dt>Failed requests</dt><dd id="failed">—</dd></div>
+</dl>
+<div class="layout">
+<section class="panel">
+<h2>Requests</h2>
+<div class="row filters"><input type="search" id="search" placeholder="Trace ID or operation" aria-label="Filter by trace ID or operation">
+<select id="mode" aria-label="Request mode">
+<option value="">All modes</option><option>inference</option><option>preview</option><option>execute</option>
+</select>
+<select id="status" aria-label="Request result">
+<option value="">All results</option><option>accepted</option><option>abstained</option><option>preview</option><option>created</option><option>no_match</option><option>failed</option>
+</select></div>
+<div class="scroll"><table><thead><tr><th scope="col">Trace</th><th scope="col">Mode</th><th scope="col">Result</th><th scope="col">Duration</th></tr></thead><tbody id="requests"></tbody></table></div>
+<p id="empty" class="empty" hidden></p>
+</section>
+<section class="panel">
+<h2>Trace details</h2><p id="summary" class="summary muted"></p>
+<div id="details">
+<h3>Timeline</h3><div class="axis"><span>0 ms</span><span id="extent"></span></div><div id="timeline" class="timeline"></div>
+<h3>Laya decisions</h3><div id="decisions"></div>
+</div>
+</section>
+</div>
+</template>
 </main>
 <script>
 'use strict';
@@ -425,11 +726,10 @@ function render(trace) {
   $('inference-time').textContent = duration(trace.inferenceMs);
   $('tokens').textContent = trace.inputTokens ?? '—';
   const row = document.createElement('tr');
-  const record = { ...trace, threshold: threshold(), result: accepted(trace, threshold()) ? 'accepted' : 'abstained' };
-  history.unshift(record);
+  history.unshift(trace);
   $('export').disabled = false;
   row.append(...[history.length, trace.cold ? 'Live · cold' : 'Live · warm',
-    trace.pick, percent(trace.confidence), record.result, duration(trace.inferenceMs)].map((value) => nodeWithText('td', value)));
+    trace.pick, percent(trace.confidence), trace.result, duration(trace.inferenceMs)].map((value) => nodeWithText('td', value)));
   $('history').prepend(row);
   show();
 }
@@ -446,7 +746,7 @@ $('form').addEventListener('submit', async (event) => {
         'Content-Type': 'application/json',
         'X-Playground-Token': document.querySelector('meta[name="playground-token"]').content,
       },
-      body: JSON.stringify({ state: $('state').value, instructions: $('question').value,
+      body: JSON.stringify({ state: $('state').value, instructions: $('question').value, threshold: threshold(),
         choices: $('choices').value.split('\n').map((choice) => choice.trim()).filter(Boolean) }),
     });
     const trace = await response.json();
@@ -473,6 +773,227 @@ $('export').addEventListener('click', () => {
 new ResizeObserver(draw).observe(canvas);
 $('export').disabled = true;
 populate();
+
+function showView() {
+  const observability = location.hash === '#observability';
+  $('inference').hidden = observability;
+  $('observability').hidden = !observability;
+  for (const view of ['inference', 'observability']) {
+    const active = view === (observability ? 'observability' : 'inference');
+    if (active) $(view + '-link').setAttribute('aria-current', 'page');
+    else $(view + '-link').removeAttribute('aria-current');
+  }
+}
+
+window.addEventListener('hashchange', showView);
+showView();
+
+(() => {
+  'use strict';
+  const dashboard = document.getElementById('observability').attachShadow({ mode: 'open' });
+  dashboard.append(document.getElementById('dashboard-template').content.cloneNode(true));
+  const $ = (id) => dashboard.getElementById(id);
+  const eventName = 'loan_test_data.trace';
+  let liveTraces = [];
+  let importedTraces = [];
+  let selection;
+  let loadVersion = 0;
+  let refreshing = false;
+  const ms = (value) => Number.isFinite(value) ? value.toLocaleString() + ' ms' : '—';
+  const pct = (value) => Number.isFinite(value) ? (100 * value).toFixed(1) + '%' : '—';
+  const bad = (outcome) => ['failed', 'rejected', 'abstained', 'no_match'].includes(outcome);
+
+  function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function badge(status) {
+    const element = node('span', status, 'status');
+    element.dataset.tone = bad(status) ? 'bad' : 'good';
+    return element;
+  }
+
+  function visible() {
+    const query = $('search').value.trim().toLowerCase();
+    return [...liveTraces, ...importedTraces].filter((trace) =>
+      (!$('mode').value || $('mode').value === trace.mode) &&
+      (!$('status').value || $('status').value === trace.status) &&
+      (!query || [trace.traceId, trace.failureCategory, ...trace.spans.map((span) => span.operation)]
+        .some((value) => typeof value === 'string' && value.toLowerCase().includes(query))))
+      .sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? '')));
+  }
+
+  function renderMetrics(rows) {
+    const durations = rows.map((trace) => trace.durationMs).filter(Number.isFinite).sort((a, b) => a - b);
+    const decisions = rows.flatMap((trace) => trace.spans).filter((span) => span.name === 'laya.decision');
+    const abstained = decisions.filter((span) => span.outcome === 'abstained').length;
+    const scored = decisions.filter((span) => ['accepted', 'abstained'].includes(span.outcome)).length;
+    $('count').textContent = rows.length;
+    $('p95').textContent = ms(durations[Math.ceil(durations.length * .95) - 1]);
+    $('abstentions').textContent = pct(scored ? abstained / scored : undefined);
+    $('failed').textContent = rows.filter((trace) => trace.status === 'failed').length;
+  }
+
+  function renderDecision(span) {
+    const block = node('details', undefined, 'decision');
+    block.open = true;
+    block.append(node('summary', [span.checkpoint, span.outcome, span.choice, pct(span.confidence)].filter(Boolean).join(' · ')));
+    block.append(node('p', ['Minimum ' + pct(span.threshold), span.reason ?? span.failureCategory,
+      Number.isFinite(span.inputTokens) ? span.inputTokens + ' tokens' : undefined, span.modelRevision].filter(Boolean).join(' · '), 'muted id'));
+    for (const id of Array.isArray(span.optionIds) ? span.optionIds : Object.keys(span.scores ?? {})) {
+      const score = span.scores?.[id];
+      const row = node('div', undefined, 'score');
+      const track = node('div', undefined, 'score-track');
+      const fill = node('div', undefined, 'score-bar');
+      fill.style.width = Number.isFinite(score) && score > 0 ? Math.min(score * 100, 100) + '%' : '0';
+      if (!score) fill.style.minWidth = '0';
+      track.append(fill);
+      if (Number.isFinite(span.threshold)) {
+        const marker = node('i');
+        marker.style.left = 'min(' + (span.threshold * 100) + '%, calc(100% - 2px))';
+        track.append(marker);
+      }
+      row.append(node('span', id), track, node('small', pct(score)));
+      block.append(row);
+    }
+    return block;
+  }
+
+  function renderDetail(trace) {
+    $('details').hidden = !trace;
+    $('summary').textContent = trace ? [trace.traceId, trace.timestamp, trace.mode, trace.status, trace.failureCategory].filter(Boolean).join(' · ') : 'Select a request to inspect its spans.';
+    if (!trace) return;
+    const extent = Math.max(1, trace.durationMs, ...trace.spans.map((span) => (span.offsetMs ?? 0) + (span.durationMs ?? 0)));
+    $('extent').textContent = ms(extent);
+    $('timeline').replaceChildren();
+    for (const span of trace.spans) {
+      const row = node('div', undefined, 'span');
+      const label = node('div');
+      const name = span.name === 'staging.http' ? [span.method, span.service].filter(Boolean).join(' ') : span.operation ?? span.checkpoint ?? span.name;
+      label.append(node('strong', name), node('small', [span.name === 'staging.http' ? span.operation : span.name,
+        span.status ? 'HTTP ' + span.status : undefined, span.failureCategory ?? span.reason ?? span.outcome].filter(Boolean).join(' · ')));
+      const track = node('div', undefined, 'track');
+      const bar = node('div', undefined, 'bar');
+      bar.dataset.tone = bad(span.outcome) ? 'bad' : 'good';
+      bar.style.left = Math.min(100 * (span.offsetMs ?? 0) / extent, 99) + '%';
+      bar.style.width = (100 * (span.durationMs ?? 0) / extent) + '%';
+      track.append(bar);
+      row.append(label, track, node('code', ms(span.durationMs), 'nowrap'));
+      $('timeline').append(row);
+    }
+    if (!trace.spans.length) $('timeline').append(node('p', 'No spans recorded.', 'empty'));
+    const decisions = trace.spans.filter((span) => span.name === 'laya.decision');
+    $('decisions').replaceChildren(...(decisions.length ? decisions.map(renderDecision) : [node('p', 'This request did not score options with Laya.', 'empty')]));
+  }
+
+  function render() {
+    const rows = visible();
+    renderMetrics(rows);
+    if (!rows.some((trace) => trace.traceId === selection)) selection = undefined;
+    const selected = rows.find((trace) => trace.traceId === selection) ?? rows[0];
+    $('empty').hidden = rows.length > 0;
+    $('empty').textContent = liveTraces.length || importedTraces.length
+      ? 'No requests match these filters.' : 'Run a decision or open an MCP log.';
+    $('requests').replaceChildren();
+    for (const trace of rows) {
+      const row = node('tr', undefined, selected === trace ? 'selected' : undefined);
+      const button = node('button', trace.traceId.slice(0, 8));
+      button.type = 'button';
+      button.title = trace.traceId;
+      button.setAttribute('aria-label', 'Inspect ' + trace.traceId);
+      button.setAttribute('aria-pressed', String(selected === trace));
+      button.addEventListener('click', () => {
+        selection = trace.traceId;
+        for (const item of $('requests').querySelectorAll('button')) {
+          const selected = item === button;
+          item.setAttribute('aria-pressed', String(selected));
+          item.closest('tr').classList.toggle('selected', selected);
+        }
+        renderDetail(trace);
+      });
+      const id = node('td');
+      id.append(button);
+      const state = node('td');
+      state.append(badge(trace.status));
+      row.append(id, node('td', trace.mode), state, node('td', ms(trace.durationMs), 'nowrap'));
+      $('requests').append(row);
+    }
+    renderDetail(selected);
+  }
+
+  async function refreshLiveTraces() {
+    if (dashboard.host.hidden || refreshing) return;
+    refreshing = true;
+    let activity;
+    try {
+      const response = await fetch('/telemetry');
+      if (!response.ok) throw new Error();
+      const { active, traces } = await response.json();
+      activity = 'Live inference ready.';
+      if (active) {
+        const stage = active.stage === 'load' ? 'Loading Laya' : 'Running inference';
+        activity = stage + ' · ' + active.traceId.slice(0, 8);
+      }
+      if (traces[0]?.traceId !== liveTraces[0]?.traceId) {
+        liveTraces = traces;
+        render();
+      }
+    } catch {
+      activity = 'Live inference is unavailable.';
+    } finally {
+      refreshing = false;
+    }
+    if ($('live-source').textContent !== activity) $('live-source').textContent = activity;
+  }
+
+  $('file').addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    const version = ++loadVersion;
+    $('log-source').hidden = false;
+    $('log-source').textContent = 'Reading log…';
+    try {
+      const text = await file.text();
+      if (version !== loadVersion) return;
+      const entries = new Map();
+      let skipped = 0;
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const trace = JSON.parse(line);
+          if (trace?.event !== eventName || trace.schemaVersion !== 1 || typeof trace.traceId !== 'string' ||
+              !Array.isArray(trace.spans) || !Number.isFinite(trace.durationMs) ||
+              !['preview', 'execute'].includes(trace.mode) || !['preview', 'created', 'no_match', 'failed'].includes(trace.status)) {
+            skipped++;
+            continue;
+          }
+          trace.spans = trace.spans.filter((span) => span && typeof span.name === 'string' &&
+            Number.isFinite(span.offsetMs) && Number.isFinite(span.durationMs));
+          entries.set(trace.traceId, trace);
+        } catch {
+          skipped++;
+        }
+      }
+      importedTraces = [...entries.values()];
+      $('log-source').textContent = file.name + ' · ' + importedTraces.length + (importedTraces.length === 1 ? ' request' : ' requests') +
+        (skipped ? ' · ' + skipped + (skipped === 1 ? ' line skipped' : ' lines skipped') : '');
+      render();
+    } catch {
+      if (version === loadVersion) $('log-source').textContent = 'The log could not be read.';
+    }
+  });
+  $('search').addEventListener('input', render);
+  $('status').addEventListener('change', render);
+  $('mode').addEventListener('change', render);
+  window.addEventListener('hashchange', refreshLiveTraces);
+  setInterval(refreshLiveTraces, 1000);
+  render();
+  refreshLiveTraces();
+})();
 </script>
 </body>
 </html>
