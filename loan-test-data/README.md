@@ -15,6 +15,16 @@ Use this local MCP server to create a fresh CB+ CBL06 member on staging. The mem
 }
 ```
 
+## Open the Laya playground
+
+Install the Node dependencies and run the local server.
+
+```sh
+node loan-test-data/playground.mjs
+```
+
+Open [the local playground](http://127.0.0.1:8787). Run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
+
 ## Create a staging account
 
 1. Start the approved staging AWS session. Pass its profile to the server as `AWS_PROFILE` and configure its AWS region. Install the AWS CLI and make it available on the server's PATH.
