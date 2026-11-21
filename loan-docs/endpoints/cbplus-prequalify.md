@@ -38,18 +38,20 @@ CBPlus uses the snapshot's creation date. The active period includes day 0 throu
 
 ## Mobile journeys
 
-The app calls `POST /v1/cb-plus-loan/prequalify`. The mobile API sends the user's ID, source, and app version to CBPlus. [Mobile API controller][mobile-api-prequalify]
+The app uses `body.qualified` to decide what to show in Discover and on the past-borrower dashboard. Lite onboarding records the result in analytics and continues while the check runs.
 
 The previews use sample data.
 
 ### Discover prequalified card
 
+The card treats a cached result as fresh for 15 minutes. When the card loads with a fresh cached result, it can render without sending another prequalification request. [Discover query hook][discover-query]
+
 | Given | When | Then | Screen |
 | --- | --- | --- | --- |
 | Discover → For You includes the prequalified card. The card has no previous result. | The card loads. | The app requests prequalification and shows a loading placeholder. | <img src="../previews/prequalify-discover-loading.png" width="230" alt="Discover card loading placeholder"> |
-| The card requests prequalification. | CBPlus returns HTTP 200 with `qualified: true`. | The card shows **Get started**. | <img src="../screenshots/prequalify-discover-card.png" width="230" alt="Discover card with Get started circled"><br>[Preview](../previews/discover-prequalified.png) |
+| The card has a fresh cached result or requests prequalification. | The cached result or response is `qualified: true`. | The card shows **Get started**. | <img src="../screenshots/prequalify-discover-card.png" width="230" alt="Discover card with Get started circled"><br>[Preview](../previews/discover-prequalified.png) |
 | The card shows **Get started**. | The user taps the button. | The app starts the [shared loan entry](#credit-builder-loan-entry). That journey can request prequalification again. | |
-| The card requests prequalification. | CBPlus returns HTTP 200 with `qualified: false`. | The app hides the card. | |
+| The card has a fresh cached result or requests prequalification. | The cached result or response is `qualified: false`. | The app hides the card. | |
 | The card has no previous result. | The request fails. | The app hides the card. | |
 | The card has a previous `true` result. | The app refreshes the result or the refresh fails. | The card stays visible while the app has the previous result. | |
 
@@ -86,6 +88,8 @@ Either dashboard button starts the [What’s next check](#whats-next-sheet).
 
 ### Lite onboarding bank link
 
+See the [Lite onboarding journey in the entry-point map](../mobile-loan-entry-points.md#lite-onboarding-bank-link). The background check records the returned Boolean in onboarding analytics. A failed request records a failure. Onboarding continues in either case. [Lite onboarding saga][lite-prequalify]
+
 | Given | When | Then | Screen |
 | --- | --- | --- | --- |
 | The Lite onboarding bank-link screen is open. | The user taps **Link your account** and completes the bank link. | The app requests prequalification in the background. Onboarding continues without waiting for the result. | <img src="../previews/prequalify-lite-link-account.png" width="230" alt="Lite bank-link screen with Link your account circled"> |
@@ -94,4 +98,5 @@ Either dashboard button starts the [What’s next check](#whats-next-sheet).
 | The user starts bank linking. | The bank link fails. | The app shows **Something went wrong**. Tapping **Skip for now** continues onboarding without a prequalification request. | <img src="../previews/prequalify-lite-bank-link-error.png" width="230" alt="Bank-link error with Skip for now circled"> |
 | Lite onboarding uses Plaid Layer for bank linking. | The user completes or declines the bank link. | The app requests prequalification in the background after a completed link. If the user declines, onboarding continues without a prequalification request. | |
 
-[mobile-api-prequalify]: https://github.com/MoneyLion/mobile-api/blob/45fcea11c9187f502532c4358e5564c6e033fd36/src/controllers/cbpController.ts#L598-L612
+[discover-query]: https://github.com/MoneyLion/mobile-app/blob/8e67e85ff3a968a7a70c8c72aaf7e9dfa7f36f13/app/modules/loan/hooks/useCBPPrequalifyQuery.ts#L7-L30
+[lite-prequalify]: https://github.com/MoneyLion/mobile-app/blob/8e67e85ff3a968a7a70c8c72aaf7e9dfa7f36f13/app/modules/onboardingThor/src/onboardingThorSagas.ts#L407-L431

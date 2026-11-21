@@ -7,6 +7,11 @@ description: Document a MoneyLion mobile control, an endpoint the app calls, or 
 
 Use the [Credit Builder Loan entry-point map](mobile-loan-entry-points.md) and the [CBPlus prequalification page](endpoints/cbplus-prequalify.md) as examples.
 
+## Prepare an audit
+
+1. Before tracing source, run `bash "$HOME/Documents/scripts/pull-all-projects.sh"` in its default mode. Check the results for `mobile-app`, `mobile-api`, `cbplus`, and `loan`. Include `ml_karateAPI_automated_test` when using QA fixtures.
+2. Confirm each relevant checkout matches its refreshed remote `master` or `main`. The script uses `origin/develop` for the Karate repository. Record the revisions used. If a checkout was skipped or its pull failed, preserve local changes and report which source could not be verified against the latest branch.
+
 ## Trace the request
 
 1. Confirm the HTTP method and path in the downstream controller.
@@ -30,6 +35,10 @@ Use the [Credit Builder Loan entry-point map](mobile-loan-entry-points.md) and t
 - Describe a negative business result, a system failure returned as a business result, and a failed request separately.
 - Put each edge case's guard or recovery behavior beside its outcome. If a test explains the outcome, state its level, relevant input, and result.
 - In app journeys, use **Given**, **When**, and **Then** for the initial state, event, and result. Use a **Screen** column for visible controls and states. Use fenced Gherkin for scenarios without a screen. End each journey at the handoff to the next flow.
+
+## Verify on Android staging
+
+- Before any live check or capture, use the [Android staging launcher](../android-staging/README.md#run-the-launcher) in its default mode to select and install the latest published Android staging debug build from `master`. Confirm the installed build matches the selected build and record its version and build number. If the latest build cannot be verified or installed, report the blocker before relying on emulator evidence.
 
 ## Add images
 
