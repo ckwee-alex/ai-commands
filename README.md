@@ -9,11 +9,11 @@ ai-commands/
 ├── README.md                         Repository layout, setup, and tests
 ├── AGENTS.md                         Rules for agents that work on this repository
 ├── CLAUDE.md                         Loads AGENTS.md in Claude Code
+├── android-staging/                  Android staging launcher, guide, and tests
 ├── claude-commands/                  Shell commands for Claude Code
 │   ├── claude-commands.zsh           Defines claude-plan, claude-write, and related commands
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
 │   └── test_claude_runner.py         Tests the Claude Code runner
-├── mobile/                           Installs and opens the Android staging build in Orca
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output
@@ -29,7 +29,7 @@ When you run `claude-plan`, the shell wrapper starts the runner. The runner uses
 
 See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
-To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](mobile/README.md).
+To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](android-staging/README.md).
 
 ## What Git tracks
 
@@ -84,5 +84,5 @@ The tests run offline.
 ```zsh
 python3.15 -m unittest discover -s claude-commands
 python3.15 -m unittest discover -s workflow
-python3.15 -m unittest discover -s mobile
+python3.15 -m unittest discover -s android-staging
 ```

@@ -2,6 +2,8 @@
 
 Use `run-staging-android.py` to list, install, and open MoneyLion staging debug builds in Orca.
 
+Open the [interactive guide](android-staging-explained.html) in a browser to see how the launcher selects and installs a build.
+
 ## Requirements
 
 - macOS with Python 3.15. [Python setup](../README.md#setup)
@@ -18,7 +20,7 @@ The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/s
 3. From the `ai-commands` repository root, run the launcher.
 
    ```sh
-   ./mobile/run-staging-android.py
+   ./android-staging/run-staging-android.py
    ```
 
 4. In Orca, select **+ → Mobile Emulator**. If Orca asks for a device, select the AVD. Confirm that MoneyLion opens.
@@ -26,7 +28,7 @@ The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/s
 The default workspace is `~/Documents/Projects/mobile-app`. The launcher uses `MoneyLion_Staging` for every build option. Set `--workspace` or `--avd` to choose another workspace or AVD.
 
 ```sh
-./mobile/run-staging-android.py --workspace "$HOME/work/mobile-app" --avd My_Android_Device
+./android-staging/run-staging-android.py --workspace "$HOME/work/mobile-app" --avd My_Android_Device
 ```
 
 ## Build selection and installation
@@ -42,7 +44,7 @@ The default mode selects the highest build number in the recent GitHub build det
 To open a specific build, add `--build` and the build number.
 
 ```sh
-./mobile/run-staging-android.py --build 784
+./android-staging/run-staging-android.py --build 784
 ```
 
 The launcher uses the installed app if it matches the selected build. If it needs an APK, it looks in the Mac cache before it downloads the file. The installed app and the cached APK stay available after the link expires. [Android staging builds on GitHub](https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml?query=branch%3Amaster)
@@ -50,7 +52,7 @@ The launcher uses the installed app if it matches the selected build. If it need
 To open an installed staging debug build without GitHub access, use `--installed`.
 
 ```sh
-./mobile/run-staging-android.py --installed
+./android-staging/run-staging-android.py --installed
 ```
 
 When the launcher uses a published build, it prints the GitHub Actions run link. To download the APK by hand, open that run and follow its Android install link. Select **Install Debug** on the install page.
@@ -64,7 +66,7 @@ When the launcher picks the newest build, it shuts down other emulators running 
 ## List builds
 
 ```sh
-./mobile/run-staging-android.py --list-builds
+./android-staging/run-staging-android.py --list-builds
 ```
 
 The list shows installed builds, cached APK paths, and recent GitHub builds. It shows link expiry times in UTC. If GitHub is unavailable, the list shows the local results.

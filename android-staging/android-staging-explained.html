@@ -669,23 +669,26 @@ main.guide { padding: 0; max-width: none; }
   </section>
 
   <section id="commands" aria-labelledby="command-title">
-    <div class="section-head"><h2 id="command-title">Run the launcher</h2></div>
+    <div class="section-head">
+      <h2 id="command-title">Run the launcher</h2>
+      <p>These commands use the repository clone at <code>~/Documents/ai-commands</code>.</p>
+    </div>
     <div class="command-list">
       <div class="command-row">
         <div><strong>Open the latest build</strong><p>Checks the latest build details on GitHub.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/mobile/run-staging-android.py</code><button class="small-button copy-button" type="button" aria-label="Copy the latest build command">Copy</button></div>
+        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py</code><button class="small-button copy-button" type="button" aria-label="Copy the latest build command">Copy</button></div>
       </div>
       <div class="command-row">
         <div><strong>Choose build 784</strong><p>Checks the virtual phone and Mac cache first.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/mobile/run-staging-android.py --build 784</code><button class="small-button copy-button" type="button" aria-label="Copy the build 784 command">Copy</button></div>
+        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --build 784</code><button class="small-button copy-button" type="button" aria-label="Copy the build 784 command">Copy</button></div>
       </div>
       <div class="command-row">
         <div><strong>Open the installed build</strong><p>Works without GitHub access.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/mobile/run-staging-android.py --installed</code><button class="small-button copy-button" type="button" aria-label="Copy the installed build command">Copy</button></div>
+        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --installed</code><button class="small-button copy-button" type="button" aria-label="Copy the installed build command">Copy</button></div>
       </div>
       <div class="command-row">
         <div><strong>See what is available</strong><p>Shows running devices, cached APKs, and link expiry times.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/mobile/run-staging-android.py --list-builds</code><button class="small-button copy-button" type="button" aria-label="Copy the list builds command">Copy</button></div>
+        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --list-builds</code><button class="small-button copy-button" type="button" aria-label="Copy the list builds command">Copy</button></div>
       </div>
     </div>
     <p class="copy-status" id="copy-status" role="status"></p>
