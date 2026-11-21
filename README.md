@@ -14,6 +14,7 @@ ai-commands/
 │   ├── claude-commands.zsh           Defines claude-plan, claude-write, and related commands
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
 │   └── test_claude_runner.py         Tests the Claude Code runner
+├── loan-docs/                        Loan Docs skill, journey pages, and images
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output
@@ -30,6 +31,9 @@ When you run `claude-plan`, the shell wrapper starts the runner. The runner uses
 See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
 To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](android-staging/README.md).
+
+Find app controls and downstream calls in the [Credit Builder Loan entry-point map](loan-docs/mobile-loan-entry-points.md).
+Use the [Loan Docs skill](loan-docs/SKILL.md) to update the map or an endpoint page.
 
 ## What Git tracks
 
