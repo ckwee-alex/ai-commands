@@ -29,6 +29,22 @@ Use this local MCP server to create a fresh CB+ CBL06 member on staging. The mem
 3. Set `execute` to `true` in the tool arguments. Allow up to five minutes for the request in your MCP client.
 4. Use the returned QA email and user ID for the journey. If a request fails, use the operation and completed steps to inspect the account. Check the effect of an unconfirmed write before you try again. For signup, search by the generated email.
 
+## Inspect MCP traces
+
+Each tool call returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
+
+- For a decision, inspect the checkpoint, model revision, eligible option IDs, scores, threshold, and outcome.
+- For a staging request, inspect the operation ID, service, HTTP method, status, and duration. Compare the HTTP span with its workflow operation to find a failed state check after an HTTP success.
+- For a rejected goal, inspect the intent validation span. Raw inputs, account identifiers, URLs, bodies, headers, and credential values stay outside the trace.
+
+Pass saved server stderr to the report command. It groups request duration by mode, decision abstentions by checkpoint, and staging request duration by operation. Each group reports p95 in milliseconds. The first decision can include model startup time.
+
+```sh
+node loan-test-data/telemetry-report.mjs < path/to/server-stderr.log
+```
+
+Use the labeled model test below to check wrong accepted choices and supported requests that abstain.
+
 ## Operation sources
 
 The server calls the fixed staging service addresses directly. Laya selects the address for the current workflow. Each later operation runs when its prerequisites pass. Karate supplies the reference fixture and test payloads.

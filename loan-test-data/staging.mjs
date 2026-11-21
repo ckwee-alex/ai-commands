@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OperationError } from './workflow.mjs';
+import { failureCategory } from './telemetry.mjs';
 
 const exec = promisify(execFile);
 const services = {
@@ -32,20 +33,31 @@ export function stagingTransport(fixtures, fetchRequest = fetch) {
     if (service === 'bankInfo') headers.Authorization = fixtures.bveKey;
     if (options.body !== undefined) headers['content-type'] = 'application/json';
 
+    const finish = options.trace?.span('staging.http', {
+      operation: options.operationId, service, method,
+    });
+    let status;
+    const timeout = AbortSignal.timeout(25_000);
+    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     try {
-      const timeout = AbortSignal.timeout(25_000);
-      const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
       const response = await fetchRequest(url, {
         method, headers, redirect: 'error', signal, body: JSON.stringify(options.body),
       });
-      if (response.status !== (options.status ?? 200)) {
+      status = response.status;
+      if (status !== (options.status ?? 200)) {
         throw new OperationError('http_error', service + ' returned HTTP ' + response.status + '.');
       }
       const body = await response.text();
-      return body ? JSON.parse(body) : null;
+      const payload = body ? JSON.parse(body) : null;
+      finish?.({ outcome: 'passed', status });
+      return payload;
     } catch (error) {
+      const category = signal.aborted ? failureCategory(signal.reason)
+        : error instanceof OperationError ? failureCategory(error)
+        : error instanceof SyntaxError ? 'invalid_response' : 'request_failed';
+      finish?.({ outcome: 'failed', status, failureCategory: category });
       if (error instanceof OperationError) throw error;
-      throw new OperationError('request_failed',
+      throw new OperationError(category,
         method === 'GET' ? 'The staging read failed.' : 'The staging write could not be confirmed. Inspect its effect before creating another account.');
     }
   };

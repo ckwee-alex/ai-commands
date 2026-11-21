@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fileURLToPath } from 'node:url';
 import { catalog } from './catalog.mjs';
+import { createTrace } from './telemetry.mjs';
 import { stagingTransport } from './staging.mjs';
 import { chooseAddress, chooseOperation, createLoanTestData } from './workflow.mjs';
 
@@ -18,7 +20,7 @@ const signed = (esigned) => ({
   }],
 });
 
-function fixturesFor(address, failingPath) {
+function fixturesFor(address, failingPath, overrides = {}) {
   const requests = [];
   const responses = {
     '/api/authorize': {},
@@ -80,7 +82,7 @@ function fixturesFor(address, failingPath) {
     if (url.pathname === failingPath) throw new Error('network timeout');
     if (url.pathname === '/user/pcd5/mock') return new Response(null, { status: 204 });
     assert.ok(Object.hasOwn(responses, url.pathname), 'Unexpected endpoint ' + url.pathname);
-    return Response.json(responses[url.pathname]);
+    return Response.json(Object.hasOwn(overrides, url.pathname) ? overrides[url.pathname] : responses[url.pathname]);
   });
   return {
     requests,
@@ -162,10 +164,13 @@ test('a qualified no-loan request can still select the Texas address', async () 
 
 test('local MCP lists the tool and rejects an unsupported goal over stdio', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' });
+  let stderr = '';
   const transport = new StdioClientTransport({
-    command: process.execPath,
+    command: process.execPath, stderr: 'pipe',
     args: [fileURLToPath(new URL('./server.mjs', import.meta.url))],
   });
+  transport.stderr.on('data', (data) => { stderr += data; });
+  let traceId;
   try {
     await client.connect(transport);
     const { tools } = await client.listTools();
@@ -174,9 +179,15 @@ test('local MCP lists the tool and rejects an unsupported goal over stdio', asyn
       description: 'Update an existing CB+ member with no active loan to Texas',
     } });
     assert.equal(result.structuredContent.status, 'no_match');
+    traceId = result.structuredContent.traceId;
   } finally {
     await client.close();
   }
+  const trace = JSON.parse(stderr);
+  assert.equal(trace.status, 'no_match');
+  assert.equal(trace.traceId, traceId);
+  assert.equal(trace.spans[0].name, 'intent.validation');
+  assert.ok(!stderr.includes('Update an existing'));
 });
 
 test('pinned Laya routes staging goal paraphrases through MCP', {
@@ -249,4 +260,66 @@ test('each checkpoint restricts Laya to eligible operations and stops after an u
   assert.deepEqual(choiceSets, [['route-a', 'route-b'], ['verify-a', 'verify-b']]);
   assert.deepEqual(writes, ['account', 'route-b']);
   assert.equal(result.code, 'ambiguous_checkpoint');
+});
+
+test('a staging trace correlates decisions and HTTP attempts without account data', async () => {
+  let line;
+  const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+  const model = { systemOne: async () => ({
+    answers: {
+      address: { choice: 'default', answer_confidence: 0.86, probabilities: { default: 0.86, texas: 0.03, other: 0.11 } },
+    },
+    usage: { input_tokens: 19 },
+  }) };
+  const { deps } = fixturesFor('standard', '/application/qa-application/ancillary');
+  const result = await createLoanTestData({
+    description: 'Create a fresh CB+ member with no active loan private-note', execute: true,
+  }, { ...deps, trace, classify: (description) => chooseAddress(description, model, trace) });
+  trace.finish(result.status, result.code);
+  const record = JSON.parse(line);
+  assert.equal(record.traceId, trace.traceId);
+  assert.equal(record.status, 'failed');
+  assert.equal(record.spans[0].scores.default, 0.86);
+  assert.equal(record.spans[0].threshold, 0.5);
+  assert.equal(record.spans[0].outcome, 'accepted');
+  const signUp = record.spans.find((span) => span.name === 'staging.http' && span.operation === 'create-account');
+  assert.equal(signUp.status, 200);
+  assert.equal(record.spans.at(-1).failureCategory, 'request_failed');
+  for (const privateValue of ['private-note', 'qa-user', 'qa-application', 'example.test', 'https://', 'password']) {
+    assert.ok(!line.includes(privateValue), privateValue);
+  }
+});
+
+test('trace report calculates nearest-rank p95 and abstention rate', () => {
+  const input = ['Other MCP stderr', ...Array.from({ length: 20 }, (_, index) => JSON.stringify({
+    schemaVersion: 1, event: 'loan_test_data.trace', mode: 'preview', status: 'preview',
+    durationMs: index + 1, spans: [{
+      name: 'laya.decision', checkpoint: 'address', durationMs: 4, outcome: index < 5 ? 'abstained' : 'accepted',
+    }],
+  }))].join('\n');
+  const output = spawnSync(process.execPath, [fileURLToPath(new URL('./telemetry-report.mjs', import.meta.url))], {
+    input, encoding: 'utf8',
+  });
+  assert.equal(output.status, 0, output.stderr);
+  const report = JSON.parse(output.stdout);
+  assert.equal(report.requests.preview.p95Ms, 19);
+  assert.equal(report.decisions.address.abstentionRate, 0.25);
+});
+
+test('a failed final-state check preserves the successful HTTP result', async () => {
+  let line;
+  const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+  const { deps } = fixturesFor('standard', undefined, {
+    '/user/qa-user/active-loans/v2': { activeLoans: [{}] },
+  });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, { ...deps, trace });
+  trace.finish(result.status, result.code);
+  const { spans, failureCategory } = JSON.parse(line);
+  assert.equal(failureCategory, 'unexpected_state');
+  const [operation, request] = spans.slice(-2);
+  assert.equal(operation.operation, 'verify-no-active-loans');
+  assert.equal(operation.outcome, 'failed');
+  assert.equal(request.name, 'staging.http');
+  assert.equal(request.status, 200);
+  assert.equal(request.outcome, 'passed');
 });
