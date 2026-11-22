@@ -24,6 +24,7 @@ ai-commands/
 ├── loan-docs/                        Loan Docs skill, journey pages, and images
 ├── loan-test-data/                   Local MCP server for staging loan test data
 │   ├── server.mjs                    MCP entry point
+│   ├── mcp-server.mjs                Registers the MCP tool and controls concurrent execution
 │   ├── workflow.mjs                  Selects and runs workflow operations
 │   ├── catalog.mjs                   Lists staging operations in workflow order
 │   ├── catalog-support.mjs           Shared operation and response helpers
@@ -32,7 +33,7 @@ ai-commands/
 │   ├── staging.mjs                   Loads staging credentials and sends requests
 │   ├── laya-model.mjs                Loads the pinned Laya model
 │   ├── diagrams/                     Editable OpenFlowKit document and SVG exports
-│   └── tests/                        Workflow and MCP tests
+│   └── tests/                        Service, workflow, and MCP tests
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output

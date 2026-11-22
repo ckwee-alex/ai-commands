@@ -9,6 +9,10 @@ const state = {
   userId: 'qa-user', clientId: 'qa-client', bankId: 'qa-bank',
   bankAccountId: 'qa-checking', applicationId: 'qa-application',
 };
+const withdrawalPath = '/application/qa-user/withdraw-application';
+const applicationStatusPath = '/user/qa-user/latest-application-status';
+const activeLoansPath = '/user/qa-user/active-loans/v2';
+const membershipStatusPath = '/subscription/v2/status';
 
 test('preview and no match skip the staging connection', async () => {
   for (const address of ['standard', 'texas', null]) {
@@ -50,10 +54,46 @@ for (const address of ['standard', 'texas']) {
     assert.equal(requests.find(({ path }) => path.endsWith('/cbplus/eligibility')).body.bankAccountId, state.bankAccountId);
     const ancillary = requests.find(({ path }) => path.endsWith('/ancillary'));
     assert.equal(ancillary.body.documentId, 'wallet-doc');
-    const membership = requests.findIndex(({ path }) => path === '/subscription/v2/status');
-    const withdrawal = requests.findIndex(({ path }) => path.endsWith('/withdraw-application'));
+    const membership = requests.findIndex(({ path }) => path === membershipStatusPath);
+    const withdrawal = requests.findIndex(({ path }) => path === withdrawalPath);
     assert.ok(membership >= 0 && membership < withdrawal);
     assert.ok(requests.every(({ host }) => host.startsWith('staging-')));
+  });
+}
+
+const finalStateCases = [
+  {
+    name: 'the application is still pending',
+    finalState: { applicationStatus: 'PENDING' },
+    operation: 'verify-withdrawal',
+    path: applicationStatusPath,
+  },
+  {
+    name: 'the account has an active loan',
+    finalState: { activeLoans: [{ loanId: 'qa-loan' }] },
+    operation: 'verify-no-active-loans',
+    path: activeLoansPath,
+  },
+  {
+    name: 'membership is inactive after withdrawal',
+    finalState: { membershipStatus: 'inactive' },
+    operation: 'verified',
+    path: membershipStatusPath,
+  },
+];
+
+for (const { name, finalState, operation, path } of finalStateCases) {
+  test('fails final verification when ' + name, async () => {
+    const { requests, deps } = fixturesFor('standard', undefined, { finalState });
+    const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
+
+    assert.equal(result.status, 'failed');
+    assert.equal(result.code, 'unexpected_state');
+    assert.equal(result.operation, operation);
+    assert.equal(result.userId, state.userId);
+    assert.ok(result.completed.includes('withdraw-application'));
+    assert.ok(!result.completed.includes(operation));
+    assert.equal(requests.at(-1).path, path);
   });
 }
 
@@ -172,7 +212,7 @@ test('each checkpoint restricts Laya to eligible operations and stops after an u
   assert.equal(result.code, 'ambiguous_checkpoint');
 });
 
-function fixturesFor(address, failingPath, { unsignedIdvAttempts = 0, newTexasFlow = false } = {}) {
+function fixturesFor(address, failingPath, { unsignedIdvAttempts = 0, newTexasFlow = false, finalState = {} } = {}) {
   const requests = [];
   const pii = { status: 'GET_SUCCESS', message: 'Success', address: null, phoneNumber: null };
   const responses = {
@@ -228,10 +268,10 @@ function fixturesFor(address, failingPath, { unsignedIdvAttempts = 0, newTexasFl
       },
     },
     '/application/qa-application/ancillary': { applicationId: state.applicationId },
-    '/subscription/v2/status': { statusCode: 0, subscriptionStatus: 'active', subscriptionType: 'CB-Plus' },
-    '/application/qa-user/withdraw-application': { body: { userId: state.userId } },
-    '/user/qa-user/latest-application-status': { body: { application: { status: 'WITHDRAWN' } } },
-    '/user/qa-user/active-loans/v2': { activeLoans: [] },
+    [membershipStatusPath]: { statusCode: 0, subscriptionStatus: 'active', subscriptionType: 'CB-Plus' },
+    [withdrawalPath]: { body: { userId: state.userId } },
+    [applicationStatusPath]: { body: { application: { status: finalState.applicationStatus ?? 'WITHDRAWN' } } },
+    [activeLoansPath]: { activeLoans: finalState.activeLoans ?? [] },
   };
   const fixtures = {
     phone: '2025550100', verificationCode: '1234',
@@ -248,6 +288,9 @@ function fixturesFor(address, failingPath, { unsignedIdvAttempts = 0, newTexasFl
     }
     if (url.pathname === '/update/address') pii.address = body.coreOnboardAddress;
     if (url.pathname.endsWith('/initiate-phone-number-update')) pii.phoneNumber = body.phoneNumber;
+    if (url.pathname === withdrawalPath && finalState.membershipStatus) {
+      responses[membershipStatusPath].subscriptionStatus = finalState.membershipStatus;
+    }
     assert.ok(Object.hasOwn(responses, url.pathname), 'Unexpected endpoint ' + url.pathname);
     return Response.json(responses[url.pathname]);
   });
