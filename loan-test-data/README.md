@@ -41,7 +41,7 @@ Open [the local playground](http://127.0.0.1:8787). Run a decision to see the op
 
 ## Inspect MCP traces
 
-Each tool call returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
+After a request passes schema validation, the tool returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
 
 - For a decision, inspect the checkpoint, model revision, eligible option IDs, scores, threshold, and outcome.
 - For a staging request, inspect the operation ID, service, HTTP method, status, and duration. Compare the HTTP span with its workflow operation to find a failed state check after an HTTP success.
