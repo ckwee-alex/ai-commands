@@ -17,7 +17,7 @@ Use this local MCP server to create a fresh CB+ CBL06 member on staging. The mem
 
 ## Open the Laya playground
 
-Install the Node dependencies and run the local server.
+Install Node.js and the dependencies as described in steps 1 and 2 of [Set up the server](#set-up-the-server). From the repository root, start the playground.
 
 ```sh
 node loan-test-data/playground.mjs
@@ -49,7 +49,7 @@ The playground server keeps the last 50 finished traces in memory. A restart cle
 
 Open [Observability in the local playground](http://127.0.0.1:8787/#observability). Select **Open stderr log** and choose a saved MCP server log. The browser reads the log locally and skips other stderr lines. Select a request to inspect its timeline and Laya scores.
 
-Each tool call returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
+After a request passes schema validation, the tool returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
 
 - For a decision, inspect the checkpoint, model revision, eligible option IDs, scores, threshold, and outcome.
 - For a staging request, inspect the operation ID, service, HTTP method, status, and duration. Compare the HTTP span with its workflow operation to find a failed state check after an HTTP success.

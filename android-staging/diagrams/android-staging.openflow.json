@@ -1,0 +1,4022 @@
+{
+  "format": "openflowkit.scene",
+  "schemaVersion": 1,
+  "id": "9159ef5e-13cb-47d6-b99b-ec39956e3573",
+  "name": "Android staging launcher",
+  "createdAt": "2026-11-22T05:40:12.334Z",
+  "updatedAt": "2026-11-22T05:40:12.334Z",
+  "pages": [
+    {
+      "id": "9159ef5e-13cb-47d6-b99b-ec39956e3573:page-1",
+      "name": "Architecture",
+      "diagramKind": "architecture",
+      "layers": [
+        {
+          "id": "default",
+          "name": "Default",
+          "visible": true,
+          "locked": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "dsl-e6toba",
+          "kind": "frame",
+          "parentId": null,
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 160,
+              "y": 80
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1470,
+            "height": 884
+          },
+          "content": {
+            "label": "Android staging launcher · Architecture"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "family": "architecture",
+              "version": 1,
+              "source": "%% ofk 1\narchitecture right\ntitle: Android staging launcher · Architecture\nappearance: paper\nicons: off\n\noperator = QA engineer [person, gray, pin: 119,48]\ngroup mac = macOS workstation [gray, pin: 36,181, width: 956, height: 665] {\n  group python = Python launcher [blue, pin: 28,43, width: 554, height: 430] {\n    launcher = run-staging-android.py [component, blue, pin: 26,181, width: 206, height: 64]\n    builds = staging_builds.py [component, orange, pin: 310,46, width: 206, height: 64]\n    apks = staging_apks.py [component, teal, pin: 310,181, width: 206, height: 64]\n    emulator = staging_emulator.py [component, violet, pin: 310,326, width: 206, height: 64]\n    common = staging_common.py · Shared commands and downloads [component, gray, pin: 26,326, width: 206, height: 64]\n  }\n  cache = APK cache + launch lock [cylinder, teal, pin: 706,297, width: 218, height: 64]\n  sdk = Android SDK tools [component, blue, pin: 414,499, width: 180, height: 64]\n  orca = Orca CLI + emulator view [component, violet, pin: 716,499, width: 198, height: 64]\n  avd = MoneyLion staging debug on the AVD [rounded, green, pin: 690,593, width: 250, height: 54]\n}\ngroup remote = Remote services [orange, pin: 1114,224, width: 318, height: 430] {\n  actions = GitHub Actions · MoneyLion/mobile-app [component, orange, pin: 24,46, width: 270, height: 64]\n  ota = MoneyLion OTA install page + APK [component, orange, pin: 24,181, width: 270, height: 64]\n  release = Official scrcpy 2.4 release [component, gray, pin: 24,326, width: 270, height: 64]\n}\n\noperator -> launcher : Selects mode and AVD [from: bottom, to: top]\nlauncher -> builds [from: right, to: left]\nlauncher -> apks [from: right, to: left]\nlauncher -> emulator [from: right, to: left]\nbuilds -> actions : Reads OTA metadata via gh [from: right, to: left]\napks -> ota : Downloads the install page and APK using curl [from: right, to: left]\napks -> cache : Reads and writes APKs [from: bottom, to: left]\napks -> sdk : Uses Build-Tools to verify APKs [from: bottom, to: left]\nemulator -> orca : Controls emulator [from: right, to: top]\nemulator -> sdk : Runs adb [from: bottom, to: top]\nemulator --> release : If Orca reports a scrcpy TLS error, downloads and checks the server [from: right, to: left]\norca -> avd : Displays Android [from: bottom, to: top]\nsdk -> avd : Installs and checks foreground [from: bottom, to: left]",
+              "hash": "o46oud",
+              "direction": "right",
+              "title": "Android staging launcher · Architecture",
+              "appearance": {
+                "palette": "paper"
+              },
+              "icons": "off"
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "mac",
+          "kind": "frame",
+          "parentId": "dsl-e6toba",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 36,
+              "y": 181
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 956,
+            "height": 665
+          },
+          "content": {
+            "label": "macOS workstation",
+            "color": "slate"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "mac",
+              "line": 8,
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "36,181"
+                },
+                {
+                  "key": "width",
+                  "value": "956"
+                },
+                {
+                  "key": "height",
+                  "value": "665"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "python",
+          "kind": "frame",
+          "parentId": "mac",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 28,
+              "y": 43
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 554,
+            "height": 430
+          },
+          "content": {
+            "label": "Python launcher",
+            "color": "blue"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "python",
+              "line": 9,
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "28,43"
+                },
+                {
+                  "key": "width",
+                  "value": "554"
+                },
+                {
+                  "key": "height",
+                  "value": "430"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "remote",
+          "kind": "frame",
+          "parentId": "dsl-e6toba",
+          "layerId": "default",
+          "zIndex": 3,
+          "transform": {
+            "translation": {
+              "x": 1114,
+              "y": 224
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 318,
+            "height": 430
+          },
+          "content": {
+            "label": "Remote services",
+            "color": "amber"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "remote",
+              "line": 21,
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "1114,224"
+                },
+                {
+                  "key": "width",
+                  "value": "318"
+                },
+                {
+                  "key": "height",
+                  "value": "430"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "operator",
+          "kind": "architecture",
+          "parentId": "dsl-e6toba",
+          "layerId": "default",
+          "zIndex": 4,
+          "transform": {
+            "translation": {
+              "x": 119,
+              "y": 48
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 148,
+            "height": 107
+          },
+          "content": {
+            "label": "QA engineer",
+            "contentLayout": {
+              "version": 1,
+              "horizontal": "center",
+              "vertical": "end",
+              "iconPlacement": "top",
+              "labelAlignment": "center",
+              "padding": {
+                "top": 10,
+                "right": 10,
+                "bottom": 10,
+                "left": 10
+              },
+              "gap": 8,
+              "iconScale": 1,
+              "freeIconPosition": {
+                "x": 0.5,
+                "y": 0.5
+              }
+            },
+            "color": "slate",
+            "icon": "tabler/user",
+            "archProvider": "tabler",
+            "archResourceType": "user",
+            "archIconPackId": "tabler-outline-v3",
+            "archIconShapeId": "user",
+            "assetPresentation": "icon"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "operator",
+              "line": 7,
+              "shape": "person",
+              "color": "gray",
+              "autoIcon": "tabler/user",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "119,48"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "launcher",
+          "kind": "process",
+          "parentId": "python",
+          "layerId": "default",
+          "zIndex": 5,
+          "transform": {
+            "translation": {
+              "x": 26,
+              "y": 181
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 206,
+            "height": 64
+          },
+          "content": {
+            "label": "run-staging-android.py",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f6f7f7",
+            "stroke": "#3a4553",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "launcher",
+              "line": 10,
+              "shape": "component",
+              "color": "blue",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "26,181"
+                },
+                {
+                  "key": "width",
+                  "value": "206"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "builds",
+          "kind": "process",
+          "parentId": "python",
+          "layerId": "default",
+          "zIndex": 6,
+          "transform": {
+            "translation": {
+              "x": 310,
+              "y": 46
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 206,
+            "height": 64
+          },
+          "content": {
+            "label": "staging_builds.py",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#fdf9ee",
+            "stroke": "#5c4b24",
+            "textColor": "#3f2c1f"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "builds",
+              "line": 11,
+              "shape": "component",
+              "color": "orange",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "310,46"
+                },
+                {
+                  "key": "width",
+                  "value": "206"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "apks",
+          "kind": "process",
+          "parentId": "python",
+          "layerId": "default",
+          "zIndex": 7,
+          "transform": {
+            "translation": {
+              "x": 310,
+              "y": 181
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 206,
+            "height": 64
+          },
+          "content": {
+            "label": "staging_apks.py",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f4faf7",
+            "stroke": "#2c4f50",
+            "textColor": "#283a3c"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "apks",
+              "line": 12,
+              "shape": "component",
+              "color": "teal",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "310,181"
+                },
+                {
+                  "key": "width",
+                  "value": "206"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "emulator",
+          "kind": "process",
+          "parentId": "python",
+          "layerId": "default",
+          "zIndex": 8,
+          "transform": {
+            "translation": {
+              "x": 310,
+              "y": 326
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 206,
+            "height": 64
+          },
+          "content": {
+            "label": "staging_emulator.py",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f8f5f7",
+            "stroke": "#433552",
+            "textColor": "#392844"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "emulator",
+              "line": 13,
+              "shape": "component",
+              "color": "violet",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "310,326"
+                },
+                {
+                  "key": "width",
+                  "value": "206"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "common",
+          "kind": "process",
+          "parentId": "python",
+          "layerId": "default",
+          "zIndex": 9,
+          "transform": {
+            "translation": {
+              "x": 26,
+              "y": 326
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 206,
+            "height": 64
+          },
+          "content": {
+            "label": "staging_common.py · Shared commands and downloads",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#faf8f5",
+            "stroke": "#454545",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "common",
+              "line": 14,
+              "shape": "component",
+              "color": "gray",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "26,326"
+                },
+                {
+                  "key": "width",
+                  "value": "206"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "cache",
+          "kind": "process",
+          "parentId": "mac",
+          "layerId": "default",
+          "zIndex": 10,
+          "transform": {
+            "translation": {
+              "x": 706,
+              "y": 297
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 218,
+            "height": 64
+          },
+          "content": {
+            "label": "APK cache + launch lock",
+            "shape": "cylinder"
+          },
+          "appearance": {
+            "fill": "#f4faf7",
+            "stroke": "#2c4f50",
+            "textColor": "#283a3c"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "cache",
+              "line": 16,
+              "color": "teal",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "706,297"
+                },
+                {
+                  "key": "width",
+                  "value": "218"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "sdk",
+          "kind": "process",
+          "parentId": "mac",
+          "layerId": "default",
+          "zIndex": 11,
+          "transform": {
+            "translation": {
+              "x": 414,
+              "y": 499
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 180,
+            "height": 64
+          },
+          "content": {
+            "label": "Android SDK tools",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f6f7f7",
+            "stroke": "#3a4553",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "sdk",
+              "line": 17,
+              "shape": "component",
+              "color": "blue",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "414,499"
+                },
+                {
+                  "key": "width",
+                  "value": "180"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "orca",
+          "kind": "process",
+          "parentId": "mac",
+          "layerId": "default",
+          "zIndex": 12,
+          "transform": {
+            "translation": {
+              "x": 716,
+              "y": 499
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 198,
+            "height": 64
+          },
+          "content": {
+            "label": "Orca CLI + emulator view",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f8f5f7",
+            "stroke": "#433552",
+            "textColor": "#392844"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "orca",
+              "line": 18,
+              "shape": "component",
+              "color": "violet",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "716,499"
+                },
+                {
+                  "key": "width",
+                  "value": "198"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "avd",
+          "kind": "process",
+          "parentId": "mac",
+          "layerId": "default",
+          "zIndex": 13,
+          "transform": {
+            "translation": {
+              "x": 690,
+              "y": 593
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 250,
+            "height": 54
+          },
+          "content": {
+            "label": "MoneyLion staging debug on the AVD",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f4faf2",
+            "stroke": "#304f3e",
+            "textColor": "#263229"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "avd",
+              "line": 19,
+              "color": "green",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "690,593"
+                },
+                {
+                  "key": "width",
+                  "value": "250"
+                },
+                {
+                  "key": "height",
+                  "value": "54"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "actions",
+          "kind": "process",
+          "parentId": "remote",
+          "layerId": "default",
+          "zIndex": 14,
+          "transform": {
+            "translation": {
+              "x": 24,
+              "y": 46
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 270,
+            "height": 64
+          },
+          "content": {
+            "label": "GitHub Actions · MoneyLion/mobile-app",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#fdf9ee",
+            "stroke": "#5c4b24",
+            "textColor": "#3f2c1f"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "actions",
+              "line": 22,
+              "shape": "component",
+              "color": "orange",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "24,46"
+                },
+                {
+                  "key": "width",
+                  "value": "270"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "ota",
+          "kind": "process",
+          "parentId": "remote",
+          "layerId": "default",
+          "zIndex": 15,
+          "transform": {
+            "translation": {
+              "x": 24,
+              "y": 181
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 270,
+            "height": 64
+          },
+          "content": {
+            "label": "MoneyLion OTA install page + APK",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#fdf9ee",
+            "stroke": "#5c4b24",
+            "textColor": "#3f2c1f"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "ota",
+              "line": 23,
+              "shape": "component",
+              "color": "orange",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "24,181"
+                },
+                {
+                  "key": "width",
+                  "value": "270"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "release",
+          "kind": "process",
+          "parentId": "remote",
+          "layerId": "default",
+          "zIndex": 16,
+          "transform": {
+            "translation": {
+              "x": 24,
+              "y": 326
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 270,
+            "height": 64
+          },
+          "content": {
+            "label": "Official scrcpy 2.4 release",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#faf8f5",
+            "stroke": "#454545",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "release",
+              "line": 24,
+              "shape": "component",
+              "color": "gray",
+              "attrs": [
+                {
+                  "key": "pin",
+                  "value": "24,326"
+                },
+                {
+                  "key": "width",
+                  "value": "270"
+                },
+                {
+                  "key": "height",
+                  "value": "64"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "connectors": [
+        {
+          "id": "edge:operator->launcher:1",
+          "source": {
+            "nodeId": "operator",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "top",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "operator->launcher:1:label",
+              "text": "Selects mode and AVD",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 27,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:launcher->builds:1",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "builds",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 495,
+              "y": 517
+            },
+            {
+              "x": 495,
+              "y": 382
+            }
+          ],
+          "labels": [],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 28,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:launcher->apks:1",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "apks",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 29,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:launcher->emulator:1",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "emulator",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 495,
+              "y": 517
+            },
+            {
+              "x": 495,
+              "y": 662
+            }
+          ],
+          "labels": [],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 30,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:builds->actions:1",
+          "source": {
+            "nodeId": "builds",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "builds->actions:1:label",
+              "text": "Reads OTA metadata via gh",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 31,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:apks->ota:1",
+          "source": {
+            "nodeId": "apks",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "ota",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "apks->ota:1:label",
+              "text": "Downloads the install page and APK using curl",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 32,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:apks->cache:1",
+          "source": {
+            "nodeId": "apks",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.6310679611650486
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 664,
+              "y": 590
+            }
+          ],
+          "labels": [
+            {
+              "id": "apks->cache:1:label",
+              "text": "Reads and writes APKs",
+              "pathRatio": 0.63,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 33,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:apks->sdk:1",
+          "source": {
+            "nodeId": "apks",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.19902912621359223
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "sdk",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 575,
+              "y": 570
+            },
+            {
+              "x": 512,
+              "y": 570
+            },
+            {
+              "x": 512,
+              "y": 792
+            }
+          ],
+          "labels": [
+            {
+              "id": "apks->sdk:1:label",
+              "text": "Uses Build-Tools to verify APKs",
+              "pathRatio": 0.29,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 34,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:emulator->orca:1",
+          "source": {
+            "nodeId": "emulator",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.796875
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "top",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 1011,
+              "y": 681
+            }
+          ],
+          "labels": [
+            {
+              "id": "emulator->orca:1:label",
+              "text": "Controls emulator",
+              "pathRatio": 0.47,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 35,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:emulator->sdk:1",
+          "source": {
+            "nodeId": "emulator",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "sdk",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "top",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 637,
+              "y": 732
+            },
+            {
+              "x": 700,
+              "y": 732
+            }
+          ],
+          "labels": [
+            {
+              "id": "emulator->sdk:1:label",
+              "text": "Runs adb",
+              "pathRatio": 0.54,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 36,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:emulator->release:1",
+          "source": {
+            "nodeId": "emulator",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "right",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "release",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "emulator->release:1:label",
+              "text": "If Orca reports a scrcpy TLS error, downloads and checks the server",
+              "pathRatio": 0.79,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "dashPattern": "dashed",
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 37,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:orca->avd:1",
+          "source": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "avd",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "top",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "orca->avd:1:label",
+              "text": "Displays Android",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 38,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:sdk->avd:1",
+          "source": {
+            "nodeId": "sdk",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "target": {
+            "nodeId": "avd",
+            "portId": null,
+            "anchor": {
+              "kind": "side",
+              "side": "left",
+              "ratio": 0.5
+            },
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "manual"
+          },
+          "waypoints": [
+            {
+              "x": 700,
+              "y": 881
+            }
+          ],
+          "labels": [
+            {
+              "id": "sdk->avd:1:label",
+              "text": "Installs and checks foreground",
+              "pathRatio": 0.56,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 39,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "metadata": {},
+      "extensions": {}
+    },
+    {
+      "id": "9159ef5e-13cb-47d6-b99b-ec39956e3573:page-2",
+      "name": "Launch sequence",
+      "diagramKind": "sequence",
+      "layers": [
+        {
+          "id": "default",
+          "name": "Default",
+          "visible": true,
+          "locked": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "dsl-17v13b9",
+          "kind": "frame",
+          "parentId": null,
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 160,
+              "y": 80
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1822,
+            "height": 2759
+          },
+          "content": {
+            "label": "Android staging launcher · Launch sequence"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "family": "sequence",
+              "version": 1,
+              "source": "%% ofk 1\nsequence\ntitle: Android staging launcher · Launch sequence\nappearance: paper\n\nparticipant operator = QA engineer [person]\nparticipant launcher = Python launcher\nparticipant cache = Local APK cache\nparticipant actions = GitHub Actions\nparticipant ota = MoneyLion OTA\nparticipant orca = Orca\nparticipant android = Android SDK + AVD\n\nnote over operator, android : Prepare the launch\noperator -> launcher : Run with default mode, --build, or --installed\nlauncher -> android : List AVDs and check the requested name\nlauncher -> cache : Acquire the launch lock\nlauncher -> orca : List devices in the selected workspace\n\nnote over operator, android : Select the published build\nopt Default mode {\n  launcher -> actions : Read OTA metadata for master\n  actions --> launcher : Published builds and links\n  launcher -> launcher : Select the highest build number\n}\n\nnote over operator, android : Attach and check the installed build\nlauncher -> orca : Attach to the requested AVD\norca --> launcher : Return the emulator serial\nlauncher -> android : Check the AVD name, boot state, and installed build\nandroid --> launcher : Report the staging debug build, if installed\nopt Installed mode {\n  launcher -> launcher : Use the installed build or stop if missing\n}\n\nnote over operator, android : Get and install the APK\nopt Selected build is not installed {\n  launcher -> cache : Find and verify the cached APK for the selected build\n  cache --> launcher : Return an APK path or a cache miss\n  opt Cache miss {\n    opt Specific build mode {\n      launcher -> actions : Look up the requested build\n      actions --> launcher : Return its OTA metadata\n    }\n    launcher -> ota : Fetch the install page and download the APK\n    launcher -> launcher : Check the APK manifest and ARM64 libraries\n    launcher -> android : Check the build and signature if Build-Tools are available\n    launcher -> cache : Save the verified APK\n  }\n  launcher -> android : Install with adb install -r -t\n  android --> launcher : Report the installed build for comparison\n}\n\nnote over operator, android : Open MoneyLion\nlauncher -> android : Resolve the launch activity\nlauncher -> orca : Open MoneyLion on the attached emulator\nlauncher -> android : Check that MoneyLion or its sign-in tab is in front\n\nnote over operator, android : Clean up and report the result\nopt Default mode {\n  launcher -> orca : Stop other emulators with the same or an older staging build\n  launcher -> android : Wait for each stopped emulator to disconnect\n}\nlauncher -> cache : Prune the APK cache and release the lock\nlauncher --> operator : Report the open build",
+              "hash": "ihsp0m",
+              "title": "Android staging launcher · Launch sequence",
+              "appearance": {
+                "palette": "paper"
+              },
+              "autoIcons": true
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-1",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 563
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 230
+          },
+          "content": {
+            "seqFragmentId": "opt-1",
+            "label": "OPT",
+            "subLabel": "Default mode",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 4
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-1",
+              "line": 21,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 4,
+              "seqFragmentEnd": 6,
+              "seqFragmentEndLine": 25,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-2",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1107
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 96
+          },
+          "content": {
+            "seqFragmentId": "opt-2",
+            "label": "OPT",
+            "subLabel": "Installed mode",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 11
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-2",
+              "line": 32,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 11,
+              "seqFragmentEnd": 11,
+              "seqFragmentEndLine": 34,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-3",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1275
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 749
+          },
+          "content": {
+            "seqFragmentId": "opt-3",
+            "label": "OPT",
+            "subLabel": "Selected build is not installed",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 12
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-3",
+              "line": 37,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 12,
+              "seqFragmentEnd": 21,
+              "seqFragmentEndLine": 52,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-4",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 36,
+              "y": 1428
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1710,
+            "height": 470
+          },
+          "content": {
+            "seqFragmentId": "opt-4",
+            "label": "OPT",
+            "subLabel": "Cache miss",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 14
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-4",
+              "line": 40,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-3",
+              "seqFragmentStart": 14,
+              "seqFragmentEnd": 19,
+              "seqFragmentEndLine": 49,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-5",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 56,
+              "y": 1460
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1670,
+            "height": 150
+          },
+          "content": {
+            "seqFragmentId": "opt-5",
+            "label": "OPT",
+            "subLabel": "Specific build mode",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 14
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-5",
+              "line": 41,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-4",
+              "seqFragmentStart": 14,
+              "seqFragmentEnd": 15,
+              "seqFragmentEndLine": 44,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-6",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2358
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 180
+          },
+          "content": {
+            "seqFragmentId": "opt-6",
+            "label": "OPT",
+            "subLabel": "Default mode",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 25
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-6",
+              "line": 60,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 25,
+              "seqFragmentEnd": 26,
+              "seqFragmentEndLine": 63,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "operator",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 56,
+              "y": 72
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2663
+          },
+          "content": {
+            "label": "QA engineer",
+            "seqParticipantKind": "actor"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "operator",
+              "line": 6,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 15,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "launcher",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 308,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "Python launcher",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "launcher",
+              "line": 7,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 15,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "cache",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 560,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "Local APK cache",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "cache",
+              "line": 8,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 17,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "actions",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 812,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "GitHub Actions",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "actions",
+              "line": 9,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 22,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "ota",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 1064,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "MoneyLion OTA",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "ota",
+              "line": 10,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 45,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "orca",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 1316,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "Orca",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "orca",
+              "line": 11,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 18,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "android",
+          "kind": "sequence_participant",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 1568,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2623
+          },
+          "content": {
+            "label": "Android SDK + AVD",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "android",
+              "line": 12,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 16,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-1",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 195.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Prepare the launch",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 0
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-1",
+              "line": 14,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-2",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 508.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Select the published build",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 4
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-2",
+              "line": 20,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-3",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 810.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Attach and check the installed build",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 7
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-3",
+              "line": 27,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-4",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1220.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Get and install the APK",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 12
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-4",
+              "line": 36,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-5",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2043.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Open MoneyLion",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 22
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-5",
+              "line": 54,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-6",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2303.0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 38
+          },
+          "content": {
+            "label": "Clean up and report the result",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 25
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-6",
+              "line": 59,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "connectors": [
+        {
+          "id": "msg-1",
+          "source": {
+            "nodeId": "operator",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-1-label",
+              "text": "Run with default mode, -- build, or -- installed",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 0,
+            "seqMessageRow": 1.9615384615384615
+          },
+          "metadata": {
+            "dsl": {
+              "line": 15,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-2",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-2-label",
+              "text": "List AVDs and check the requested name",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 1,
+            "seqMessageRow": 2.980769230769231
+          },
+          "metadata": {
+            "dsl": {
+              "line": 16,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-3",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-3-label",
+              "text": "Acquire the launch lock",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 2,
+            "seqMessageRow": 4
+          },
+          "metadata": {
+            "dsl": {
+              "line": 17,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-4",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-4-label",
+              "text": "List devices in the selected workspace",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 3,
+            "seqMessageRow": 5.019230769230769
+          },
+          "metadata": {
+            "dsl": {
+              "line": 18,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-5",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-5-label",
+              "text": "Read OTA metadata for master",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 4,
+            "seqMessageRow": 8.307692307692308
+          },
+          "metadata": {
+            "dsl": {
+              "line": 22,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-6",
+          "source": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-6-label",
+              "text": "Published builds and links",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 5,
+            "seqMessageRow": 9.326923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 23,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-7",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-7-label",
+              "text": "Select the highest build number",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 6,
+            "seqMessageRow": 10.326923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 24,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-8",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-8-label",
+              "text": "Attach to the requested AVD",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 7,
+            "seqMessageRow": 13.5
+          },
+          "metadata": {
+            "dsl": {
+              "line": 28,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-9",
+          "source": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-9-label",
+              "text": "Return the emulator serial",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 8,
+            "seqMessageRow": 14.51923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 29,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-10",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-10-label",
+              "text": "Check the AVD name, boot state, and installed build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 9,
+            "seqMessageRow": 15.826923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 30,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-11",
+          "source": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-11-label",
+              "text": "Report the staging debug build, if installed",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 10,
+            "seqMessageRow": 17.134615384615383
+          },
+          "metadata": {
+            "dsl": {
+              "line": 31,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-12",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-12-label",
+              "text": "Use the installed build or stop if missing",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 11,
+            "seqMessageRow": 18.21153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 33,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-13",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-13-label",
+              "text": "Find and verify the cached APK for the selected build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 12,
+            "seqMessageRow": 22.28846153846154
+          },
+          "metadata": {
+            "dsl": {
+              "line": 38,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-14",
+          "source": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-14-label",
+              "text": "Return an APK path or a cache miss",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 13,
+            "seqMessageRow": 23.307692307692307
+          },
+          "metadata": {
+            "dsl": {
+              "line": 39,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-15",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-15-label",
+              "text": "Look up the requested build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 14,
+            "seqMessageRow": 25.557692307692307
+          },
+          "metadata": {
+            "dsl": {
+              "line": 42,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-16",
+          "source": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-16-label",
+              "text": "Return its OTA metadata",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 15,
+            "seqMessageRow": 26.576923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 43,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-17",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "ota",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-17-label",
+              "text": "Fetch the install page and download the APK",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 16,
+            "seqMessageRow": 27.98076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 45,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-18",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-18-label",
+              "text": "Check the APK manifest and ARM64 libraries",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 17,
+            "seqMessageRow": 28.98076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 46,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-19",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-19-label",
+              "text": "Check the build and signature if Build-Tools are available",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -35.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 18,
+            "seqMessageRow": 31.115384615384617
+          },
+          "metadata": {
+            "dsl": {
+              "line": 47,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-20",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-20-label",
+              "text": "Save the verified APK",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 19,
+            "seqMessageRow": 32.11538461538461
+          },
+          "metadata": {
+            "dsl": {
+              "line": 48,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-21",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-21-label",
+              "text": "Install with adb install -r -t",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 20,
+            "seqMessageRow": 33.51923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 50,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-22",
+          "source": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-22-label",
+              "text": "Report the installed build for comparison",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 21,
+            "seqMessageRow": 34.53846153846154
+          },
+          "metadata": {
+            "dsl": {
+              "line": 51,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-23",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-23-label",
+              "text": "Resolve the launch activity",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 22,
+            "seqMessageRow": 37.21153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 55,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-24",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-24-label",
+              "text": "Open MoneyLion on the attached emulator",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 23,
+            "seqMessageRow": 38.23076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 56,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-25",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-25-label",
+              "text": "Check that MoneyLion or its sign-in tab is in front",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 24,
+            "seqMessageRow": 39.53846153846154
+          },
+          "metadata": {
+            "dsl": {
+              "line": 57,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-26",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-26-label",
+              "text": "Stop other emulators with the same or an older staging build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 25,
+            "seqMessageRow": 43.11538461538461
+          },
+          "metadata": {
+            "dsl": {
+              "line": 61,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-27",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-27-label",
+              "text": "Wait for each stopped emulator to disconnect",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 26,
+            "seqMessageRow": 44.42307692307692
+          },
+          "metadata": {
+            "dsl": {
+              "line": 62,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-28",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-28-label",
+              "text": "Prune the APK cache and release the lock",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 27,
+            "seqMessageRow": 45.82692307692308
+          },
+          "metadata": {
+            "dsl": {
+              "line": 64,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-29",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "operator",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-29-label",
+              "text": "Report the open build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 28,
+            "seqMessageRow": 46.82692307692308
+          },
+          "metadata": {
+            "dsl": {
+              "line": 65,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "metadata": {},
+      "extensions": {}
+    }
+  ],
+  "metadata": {},
+  "extensions": {}
+}

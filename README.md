@@ -10,6 +10,13 @@ ai-commands/
 ├── AGENTS.md                         Rules for agents that work on this repository
 ├── CLAUDE.md                         Loads AGENTS.md in Claude Code
 ├── android-staging/                  Android staging launcher, guide, and tests
+│   ├── run-staging-android.py         Command and launch flow
+│   ├── staging_apks.py               Downloads, checks, and caches APKs
+│   ├── staging_builds.py             Finds published builds and OTA links
+│   ├── staging_common.py             Runs commands and downloads files
+│   ├── staging_emulator.py           Controls emulators and opens the app
+│   ├── diagrams/                     Editable OpenFlowKit document and SVG exports
+│   └── tests/                        Tests for the command, builds, APKs, and emulators
 ├── claude-commands/                  Shell commands for Claude Code
 │   ├── claude-commands.zsh           Defines claude-plan, claude-write, and related commands
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
