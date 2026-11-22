@@ -2,13 +2,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { OperationError } from './workflow.mjs';
 
-export function operation(id, previous, action, address) {
+export function operation(id, prerequisite, action, { address, provides = id } = {}) {
   return {
-    id, address, requires: previous ? [previous] : [], provides: id,
+    id, address, requires: prerequisite ? [prerequisite] : [], provides,
     async run(state, { request, fixtures, pause = sleep }, signal) {
       const call = (service, method, path, options) =>
         request(service, method, path, { ...options, signal });
-      await action(state, call, fixtures, signal, pause);
+      await action(state, { call, fixtures, signal, pause });
     },
   };
 }

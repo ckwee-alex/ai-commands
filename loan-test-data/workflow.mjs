@@ -23,27 +23,24 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
       return { status: 'no_match', message: 'Describe a fresh CB+ member with no active loan, using California or Texas.' };
     }
 
-    const facts = new Set();
-    if (!input.execute) {
-      while (!facts.has(terminalFact)) {
-        operation = undefined;
-        operation = await nextOperation(catalog, input, address, facts, decide);
-        completed.push(operation.id);
-        facts.add(operation.provides);
-      }
-      return { status: 'preview', address, operations: completed };
+    let connection;
+    if (input.execute) {
+      signal?.throwIfAborted();
+      connection = await connect();
     }
 
-    signal?.throwIfAborted();
-    const call = await connect();
+    const facts = new Set();
     while (!facts.has(terminalFact)) {
-      signal?.throwIfAborted();
+      if (input.execute) signal?.throwIfAborted();
       operation = undefined;
       operation = await nextOperation(catalog, input, address, facts, decide);
-      await operation.run(state, call, signal);
+      if (input.execute) await operation.run(state, connection, signal);
       facts.add(operation.provides);
       completed.push(operation.id);
     }
+
+    if (!input.execute) return { status: 'preview', address, operations: completed };
+
     return {
       status: 'created', address, email: state.email, userId: state.userId,
       membership: 'active', activeLoan: false, application: 'withdrawn',

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { millisecondsPerDay, source } from '../constants.mjs';
-import { operation, required, verify } from '../catalog-support.mjs';
+import { required, verify } from '../catalog-support.mjs';
 
 const endpoints = {
   bankStatus: '/status',
@@ -13,7 +13,7 @@ const endpoints = {
 
 const institutionProviderId = 8822;
 
-export const initiateBankLink = operation('initiate-bank-link', 'complete-core-onboarding', async (state, call) => {
+export async function initiateBankLink(state, { call }) {
   state.bvMainSession = randomUUID();
   state.bvSubSession = randomUUID();
   await call('bv', 'GET', endpoints.initiateLink, {
@@ -22,17 +22,17 @@ export const initiateBankLink = operation('initiate-bank-link', 'complete-core-o
       bvMainSession: state.bvMainSession, bvSubSession: state.bvSubSession,
     },
   });
-});
+}
 
-export const requestSandboxBankToken = operation('request-sandbox-bank-token', 'initiate-bank-link', async (state, call) => {
+export async function requestSandboxBankToken(state, { call }) {
   const result = await call('bv', 'POST', endpoints.sandboxPublicToken, {
     body: { clientId: state.clientId, institutionProviderId, source },
   });
   state.bankToken = required(result?.publicToken, 'sandbox bank token');
   verify(state.bankToken.startsWith('public-sandbox-'), 'The bank token is not from the sandbox.');
-});
+}
 
-export const linkAchBank = operation('link-ach-bank', 'request-sandbox-bank-token', async (state, call) => {
+export async function linkAchBank(state, { call }) {
   const result = await call('bv', 'POST', endpoints.plaidLoginSuccess, {
     body: {
       userId: state.userId, publicToken: state.bankToken, source, institutionProviderId,
@@ -40,9 +40,9 @@ export const linkAchBank = operation('link-ach-bank', 'request-sandbox-bank-toke
     },
   });
   state.bankId = required(result?.bankId, 'linked bank ID');
-});
+}
 
-export const waitForLinkedBank = operation('wait-for-linked-bank', 'link-ach-bank', async (state, call, fixtures, signal, pause) => {
+export async function waitForLinkedBank(state, { call, signal, pause }) {
   for (let attempt = 0; attempt < 40; attempt++) {
     const result = await call('bv', 'GET', endpoints.bankStatus, {
       query: { userId: state.userId, source, bankId: state.bankId },
@@ -55,9 +55,9 @@ export const waitForLinkedBank = operation('wait-for-linked-bank', 'link-ach-ban
     if (attempt < 39) await pause(3000, undefined, { signal });
   }
   verify(false, 'The linked bank did not reach COMPLETE.');
-});
+}
 
-export const injectPaycheck = operation('inject-paycheck', 'read-checking-account', async (state, call) => {
+export async function injectPaycheck(state, { call }) {
   await call('bv', 'POST', endpoints.injectTransaction, {
     body: {
       clientId: state.clientId, source: 'qa', bankId: state.bankId, accountId: state.bankAccountId,
@@ -68,4 +68,4 @@ export const injectPaycheck = operation('inject-paycheck', 'read-checking-accoun
       }],
     },
   });
-});
+}

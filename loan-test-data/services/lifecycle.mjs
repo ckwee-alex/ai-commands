@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { appVersion, investmentProduct } from '../constants.mjs';
-import { operation, verify } from '../catalog-support.mjs';
+import { verify } from '../catalog-support.mjs';
 import { signCoreIdvDocuments } from './subscription.mjs';
 
 const endpoints = {
@@ -17,29 +17,29 @@ const coreOnboardAddress = {
 };
 const maxIdvAgreementRetries = 3;
 
-export const checkInitialPii = operation('check-initial-pii', 'set-birth-date', async (state, call) => {
+export async function checkInitialPii(state, { call }) {
   const result = await retrievePii(state, call);
   verify(result.address === null && result.phoneNumber === null,
     'The new account already has an address or phone number.');
-});
+}
 
-export const setCoreAddress = operation('set-core-address', 'check-initial-pii', async (state, call) => {
+export async function setCoreAddress(state, { call }) {
   const result = await call('lifecycle', 'POST', endpoints.updateAddress, {
     body: {
       userId: state.userId, source: 'mobileapi', requestId: randomUUID(), coreOnboardAddress,
     },
   });
   verify(result?.status === 'UPDATE_SUCCESS', 'Core onboarding did not accept the staging address.');
-});
+}
 
-export const verifyCorePii = operation('verify-core-pii', 'verify-qa-phone', async (state, call, fixtures) => {
+export async function verifyCorePii(state, { call, fixtures }) {
   const result = await retrievePii(state, call);
   const addressMatches = Object.entries(coreOnboardAddress).every(([name, value]) => result.address?.[name] === value);
   verify(addressMatches && result.phoneNumber === fixtures.phone,
     'Core onboarding did not confirm the staging address and phone number.');
-});
+}
 
-export const completeCoreOnboarding = operation('complete-core-onboarding', 'check-test-ssn', async (state, call, fixtures, signal, pause) => {
+export async function completeCoreOnboarding(state, { call, signal, pause }) {
   const verifyIdv = () => call('lifecycle', 'POST', endpoints.verifyIdv, {
     body: { userId: state.userId, source: 'mobileapi', appVersion, ssn: state.ssn },
   });
@@ -53,15 +53,15 @@ export const completeCoreOnboarding = operation('complete-core-onboarding', 'che
     result.kbaPending === false, 'Core onboarding did not pass verification.');
   delete state.ssn;
   await pause(5000, undefined, { signal });
-});
+}
 
-export const checkInvestmentOnboarding = operation('check-investment-onboarding', 'set-test-income', async (state, call) => {
+export async function checkInvestmentOnboarding(state, { call }) {
   const result = await call('lifecycle', 'POST', endpoints.onboardState, {
     body: { userId: state.userId, source: 'mobileapi', appVersion, productName: investmentProduct },
   });
   verify(result?.status === 'STATE_SUCCESS' && result.eligible === true &&
     result.stateName === 'NEW_ONBOARDING', 'Investment onboarding is unavailable for this account.');
-});
+}
 
 async function retrievePii(state, call) {
   const result = await call('lifecycle', 'GET', endpoints.retrievePii(state.userId));

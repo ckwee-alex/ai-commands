@@ -46,7 +46,7 @@ Signup and password confirmation use the fixed QA password in [the auth module](
 
 ## Operation sources
 
-The server calls the fixed staging addresses in [the transport module](staging.mjs). Each service module contains its own endpoint paths. [The catalog](catalog.mjs) lists the operations in workflow order.
+The server calls the fixed staging addresses in [the transport module](staging.mjs). [The service modules](services/) define endpoint paths and check responses. [The catalog](catalog.mjs) defines the order, prerequisites, and address branches. Preview and execution use the same rules to select operations.
 
 Karate describes the test fixture and its operation order. Service source defines the HTTP contracts and branches that depend on service configuration. The table records the revisions used for this implementation.
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { dateOfBirth } from '../constants.mjs';
-import { operation, required } from '../catalog-support.mjs';
+import { required } from '../catalog-support.mjs';
 
 const endpoints = {
   authorize: '/api/authorize',
@@ -10,7 +10,7 @@ const endpoints = {
 
 const signupPassword = 'Moneylion1!';
 
-export const authorizeSignup = operation('authorize-signup', null, async (state, call, fixtures) => {
+export async function authorizeSignup(state, { call, fixtures }) {
   state.sessionId = randomUUID();
   await call('auth', 'POST', endpoints.authorize, {
     headers: { 'x-session-id': state.sessionId },
@@ -19,9 +19,9 @@ export const authorizeSignup = operation('authorize-signup', null, async (state,
       responseType: 'code', scope: 'profile', state: randomUUID(),
     },
   });
-});
+}
 
-export const createAccount = operation('create-account', 'authorize-signup', async (state, call, fixtures) => {
+export async function createAccount(state, { call, fixtures }) {
   const email = 'lsrloan' + randomUUID().replaceAll('-', '') + '@' + fixtures.emailDomain;
   state.email = email;
   const result = await call('auth', 'POST', endpoints.signUp, {
@@ -36,4 +36,4 @@ export const createAccount = operation('create-account', 'authorize-signup', asy
     },
   });
   state.userId = required(result?.userId, 'user ID');
-});
+}

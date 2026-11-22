@@ -1,5 +1,5 @@
 import { appVersion, source } from '../constants.mjs';
-import { operation, required, verify } from '../catalog-support.mjs';
+import { required, verify } from '../catalog-support.mjs';
 import { OperationError } from '../workflow.mjs';
 
 const endpoints = {
@@ -13,14 +13,14 @@ const endpoints = {
 
 const flowCode = 'CBL06';
 
-export const checkCureRoute = operation('check-cure-route', 'address-ready', async (state, call) => {
+export async function checkCureRoute(state, { call }) {
   const result = await call('cbplus', 'POST', endpoints.cureRouteEligibility(state.userId), {
     body: { appVersion, flowCode, entryPoint: source, testValues: {} },
   });
   verify(result?.body?.cureRouteResultStatus === 'ELIGIBLE_TO_PROCEED', 'The account cannot proceed to loan grading.');
-});
+}
 
-export const gradeLoan = operation('grade-loan', 'check-cure-route', async (state, call) => {
+export async function gradeLoan(state, { call }) {
   const result = await call('cbplus', 'POST', endpoints.eligibility(state.userId), {
     body: {
       appVersion, flowCode, reentry: false, isWow: false, bankAccountId: state.bankAccountId,
@@ -41,9 +41,9 @@ export const gradeLoan = operation('grade-loan', 'check-cure-route', async (stat
     },
   });
   verify(result?.body?.decisionType === 'FirstLoanLasLoTul', 'Loan grading did not produce FirstLoanLasLoTul.');
-});
+}
 
-export const startApplication = operation('start-application', 'grade-loan', async (state, call) => {
+export async function startApplication(state, { call }) {
   const result = await call('cbplus', 'PUT', endpoints.application(state.userId), {
     body: { flowCode, appVersion, mockLoanStartDate: null, optOutMembership: false },
   });
@@ -53,22 +53,22 @@ export const startApplication = operation('start-application', 'grade-loan', asy
   }
   const terms = result.body.agreements?.find((agreement) => agreement.name === 'MoneyLion Wallet Terms & Conditions');
   state.walletDocumentId = required(terms?.documentId, 'wallet agreement ID');
-});
+}
 
-export const activateMembership = operation('activate-membership', 'start-application', async (state, call) => {
+export async function activateMembership(state, { call }) {
   const result = await call('cbplus', 'POST', endpoints.ancillary(state.applicationId), {
     headers: { 'x-request-platform': 'ios', 'x-request-os': 'ios' },
     body: { appVersion, ipAddress: '192.168.1.1', documentId: state.walletDocumentId },
   });
   verify(result?.applicationId === state.applicationId, 'Membership activation returned a different application.');
-});
+}
 
-export const withdrawApplication = operation('withdraw-application', 'confirm-membership', async (state, call) => {
+export async function withdrawApplication(state, { call }) {
   const result = await call('cbplus', 'POST', endpoints.withdrawApplication(state.userId));
   verify(result?.body?.userId === state.userId, 'The application withdrawal could not be confirmed.');
-});
+}
 
-export const verifyWithdrawal = operation('verify-withdrawal', 'withdraw-application', async (state, call) => {
+export async function verifyWithdrawal(state, { call }) {
   const result = await call('cbplus', 'GET', endpoints.latestApplicationStatus(state.userId));
   verify(result?.body?.application?.status === 'WITHDRAWN', 'The latest application is not withdrawn.');
-});
+}

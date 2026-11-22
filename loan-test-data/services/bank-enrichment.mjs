@@ -1,18 +1,17 @@
 import { millisecondsPerDay } from '../constants.mjs';
-import { operation } from '../catalog-support.mjs';
 
 const endpoints = {
   enrich: '/enrich',
   mockPcd5: '/user/pcd5/mock',
 };
 
-export const enrichBank = operation('enrich-bank', 'inject-paycheck', async (state, call) => {
+export async function enrichBank(state, { call }) {
   await call('bve', 'POST', endpoints.enrich, {
     body: { bankId: state.bankId, clientId: state.clientId, enrich: 1, service: 'Linking', userId: state.userId },
   });
-});
+}
 
-export const setTestIncome = operation('set-test-income', 'enrich-bank', async (state, call, fixtures, signal, pause) => {
+export async function setTestIncome(state, { call, signal, pause }) {
   const date = (days) => new Date(Date.now() + days * millisecondsPerDay).toISOString().slice(0, 10);
   await call('bve', 'POST', endpoints.mockPcd5, {
     status: 204,
@@ -27,4 +26,4 @@ export const setTestIncome = operation('set-test-income', 'enrich-bank', async (
     },
   });
   await pause(5000, undefined, { signal });
-});
+}

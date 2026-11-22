@@ -26,7 +26,7 @@ ai-commands/
 │   ├── server.mjs                    MCP entry point
 │   ├── mcp-server.mjs                Registers the MCP tool and controls concurrent execution
 │   ├── workflow.mjs                  Selects and runs workflow operations
-│   ├── catalog.mjs                   Lists staging operations in workflow order
+│   ├── catalog.mjs                   Defines operation order, prerequisites, and address branches
 │   ├── catalog-support.mjs           Shared operation and response helpers
 │   ├── constants.mjs                 Constants shared by service modules
 │   ├── services/                     Service modules with local endpoint constants
