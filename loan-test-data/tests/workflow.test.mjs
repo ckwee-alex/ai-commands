@@ -33,6 +33,19 @@ for (const address of ['standard', 'texas']) {
     assert.equal(result.userId, state.userId);
     assert.equal(result.activeLoan, false);
     assert.match(result.email, /@example\.test$/);
+    const signup = requests.find(({ path }) => path === '/api/sign-up');
+    assert.equal(signup.body.password, 'Moneylion1!');
+    assert.equal(signup.body.confirmPassword, signup.body.password);
+    const initialPiiRead = requests.findIndex(({ path }) => path === '/retrieve/pii/qa-user');
+    const finalPiiRead = requests.findLastIndex(({ path }) => path === '/retrieve/pii/qa-user');
+    const addressUpdate = requests.findIndex(({ path }) => path === '/update/address');
+    const phoneUpdate = requests.findIndex(({ path }) => path.endsWith('/initiate-phone-number-update'));
+    const idv = requests.findIndex(({ path }) => path === '/verify/v6/idv');
+    assert.ok(initialPiiRead >= 0 && initialPiiRead < addressUpdate);
+    assert.ok(phoneUpdate < finalPiiRead && finalPiiRead < idv);
+    assert.deepEqual(requests.find(({ path }) => path === '/info/getByUserId').body, {
+      userId: state.userId, level: ['bank'], models: ['lasic2'], options: { bankStatus: ['COMPLETE'] },
+    });
     assert.equal(requests.some(({ path }) => path.endsWith('/update-verified-address')), address === 'texas');
     assert.equal(requests.find(({ path }) => path.endsWith('/cbplus/eligibility')).body.bankAccountId, state.bankAccountId);
     const ancillary = requests.find(({ path }) => path.endsWith('/ancillary'));
@@ -44,6 +57,16 @@ for (const address of ['standard', 'texas']) {
   });
 }
 
+test('stops before ancillary when the application requires standalone CB+ onboarding', async () => {
+  const { requests, deps } = fixturesFor('texas', undefined, { newTexasFlow: true });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'new_texas_flow');
+  assert.equal(result.operation, 'start-application');
+  assert.equal(result.userId, state.userId);
+  assert.equal(requests.at(-1).path, '/application/qa-user');
+});
+
 test('an uncertain write stops the sequence and returns the known user', async () => {
   const { requests, deps } = fixturesFor('standard', '/application/qa-application/ancillary');
   const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
@@ -51,6 +74,38 @@ test('an uncertain write stops the sequence and returns the known user', async (
   assert.equal(result.operation, 'activate-membership');
   assert.equal(result.userId, state.userId);
   assert.equal(requests.at(-1).path, '/application/qa-application/ancillary');
+});
+
+test('signs unsigned Core IDV agreements before retrying IDV', async () => {
+  const { requests, deps } = fixturesFor('standard', undefined, { unsignedIdvAttempts: 1 });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
+  assert.equal(result.status, 'created', JSON.stringify(result));
+  const idv = requests.findIndex(({ path }) => path === '/verify/v6/idv');
+  const recovery = requests.slice(idv, idv + 4);
+  assert.deepEqual(recovery.map(({ path }) => path), [
+    '/verify/v6/idv', '/v2/onboard/esign/', '/v1/onboard/esign/sign', '/verify/v6/idv',
+  ]);
+  assert.deepEqual(recovery[2].body.documentIds, ['unsigned-core-doc']);
+  assert.deepEqual(recovery[0].body, recovery[3].body);
+});
+
+test('stops after three attempts to recover unsigned Core IDV agreements', async () => {
+  const { requests, deps } = fixturesFor('standard', undefined, { unsignedIdvAttempts: 4 });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.operation, 'complete-core-onboarding');
+  assert.equal(requests.filter(({ path }) => path === '/v2/onboard/esign/').length, 3);
+  assert.equal(requests.filter(({ path }) => path === '/verify/v6/idv').length, 4);
+  assert.equal(requests.at(-1).path, '/verify/v6/idv');
+});
+
+test('stops without retrying an unconfirmed IDV write', async () => {
+  const { requests, deps } = fixturesFor('standard', '/verify/v6/idv');
+  const result = await createLoanTestData({ description: 'sample', execute: true }, deps);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.operation, 'complete-core-onboarding');
+  assert.equal(requests.filter(({ path }) => path === '/verify/v6/idv').length, 1);
+  assert.equal(requests.at(-1).path, '/verify/v6/idv');
 });
 
 test('an uncertain signup returns its generated email and stops before the next operation', async () => {
@@ -117,8 +172,9 @@ test('each checkpoint restricts Laya to eligible operations and stops after an u
   assert.equal(result.code, 'ambiguous_checkpoint');
 });
 
-function fixturesFor(address, failingPath) {
+function fixturesFor(address, failingPath, { unsignedIdvAttempts = 0, newTexasFlow = false } = {}) {
   const requests = [];
+  const pii = { status: 'GET_SUCCESS', message: 'Success', address: null, phoneNumber: null };
   const responses = {
     '/api/authorize': {},
     '/linking/initiate': {},
@@ -130,12 +186,19 @@ function fixturesFor(address, failingPath) {
     '/api/users/qa-user/client-id': { clientId: state.clientId },
     '/onboard/subscription/createSignEsign': { status: 'SUCCESS' },
     '/api/users/qa-user/update-date-of-birth': { code: '1' },
+    '/retrieve/pii/qa-user': pii,
     '/update/address': { status: 'UPDATE_SUCCESS' },
     '/mfa/session/bypassNotificationOptions': { mfaSessionId: 'mfa-session' },
     '/mfa/': { mfaId: 'mfa-challenge' },
     '/api/users/qa-user/initiate-phone-number-update': { status: 'PASSED' },
     '/api/users/qa-user/check-ssn-update-eligibility': { status: 'PASSED', code: '1' },
     '/verify/v6/idv': { status: 'ONBOARD_SUCCESS', idvStatus: 'PASSED', kbaPending: false },
+    '/v2/onboard/esign/': {
+      mandatoryEsignDocuments: [
+        { documentId: 'signed-core-doc', esigned: true },
+        { documentId: 'unsigned-core-doc', esigned: false },
+      ],
+    },
     '/plaid/publicToken/get': { publicToken: 'public-sandbox-fake' },
     '/linking/plaid/login-success': { bankId: state.bankId },
     '/status': { banks: [{ id: state.bankId, status: 'COMPLETE', institutionName: 'Tartan Bank' }] },
@@ -144,7 +207,7 @@ function fixturesFor(address, failingPath) {
       accounts: [{ bvAccountId: state.bankAccountId, subType: 'CHECKING' }],
     }] },
     '/onboard/state': { status: 'STATE_SUCCESS', eligible: true, stateName: 'NEW_ONBOARDING' },
-    '/v2/risk/score': { riskTolerance: 'MODERATE', score: 0.5 },
+    '/v2/risk/score': { exception: null, riskTolerance: 'MODERATE', score: 0.5 },
     '/v1/onboard/esign/': signed(false),
     '/v1/onboard/esign/sign': { statusMessage: 'OK' },
     '/v1/account/esign/qa-user': signed(true),
@@ -154,13 +217,14 @@ function fixturesFor(address, failingPath) {
       status: 'PLUS_API_SUCCESS', exception: null,
       accounts: [{ accountInternalType: 'INVESTMENT', accountStatus: 'OPEN' }],
     },
-    '/api/users/qa-user/update-verified-address': { status: 'PASSED' },
+    '/api/users/qa-user/update-verified-address': { status: 'PASSED', code: '1' },
     '/user/qa-user/cbplus/cure-route-eligibility': { body: { cureRouteResultStatus: 'ELIGIBLE_TO_PROCEED' } },
     '/user/qa-user/cbplus/eligibility': { body: { decisionType: 'FirstLoanLasLoTul' } },
     '/application/qa-user': {
       body: {
         applicationId: state.applicationId,
-        agreements: [{ name: 'MoneyLion Wallet Terms & Conditions', documentId: 'wallet-doc' }],
+        ancillaryDetails: { isNewTexasFlow: newTexasFlow },
+        agreements: newTexasFlow ? [] : [{ name: 'MoneyLion Wallet Terms & Conditions', documentId: 'wallet-doc' }],
       },
     },
     '/application/qa-application/ancillary': { applicationId: state.applicationId },
@@ -178,6 +242,12 @@ function fixturesFor(address, failingPath) {
     requests.push({ path: url.pathname, method: options.method, body, host: url.hostname });
     if (url.pathname === failingPath) throw new Error('network timeout');
     if (url.pathname === '/user/pcd5/mock') return new Response(null, { status: 204 });
+    if (url.pathname === '/verify/v6/idv' && unsignedIdvAttempts > 0) {
+      unsignedIdvAttempts--;
+      return Response.json({ status: 'ERR_IDV_AGREEMENTS_NOT_SIGNED' });
+    }
+    if (url.pathname === '/update/address') pii.address = body.coreOnboardAddress;
+    if (url.pathname.endsWith('/initiate-phone-number-update')) pii.phoneNumber = body.phoneNumber;
     assert.ok(Object.hasOwn(responses, url.pathname), 'Unexpected endpoint ' + url.pathname);
     return Response.json(responses[url.pathname]);
   });

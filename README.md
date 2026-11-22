@@ -25,9 +25,13 @@ ai-commands/
 ├── loan-test-data/                   Local MCP server for staging loan test data
 │   ├── server.mjs                    MCP entry point
 │   ├── workflow.mjs                  Selects and runs workflow operations
-│   ├── catalog.mjs                   Defines the staging operations
+│   ├── catalog.mjs                   Lists staging operations in workflow order
+│   ├── catalog-support.mjs           Shared operation and response helpers
+│   ├── constants.mjs                 Constants shared by service modules
+│   ├── services/                     Service modules with local endpoint constants
 │   ├── staging.mjs                   Loads staging credentials and sends requests
 │   ├── laya-model.mjs                Loads the pinned Laya model
+│   ├── diagrams/                     Editable OpenFlowKit document and SVG exports
 │   └── tests/                        Workflow and MCP tests
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
