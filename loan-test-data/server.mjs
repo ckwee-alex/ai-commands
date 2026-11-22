@@ -1,12 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { chooseAddress, chooseOperation, createLoanTestData } from './workflow.mjs';
-import { catalog } from './catalog.mjs';
-import { connectStaging } from './staging.mjs';
-import { loadModel } from './laya-model.mjs';
 
-let executing = false;
+import { catalog } from './catalog.mjs';
+import { loadModel } from './laya-model.mjs';
+import { connectStaging } from './staging.mjs';
+import { chooseAddress, chooseOperation, createLoanTestData } from './workflow.mjs';
 
 const localModel = {
   async systemOne(...args) {
@@ -15,6 +14,8 @@ const localModel = {
 };
 
 const server = new McpServer({ name: 'loan-test-data', version: '1.0.0' });
+let executing = false;
+
 server.registerTool('create_loan_test_data', {
   description: 'Preview or create a fresh CBL06 staging account with an active CB+ membership and no active loan. Supports the default California address and a Texas address. Set execute to true only when the user asks to create the account.',
   inputSchema: z.object({

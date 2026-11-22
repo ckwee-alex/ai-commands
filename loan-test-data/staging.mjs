@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
 import { OperationError } from './workflow.mjs';
 
 const exec = promisify(execFile);
@@ -51,6 +52,32 @@ export function stagingTransport(fixtures, fetchRequest = fetch) {
   };
 }
 
+export async function connectStaging() {
+  const phone = process.env.LOAN_QA_PHONE;
+  const verificationCode = process.env.LOAN_QA_PHONE_CODE;
+  const emailDomain = process.env.LOAN_QA_EMAIL_DOMAIN;
+  if (!/^\d{10}$/.test(phone ?? '') || !/^\d{4,8}$/.test(verificationCode ?? '') ||
+      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(emailDomain ?? '')) {
+    throw new OperationError('staging_setup', 'Set the approved staging phone, phone code, and QA email domain.');
+  }
+
+  let secret;
+  try {
+    secret = await readStagingSecret();
+    for (const key of ['stagingauthclientid', 'stagingbv3apikey', 'stagingbv3apisecret', 'stagingbveapikey']) {
+      if (typeof secret?.[key] !== 'string' || !secret[key]) throw new Error('Missing key');
+    }
+  } catch {
+    throw new OperationError('staging_credentials', 'Could not load the staging credentials. Check the active staging AWS role and region.');
+  }
+
+  const fixtures = {
+    phone, verificationCode, emailDomain,
+    authClientId: secret.stagingauthclientid, bvKey: secret.stagingbv3apikey, bvSecret: secret.stagingbv3apisecret, bveKey: secret.stagingbveapikey,
+  };
+  return { request: stagingTransport(fixtures), fixtures };
+}
+
 async function readStagingSecret() {
   const profile = process.env.AWS_PROFILE;
   const profileArgs = profile ? ['--profile', profile] : [];
@@ -83,30 +110,4 @@ async function readStagingSecret() {
     },
   });
   return JSON.parse(secret);
-}
-
-export async function connectStaging() {
-  const phone = process.env.LOAN_QA_PHONE;
-  const verificationCode = process.env.LOAN_QA_PHONE_CODE;
-  const emailDomain = process.env.LOAN_QA_EMAIL_DOMAIN;
-  if (!/^\d{10}$/.test(phone ?? '') || !/^\d{4,8}$/.test(verificationCode ?? '') ||
-      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(emailDomain ?? '')) {
-    throw new OperationError('staging_setup', 'Set the approved staging phone, phone code, and QA email domain.');
-  }
-
-  let secret;
-  try {
-    secret = await readStagingSecret();
-    for (const key of ['stagingauthclientid', 'stagingbv3apikey', 'stagingbv3apisecret', 'stagingbveapikey']) {
-      if (typeof secret?.[key] !== 'string' || !secret[key]) throw new Error('Missing key');
-    }
-  } catch {
-    throw new OperationError('staging_credentials', 'Could not load the staging credentials. Check the active staging AWS role and region.');
-  }
-
-  const fixtures = {
-    phone, verificationCode, emailDomain,
-    authClientId: secret.stagingauthclientid, bvKey: secret.stagingbv3apikey, bvSecret: secret.stagingbv3apisecret, bveKey: secret.stagingbveapikey,
-  };
-  return { request: stagingTransport(fixtures), fixtures };
 }

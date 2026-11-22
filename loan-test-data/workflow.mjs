@@ -12,69 +12,6 @@ export class OperationError extends Error {
   }
 }
 
-async function scoreChoice({ model, checkpoint, state, instructions, criteria, threshold, validChoice }) {
-  const result = await model.systemOne(state, {
-    [checkpoint]: { type: 'choice', instructions, criteria },
-  });
-  const { choice, answer_confidence: confidence } = result.answers[checkpoint];
-  const accepted = Object.hasOwn(criteria, choice) &&
-    Number.isFinite(confidence) && confidence >= threshold && validChoice(choice);
-  return accepted ? choice : null;
-}
-
-export async function chooseAddress(description, model) {
-  const member = /\b(?:cb\s*\+|cb[ -]?plus|credit builder plus)(?!\w)/i;
-  const loanPhrase = String.raw`\b(?:active|open|current)\s+(?:${member.source}\s+)?loans?\b`;
-  const noLoan = new RegExp(String.raw`\b(?:no|without(?: an?)?|zero)\s+${loanPhrase}`, 'gi');
-  const requestedLoan = new RegExp(loanPhrase, 'i');
-  const unsupported = /\b(?:existing|update|modify|convert|change|paid[ -]?off|past borrower|production|cbl0[25]|both|multiple)\b|\b(?:do not|don't)\s+create\b/i;
-  const texas = /\b(?:texas|tx)\b/i.test(description);
-  const california = /\b(?:california|ca)\b/i.test(description);
-  const remaining = description.replace(noLoan, '');
-  if (!member.test(description) || remaining === description || unsupported.test(description) ||
-      (texas && california) || requestedLoan.test(remaining)) {
-    return null;
-  }
-
-  const expected = texas ? 'texas' : 'default';
-  const result = await scoreChoice({
-    model, checkpoint: 'address', state: description,
-    instructions: 'Which address does the request specify? Choose default for any request that specifies no location.',
-    criteria: addressChoices, threshold: texas ? 0.8 : 0.5,
-    validChoice: (choice) => choice === expected,
-  });
-  return result === 'default' ? 'standard' : result;
-}
-
-export async function chooseOperation({ description, facts, eligible }, model) {
-  const criteria = Object.fromEntries(eligible.map(({ id, label }) => [id, label ?? id]));
-  return scoreChoice({
-    model, checkpoint: 'next', state: { goal: description, confirmed: [...facts] },
-    instructions: 'Which eligible operation best advances the requested account state?',
-    criteria: { ...criteria, unsupported: 'No clear choice among the current operations' },
-    threshold: 0.8, validChoice: (choice) => Object.hasOwn(criteria, choice),
-  });
-}
-
-async function nextOperation(catalog, input, address, facts, decide) {
-  const eligible = catalog.filter((operation) =>
-    (!operation.address || operation.address === address) &&
-    operation.requires.every((fact) => facts.has(fact)) &&
-    !facts.has(operation.provides),
-  );
-  if (eligible.length === 1) return eligible[0];
-  if (eligible.length === 0) {
-    throw new OperationError('no_operation', 'No operation can advance the confirmed account state.');
-  }
-
-  const choice = await decide({ description: input.description, facts, eligible });
-  const operation = eligible.find(({ id }) => id === choice);
-  if (!operation) {
-    throw new OperationError('ambiguous_checkpoint', 'Laya could not choose the next eligible operation.');
-  }
-  return operation;
-}
-
 export async function createLoanTestData(input, { catalog, classify, decide, connect, signal }) {
   let address;
   let operation;
@@ -121,4 +58,67 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
       completed,
     };
   }
+}
+
+async function nextOperation(catalog, input, address, facts, decide) {
+  const eligible = catalog.filter((operation) =>
+    (!operation.address || operation.address === address) &&
+    operation.requires.every((fact) => facts.has(fact)) &&
+    !facts.has(operation.provides),
+  );
+  if (eligible.length === 1) return eligible[0];
+  if (eligible.length === 0) {
+    throw new OperationError('no_operation', 'No operation can advance the confirmed account state.');
+  }
+
+  const choice = await decide({ description: input.description, facts, eligible });
+  const operation = eligible.find(({ id }) => id === choice);
+  if (!operation) {
+    throw new OperationError('ambiguous_checkpoint', 'Laya could not choose the next eligible operation.');
+  }
+  return operation;
+}
+
+export async function chooseAddress(description, model) {
+  const member = /\b(?:cb\s*\+|cb[ -]?plus|credit builder plus)(?!\w)/i;
+  const loanPhrase = String.raw`\b(?:active|open|current)\s+(?:${member.source}\s+)?loans?\b`;
+  const noLoan = new RegExp(String.raw`\b(?:no|without(?: an?)?|zero)\s+${loanPhrase}`, 'gi');
+  const requestedLoan = new RegExp(loanPhrase, 'i');
+  const unsupported = /\b(?:existing|update|modify|convert|change|paid[ -]?off|past borrower|production|cbl0[25]|both|multiple)\b|\b(?:do not|don't)\s+create\b/i;
+  const texas = /\b(?:texas|tx)\b/i.test(description);
+  const california = /\b(?:california|ca)\b/i.test(description);
+  const remaining = description.replace(noLoan, '');
+  if (!member.test(description) || remaining === description || unsupported.test(description) ||
+      (texas && california) || requestedLoan.test(remaining)) {
+    return null;
+  }
+
+  const expected = texas ? 'texas' : 'default';
+  const result = await scoreChoice({
+    model, checkpoint: 'address', state: description,
+    instructions: 'Which address does the request specify? Choose default for any request that specifies no location.',
+    criteria: addressChoices, threshold: texas ? 0.8 : 0.5,
+    validChoice: (choice) => choice === expected,
+  });
+  return result === 'default' ? 'standard' : result;
+}
+
+export async function chooseOperation({ description, facts, eligible }, model) {
+  const criteria = Object.fromEntries(eligible.map(({ id, label }) => [id, label ?? id]));
+  return scoreChoice({
+    model, checkpoint: 'next', state: { goal: description, confirmed: [...facts] },
+    instructions: 'Which eligible operation best advances the requested account state?',
+    criteria: { ...criteria, unsupported: 'No clear choice among the current operations' },
+    threshold: 0.8, validChoice: (choice) => Object.hasOwn(criteria, choice),
+  });
+}
+
+async function scoreChoice({ model, checkpoint, state, instructions, criteria, threshold, validChoice }) {
+  const result = await model.systemOne(state, {
+    [checkpoint]: { type: 'choice', instructions, criteria },
+  });
+  const { choice, answer_confidence: confidence } = result.answers[checkpoint];
+  const accepted = Object.hasOwn(criteria, choice) &&
+    Number.isFinite(confidence) && confidence >= threshold && validChoice(choice);
+  return accepted ? choice : null;
 }

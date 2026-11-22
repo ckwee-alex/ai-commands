@@ -23,6 +23,12 @@ ai-commands/
 │   └── test_claude_runner.py         Tests the Claude Code runner
 ├── loan-docs/                        Loan Docs skill, journey pages, and images
 ├── loan-test-data/                   Local MCP server for staging loan test data
+│   ├── server.mjs                    MCP entry point
+│   ├── workflow.mjs                  Selects and runs workflow operations
+│   ├── catalog.mjs                   Defines the staging operations
+│   ├── staging.mjs                   Loads staging credentials and sends requests
+│   ├── laya-model.mjs                Loads the pinned Laya model
+│   └── tests/                        Workflow and MCP tests
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
     ├── process_io.py                  Runs child processes and manages their input and output

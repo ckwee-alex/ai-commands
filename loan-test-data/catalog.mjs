@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+
 import { OperationError } from './workflow.mjs';
 
 const appVersion = '7.154.0';
@@ -8,46 +9,6 @@ const flowCode = 'CBL06';
 const institutionProviderId = 8822;
 const investmentProduct = 'INVESTMENTPROFILE';
 const investmentAgreement = 'Investment Advisory Agreement';
-
-function verify(condition, message) {
-  if (!condition) throw new OperationError('unexpected_state', message);
-}
-
-function required(value, name) {
-  verify(typeof value === 'string' && value.length > 0, 'Missing ' + name + ' in the staging response.');
-  return value;
-}
-
-function operation(id, previous, action, address) {
-  return {
-    id, address, requires: previous ? [previous] : [], provides: id,
-    async run(state, { request, fixtures, pause = sleep }, signal) {
-      const call = (service, method, path, options) =>
-        request(service, method, path, { ...options, signal });
-      await action(state, call, fixtures, signal, pause);
-    },
-  };
-}
-
-function userPath(state, suffix) {
-  return '/api/users/' + encodeURIComponent(state.userId) + '/' + suffix;
-}
-
-function cbpUserPath(state, suffix) {
-  return '/user/' + encodeURIComponent(state.userId) + '/' + suffix;
-}
-
-async function membership(state, call, fixtures, signal, pause) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const result = await call('subscription', 'GET', '/subscription/v2/status', {
-      query: { userId: state.userId, source: 'mobileapi', appVersion },
-    });
-    if (result?.statusCode === 0 && result.subscriptionStatus === 'active' &&
-        result.subscriptionType === 'CB-Plus') return;
-    if (attempt < 4) await pause(2000, undefined, { signal });
-  }
-  verify(false, 'An active CB+ membership was not confirmed.');
-}
 
 export const catalog = [
   operation('authorize-signup', null, async (state, call, fixtures) => {
@@ -379,3 +340,43 @@ export const catalog = [
   }),
   operation('verified', 'verify-no-active-loans', membership),
 ];
+
+function operation(id, previous, action, address) {
+  return {
+    id, address, requires: previous ? [previous] : [], provides: id,
+    async run(state, { request, fixtures, pause = sleep }, signal) {
+      const call = (service, method, path, options) =>
+        request(service, method, path, { ...options, signal });
+      await action(state, call, fixtures, signal, pause);
+    },
+  };
+}
+
+function userPath(state, suffix) {
+  return '/api/users/' + encodeURIComponent(state.userId) + '/' + suffix;
+}
+
+function cbpUserPath(state, suffix) {
+  return '/user/' + encodeURIComponent(state.userId) + '/' + suffix;
+}
+
+async function membership(state, call, fixtures, signal, pause) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const result = await call('subscription', 'GET', '/subscription/v2/status', {
+      query: { userId: state.userId, source: 'mobileapi', appVersion },
+    });
+    if (result?.statusCode === 0 && result.subscriptionStatus === 'active' &&
+        result.subscriptionType === 'CB-Plus') return;
+    if (attempt < 4) await pause(2000, undefined, { signal });
+  }
+  verify(false, 'An active CB+ membership was not confirmed.');
+}
+
+function verify(condition, message) {
+  if (!condition) throw new OperationError('unexpected_state', message);
+}
+
+function required(value, name) {
+  verify(typeof value === 'string' && value.length > 0, 'Missing ' + name + ' in the staging response.');
+  return value;
+}
