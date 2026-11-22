@@ -31,6 +31,8 @@ Open [Observability](http://127.0.0.1:8787/#observability) to see the current in
 
 The playground server keeps the last 50 finished traces in memory. A restart clears them.
 
+The playground runs one decision at a time. If you see **A decision is already running** (HTTP 409), wait for the active run to finish and try again.
+
 ## Create a staging account
 
 1. Start the approved staging AWS session. Pass its profile to the server as `AWS_PROFILE` and configure its AWS region. Install the AWS CLI and make it available on the server's PATH.
