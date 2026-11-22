@@ -467,14 +467,6 @@ main.guide { padding: 0; max-width: none; }
 .case-outcome p { font-size: .91rem; color: var(--muted); }
 .case-output { display: inline-block; margin-top: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: #f2f5ef !important; color: var(--green) !important; font-size: .79rem !important; }
 .case-output.error-code { color: #823a25 !important; border-color: #dec1b2; background: #f9eee7 !important; }
-.command-list { border-top: 1px solid var(--line); }
-.command-row { display: grid; grid-template-columns: minmax(165px, 1fr) minmax(0, 2.63fr); align-items: center; gap: 15px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.command-row strong { display: block; font-size: .94rem; }
-.command-row p { color: var(--muted); font-size: .81rem; }
-.command-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 7px 8px 7px 12px; }
-.command-line code { font-size: .78rem; user-select: all; line-height: 1.35; }
-.command-line .small-button { font-size: .72rem; }
-.copy-status { min-height: 1.4em; margin-top: 6px !important; font-size: .78rem; color: var(--green); }
 .terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; margin: 0; border-top: 1px solid var(--line); }
 .terms > div { display: grid; grid-template-columns: minmax(95px, 1fr) minmax(0, 2.25fr); gap: 10px; border-bottom: 1px solid var(--line); padding: 12px 0; }
 .terms dt { font-weight: 680; font-size: .89rem; }
@@ -518,15 +510,15 @@ main.guide { padding: 0; max-width: none; }
   .route { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .route-node + .route-node::before { display: none; }
   .route-node { padding: 8px; }
-  .case-outcome, .command-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .case-outcome { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .terms { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print {
   html, body { background: white; }
-  .site-links, .view-button, .step-buttons, .copy-button, .copy-status { display: none !important; }
+  .site-links, .view-button, .step-buttons { display: none !important; }
   .guide, .top-inner { width: 100%; }
-  .model, .case-panel, .command-row { break-inside: avoid; }
+  .model, .case-panel { break-inside: avoid; }
 }
 </style>
 </head>
@@ -545,15 +537,15 @@ main.guide { padding: 0; max-width: none; }
     <nav class="site-links" aria-label="Guide sections">
       <a href="#walkthrough">Walkthrough</a>
       <a href="#scenarios">Try a launch</a>
-      <a href="#commands">Commands</a>
       <a href="#terms">Terms</a>
+      <a href="./README.md#run-the-launcher">Launcher guide</a>
     </nav>
   </div>
 </header>
 <main class="guide">
   <section id="walkthrough" aria-labelledby="guide-title">
     <header class="hero">
-      <h1 id="guide-title">From code to a running app</h1>
+      <h1 id="guide-title">How it works</h1>
       <p class="lead">GitHub builds the Android installer. Your launcher installs the app on a virtual phone, where it connects to staging.</p>
     </header>
     <figure class="walk-figure" aria-labelledby="walk-caption">
@@ -664,50 +656,26 @@ main.guide { padding: 0; max-width: none; }
           </div>
         </div>
       </div>
-      <figcaption>The download link controls access to the APK. Android checks the app’s signing key when it updates the installed app.</figcaption>
     </figure>
   </section>
 
-  <section id="commands" aria-labelledby="command-title">
-    <div class="section-head">
-      <h2 id="command-title">Run the launcher</h2>
-      <p>These commands use the repository clone at <code>~/Documents/ai-commands</code>.</p>
-    </div>
-    <div class="command-list">
-      <div class="command-row">
-        <div><strong>Open the latest build</strong><p>Checks the latest build details on GitHub.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py</code><button class="small-button copy-button" type="button" aria-label="Copy the latest build command">Copy</button></div>
-      </div>
-      <div class="command-row">
-        <div><strong>Choose build 784</strong><p>Checks the virtual phone and Mac cache first.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --build 784</code><button class="small-button copy-button" type="button" aria-label="Copy the build 784 command">Copy</button></div>
-      </div>
-      <div class="command-row">
-        <div><strong>Open the installed build</strong><p>Works without GitHub access.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --installed</code><button class="small-button copy-button" type="button" aria-label="Copy the installed build command">Copy</button></div>
-      </div>
-      <div class="command-row">
-        <div><strong>See what is available</strong><p>Shows running devices, cached APKs, and link expiry times.</p></div>
-        <div class="command-line"><code>~/Documents/ai-commands/android-staging/run-staging-android.py --list-builds</code><button class="small-button copy-button" type="button" aria-label="Copy the list builds command">Copy</button></div>
-      </div>
-    </div>
-    <p class="copy-status" id="copy-status" role="status"></p>
-  </section>
-
   <section id="terms" aria-labelledby="terms-title">
-    <div class="section-head"><h2 id="terms-title">Terms to keep handy</h2></div>
+    <div class="section-head"><h2 id="terms-title">Terms</h2></div>
     <dl class="terms">
       <div><dt>APK</dt><dd>The Android installer file. It contains the app code, resources, settings, and a signature.</dd></div>
-      <div><dt>Android SDK</dt><dd>The Android tools on your Mac. Android Studio installs them, including the emulator and <code>adb</code>.</dd></div>
+      <div><dt>Android SDK</dt><dd>The tools that build apps, run the emulator, and communicate with Android devices.</dd></div>
       <div><dt>Emulator</dt><dd>The program that runs a virtual Android phone.</dd></div>
       <div><dt>AVD</dt><dd>Android Virtual Device. A saved virtual phone with its own settings and storage.</dd></div>
+      <div><dt><code>adb</code></dt><dd>Android Debug Bridge. It sends commands to an Android device and installs APKs.</dd></div>
+      <div><dt><code>aapt</code></dt><dd>An Android SDK Build-Tools command that reads APK details such as the package name and build number.</dd></div>
+      <div><dt><code>apksigner</code></dt><dd>An Android SDK Build-Tools command that signs APKs and checks APK signatures. The launcher uses it to check signatures.</dd></div>
       <div><dt>Signing key</dt><dd>The key used to sign the installer. Android checks that an update comes from a compatible signer.</dd></div>
       <div><dt>Company CA</dt><dd>A company certificate that can help the emulator trust HTTPS on the company network.</dd></div>
     </dl>
   </section>
 
   <footer class="sources">
-    <p>Based on the <a href="./README.md">launcher README</a>, the <a href="./run-staging-android.py">launcher script</a>, and the <a href="https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml">Test workflow</a>. Layout uses <a href="https://github.com/nicobailon/visual-explainer">Visual Explainer</a>.</p>
+    <p>Based on the <a href="./run-staging-android.py">launcher script</a> and the <a href="https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml">Test workflow</a>. Layout uses <a href="https://github.com/nicobailon/visual-explainer">Visual Explainer</a>.</p>
   </footer>
 </main>
 <script id="guide-script">
@@ -847,21 +815,6 @@ main.guide { padding: 0; max-width: none; }
     showCase();
   }));
   byId("has-cache").addEventListener("change", showCase);
-
-  document.querySelectorAll(".copy-button").forEach((button) => button.addEventListener("click", async () => {
-    const command = button.parentElement.querySelector("code");
-    try {
-      await navigator.clipboard.writeText(command.textContent);
-      byId("copy-status").textContent = "Command copied.";
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(command);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      byId("copy-status").textContent = "Command selected. Press Command+C or Ctrl+C to copy it.";
-    }
-  }));
 })();
 </script>
 <script id="device-script">

@@ -2,104 +2,74 @@
 
 Use `run-staging-android.py` to list, install, and open MoneyLion staging debug builds in Orca.
 
-Open the [interactive guide](android-staging-explained.html) in a browser to see how the launcher selects and installs a build.
+## Set up
 
-## Requirements
-
-- macOS with Python 3.15. [Python setup](../README.md#setup)
-- Orca with a local `mobile-app` workspace.
-- Android SDK with `adb` and `emulator`. Use an Android virtual device (AVD) that supports ARM64.
-- GitHub CLI with access to Actions in `MoneyLion/mobile-app` to check for new builds.
-
-The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/sdk` in that order.
+- Use macOS and [Python 3.15](../README.md#setup).
+- Open the local `mobile-app` workspace in Orca.
+- Install `adb` and `emulator` in the Android SDK. Use an Android virtual device (AVD) that supports ARM64. The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/sdk` in that order.
+- To look up published builds, install GitHub CLI with access to Actions in `MoneyLion/mobile-app`. Run `gh auth status`. Use `gh auth login` and authorize single sign-on if required.
 
 ## Run the launcher
 
-1. Open the `mobile-app` workspace in Orca.
-2. Run `gh auth status`. If you need to sign in, run `gh auth login`. If your organization requires single sign-on, authorize your GitHub CLI session.
-3. From the `ai-commands` repository root, run the launcher.
-
-   ```sh
-   ./android-staging/run-staging-android.py
-   ```
-
-4. In Orca, select **+ → Mobile Emulator**. If Orca asks for a device, select the AVD. Confirm that MoneyLion opens.
-
-The default workspace is `~/Documents/Projects/mobile-app`. The launcher uses `MoneyLion_Staging` for every build option. Set `--workspace` or `--avd` to choose another workspace or AVD.
+From the repository root, run:
 
 ```sh
-./android-staging/run-staging-android.py --workspace "$HOME/work/mobile-app" --avd My_Android_Device
+./android-staging/run-staging-android.py
 ```
 
-## Build selection and installation
-
-The default mode selects the highest build number in the recent GitHub build details for `master`. A renewed link keeps the original build number.
-
-| Option | Build |
+| Option | Result |
 |---|---|
-| Default | Highest published build number |
-| `--build NUMBER` | The specified build |
-| `--installed` | The installed staging debug build |
+| No option | Open the highest build number in the recent published build details for `master`. A renewed link keeps its original build number. |
+| `--build NUMBER` | Open the specified build. |
+| `--installed` | Open the installed staging debug build without a GitHub lookup. |
+| `--list-builds` | List AVDs, cached APKs, and published builds with link expiry times in UTC. |
 
-To open a specific build, add `--build` and the build number.
+Use `--workspace PATH` or `--avd NAME` to override the defaults, `~/Documents/Projects/mobile-app` and `MoneyLion_Staging`.
 
-```sh
-./android-staging/run-staging-android.py --build 784
-```
+To view the app, select **+ → Mobile Emulator** in Orca. If Orca asks for a device, select the AVD. Sign in with a staging test account.
 
-The launcher uses the installed app if it matches the selected build. If it needs an APK, it looks in the Mac cache before it downloads the file. The installed app and the cached APK stay available after the link expires. [Android staging builds on GitHub](https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml?query=branch%3Amaster)
+In default mode, the launcher stops other emulators that run the same or an older staging debug build after MoneyLion opens. Each emulator keeps its app data.
 
-To open an installed staging debug build without GitHub access, use `--installed`.
+## APKs
 
-```sh
-./android-staging/run-staging-android.py --installed
-```
+The launcher reuses a matching installed build. If it needs to install the build, it checks the local APK cache before it downloads a file. The cache at `~/Library/Caches/MoneyLion/android-staging/<build-number>/` keeps one APK for each of the three highest cached build numbers.
 
-When the launcher uses a published build, it prints the GitHub Actions run link. To download the APK by hand, open that run and follow its Android install link. Select **Install Debug** on the install page.
+The launcher checks the APK for an Android manifest and ARM64 libraries. If the Android SDK Build-Tools include `aapt` and `apksigner`, it also checks the package, build number, debug flag, and signature. `apksigner` requires Java.
 
-The launcher checks the APK for an Android manifest and ARM64 libraries. When SDK Build-Tools provides `aapt` and `apksigner`, the launcher checks the package, build number, debug flag, and signature. The `apksigner` command requires Java.
+To download an APK by hand, open the GitHub Actions run the launcher prints. Follow the Android install link and select **Install Debug**. [Published builds on GitHub](https://github.com/MoneyLion/mobile-app/actions/workflows/test.yml?query=branch%3Amaster)
 
-The launcher opens MoneyLion in Orca. It checks that MoneyLion or its sign-in tab is in front. Use a staging test account to sign in.
-
-When the launcher picks the newest build, it shuts down other emulators running the same or an older MoneyLion staging debug build. It does this after MoneyLion opens. Each emulator keeps its app data when it shuts down.
-
-## List builds
+To find the installed APK inside Android, replace `emulator-5554` with the serial from `--list-builds`. Use the `adb` path for your SDK.
 
 ```sh
-./android-staging/run-staging-android.py --list-builds
+"$HOME/Library/Android/sdk/platform-tools/adb" -s emulator-5554 \
+  shell pm path com.moneylion.beta
 ```
-
-The list shows installed builds, cached APK paths, and recent GitHub builds. It shows link expiry times in UTC. If GitHub is unavailable, the list shows the local results.
-
-## Where to find the app and APKs
-
-- Android installs the app inside the AVD. On this Mac, `MoneyLion_Staging` stores its virtual disk in `~/.android/avd/MoneyLion_Staging.avd`. To see the APK path inside Android, run this command with the serial that the launcher prints.
-
-  ```sh
-  "$HOME/Library/Android/sdk/platform-tools/adb" -s emulator-5554 \
-    shell pm path com.moneylion.beta
-  ```
-
-- The launcher saves APKs under `~/Library/Caches/MoneyLion/android-staging/<build-number>/`. It keeps one APK for each of the three highest build numbers. For the selected build, it gives priority to the APK that passed verification. Each APK can use about 550 MiB. If you choose an older build, cleanup can remove its APK after installation.
 
 ## Troubleshoot
 
-- **GitHub has no recent build details.** Run `--list-builds` to find an installed or cached build. Use `--installed` to open the installed build or `--build NUMBER` to use a cached APK.
-- **Expired link or HTTP 403.** Check the link expiry with `--list-builds`. If you need to download the APK and it is still stored, use the original **Test** run URL in **Regenerate OTA install link** on `master`. When the workflow finishes, run the launcher again with `--build NUMBER`. [Regenerate OTA install link](https://github.com/MoneyLion/mobile-app/actions/workflows/regenerate-ota-link.yml)
-- **Orca cannot attach to the AVD.** Check that Orca is open and the AVD exists. If Android is still starting, wait for it to boot. Run the launcher again. [Orca Android guide](https://github.com/stablyai/orca/blob/main/skill-guides/orca-emulator-android.md)
-- **Orca reports a `scrcpy` certificate error.** The launcher downloads the official `scrcpy` 2.4 server, checks its SHA-256 hash, and tries again. When `curl` reports a certificate error, the launcher uses `/usr/local/gen-certs/gen-ca-bundle.crt` if the file exists. [scrcpy 2.4 release](https://github.com/Genymobile/scrcpy/releases/tag/v2.4)
-- **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`.** Android requires the same signing key for an in-place update. Use the command the launcher prints to reopen the installed build. [Android signing guide](https://developer.android.com/studio/publish/app-signing#considerations)
-- **`INSTALL_FAILED_VERSION_DOWNGRADE`.** Android rejected an older build over the installed build. Use the command the launcher prints to reopen the installed build.
-
-To switch builds on the same AVD after either error, uninstall MoneyLion in Android Settings and run the launcher again. Uninstalling clears the app's local data. If you need to keep that data, use `--avd` to install on another device.
+| Symptom | Action |
+|---|---|
+| GitHub is unavailable or has no recent build details | Run `--list-builds` to see local results. Use `--installed` for an installed build or `--build NUMBER` for a cached APK. If GitHub is unavailable, check your connection and run `gh auth status`. |
+| OTA link expired or the download returned HTTP 403 | Check the link expiry with `--list-builds`. If the link expired and the APK is still stored, run the renewal workflow on `master` with the original **Test** run URL. When it finishes, retry with `--build NUMBER`. [Regenerate OTA install link](https://github.com/MoneyLion/mobile-app/actions/workflows/regenerate-ota-link.yml) |
+| Orca cannot attach to the AVD | Check that Orca is open and the AVD exists. If Android is still starting, wait for it to boot and retry. [Orca Android guide](https://github.com/stablyai/orca/blob/main/skill-guides/orca-emulator-android.md) |
+| Orca reports a scrcpy certificate error | The launcher downloads the scrcpy 2.4 server, checks its SHA-256 hash, and retries the attach. [scrcpy 2.4 release](https://github.com/Genymobile/scrcpy/releases/tag/v2.4) |
+| A download fails with `curl exit 60` | Check that the company CA bundle exists at `/usr/local/gen-certs/gen-ca-bundle.crt`. The launcher retries certificate verification with that bundle when it is available. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` or `INSTALL_FAILED_VERSION_DOWNGRADE` | Follow the command the launcher prints to reopen the installed build or switch to an AVD that has the requested build. To keep local app data, install the requested build on a different AVD. To use the same AVD, uninstall MoneyLion in Android Settings and retry. Uninstalling clears that app's local data. [Android signing guide](https://developer.android.com/studio/publish/app-signing#considerations) |
 
 ### MoneyLion cannot connect on the company network
 
-If the staging AVD needs the company CA, copy the company-issued certificate to it. Use the `adb` path for your SDK and the emulator serial that the launcher prints. This example uses the default SDK path and `emulator-5554`.
+If the staging AVD needs the company CA, copy the company-issued certificate to it. Use your SDK path and the serial from `--list-builds`.
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" -s emulator-5554 \
   push "$HOME/Downloads/NLOK.SSLPrivate.cer" /sdcard/Download/
 ```
 
-In Android Settings, search for **Install a certificate**. Select **CA certificate**. Select the copied file. Restart MoneyLion. [Android debug certificate settings](https://github.com/MoneyLion/mobile-app/blob/master/android/app/src/debug/res/xml/network_security_config.xml#L3-L17)
+In Android Settings, search for **Install a certificate**. Select **CA certificate**, select the copied file, and restart MoneyLion. [Android debug certificate settings](https://github.com/MoneyLion/mobile-app/blob/master/android/app/src/debug/res/xml/network_security_config.xml#L3-L17)
+
+## Diagrams and guide
+
+- Find which module handles each dependency in the [architecture diagram](diagrams/architecture.svg).
+- Follow the launch by operation in the [sequence diagram](diagrams/sequence.svg).
+- Edit either diagram in the [OpenFlowKit document](diagrams/android-staging.openflow.json).
+- Explore launch scenarios and look up Android tool terms in the [interactive explainer](android-staging-explained.html).

@@ -38,7 +38,9 @@ Use the [Credit Builder Loan entry-point map](mobile-loan-entry-points.md) and t
 
 ## Verify on Android staging
 
-- Before any live check or capture, use the [Android staging launcher](../android-staging/README.md#run-the-launcher) in its default mode to select and install the latest published Android staging debug build from `master`. Confirm the installed build matches the selected build and record its version and build number. If the latest build cannot be verified or installed, report the blocker before relying on emulator evidence.
+1. Run the [Android staging launcher](../android-staging/README.md#run-the-launcher) in its default mode to open the latest published Android staging debug build from `master`.
+2. If GitHub has no recent build details, run the launcher with `--list-builds`. Choose the highest build number in **Cached APKs**. Run the launcher with `--build NUMBER` to open that build. Report the GitHub lookup failure. Label any evidence from this run with the cached build number.
+3. Confirm that the installed build matches the selected build. Record the version, build number, and build source. If neither launch succeeds, report the blocker before you use emulator evidence.
 
 ## Add images
 
