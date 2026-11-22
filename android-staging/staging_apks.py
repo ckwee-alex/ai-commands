@@ -1,0 +1,194 @@
+"""Download, verify, and cache Android staging APKs."""
+
+import fcntl
+import re
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+from zipfile import BadZipFile, ZipFile
+
+from staging_builds import is_ota_url, published_build, refresh_link_help
+from staging_common import PACKAGE, LauncherError, download, run
+
+
+APK_NAME = "app-beta-debug.apk"
+APK_CACHE = Path.home() / "Library/Caches/MoneyLion/android-staging"
+APK_CACHE_LIMIT = 3
+
+
+class _DebugApkLink(HTMLParser):
+    url = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href") or ""
+            if is_ota_url(href) and urlsplit(href).path.endswith(f"/{APK_NAME}"):
+                self.url = href
+
+
+def apk_for_build(build, sdk, published=None):
+    cached = _find_cached_build(build, sdk)
+    if cached is not None:
+        return cached
+    return _download_apk(published or published_build(build), sdk)
+
+
+def _find_cached_build(build, sdk):
+    candidates = _cached_apks(APK_CACHE / str(build))
+    # For older cache files, check the build number inside the APK.
+    if _android_build_tools(sdk):
+        candidates.extend(_cached_apks(APK_CACHE))
+    for _, apk in candidates:
+        if _usable_cached_apk(apk, build, sdk):
+            return apk
+    return None
+
+
+def _usable_cached_apk(apk, build, sdk):
+    if apk.is_symlink() or not apk.is_file():
+        return False
+    try:
+        _verify_apk(apk, build, sdk)
+    except (BadZipFile, LauncherError, subprocess.CalledProcessError):
+        return False
+    print(f"Using the cached APK for build {build}.", flush=True)
+    return True
+
+
+def _download_apk(build, sdk):
+    if not build.has_live_link(datetime.now(timezone.utc)):
+        raise LauncherError(
+            f"Build {build.number} has no active download link. {refresh_link_help(build.original_run_id)}"
+        )
+
+    print(f"Downloading MoneyLion staging debug build {build.number}.", flush=True)
+    cache_dir = APK_CACHE / str(build.number)
+    cache_dir.mkdir(exist_ok=True)
+    cached = cache_dir / f"{build.artifact_id}-{APK_NAME}"
+    with tempfile.TemporaryDirectory(prefix="download-", dir=cache_dir) as temporary:
+        folder = Path(temporary)
+        page = folder / "install.html"
+        download(build.install_url, page, timeout=30)
+        parser = _DebugApkLink()
+        parser.feed(page.read_text(encoding="utf-8"))
+        if not parser.url:
+            raise LauncherError(f"The install page has no {APK_NAME} link.")
+
+        apk = folder / APK_NAME
+        download(parser.url, apk, timeout=600)
+        print(f"Downloaded {apk.stat().st_size // (1024 * 1024)} MiB.", flush=True)
+        _verify_apk(apk, build.number, sdk)
+        apk.replace(cached)
+    return cached
+
+
+@contextmanager
+def locked_launch(sdk):
+    APK_CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (APK_CACHE / ".lock").open("a") as lock:
+        # Run one launch at a time so two runs cannot stop each other's emulators.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        verified_apks = {}
+        try:
+            yield verified_apks
+        finally:
+            try:
+                _prune_apk_cache(sdk, verified_apks=verified_apks)
+            except OSError as error:
+                print(f"Could not clean the APK cache. {error}", file=sys.stderr)
+
+
+def _prune_apk_cache(sdk, *, verified_apks=None):
+    build_dirs = _cached_build_dirs()
+    kept = set()
+    for build, artifact_id, apk in _cached_build_entries(sdk, build_dirs, verified_apks=verified_apks):
+        key = ("build", build) if build else ("artifact", artifact_id)
+        if key in kept or len(kept) == APK_CACHE_LIMIT:
+            apk.unlink(missing_ok=True)
+        else:
+            kept.add(key)
+    for folder in build_dirs:
+        if not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def cached_builds(sdk):
+    return _cached_build_entries(sdk, _cached_build_dirs())
+
+
+def _cached_build_entries(sdk, build_dirs, *, verified_apks=None):
+    verified_apks = verified_apks or {}
+    entries = [
+        (int(folder.name), artifact_id, apk)
+        for folder in build_dirs
+        for artifact_id, apk in _cached_apks(folder)
+    ]
+    old_files = _cached_apks(APK_CACHE)
+    tools = _android_build_tools(sdk) if old_files and sdk is not None else None
+    for artifact_id, apk in old_files:
+        build = verified_apks.get(apk)
+        if build is None and tools is not None:
+            try:
+                build = _apk_build_number(apk, tools)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                pass
+        entries.append((build or 0, artifact_id, apk))
+    return sorted(
+        entries, key=lambda entry: (entry[0], entry[2] in verified_apks, entry[1]), reverse=True,
+    )
+
+
+def _cached_build_dirs():
+    return [
+        folder for folder in APK_CACHE.glob("*")
+        if re.fullmatch(r"[0-9]+", folder.name) and not folder.is_symlink() and folder.is_dir()
+    ]
+
+
+def _cached_apks(folder):
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    entries = []
+    for apk in folder.glob(f"*-{APK_NAME}"):
+        match = re.fullmatch(rf"([0-9]+)-{re.escape(APK_NAME)}", apk.name)
+        if match and not apk.is_symlink() and apk.is_file():
+            entries.append((int(match[1]), apk))
+    return sorted(entries, reverse=True)
+
+
+def _verify_apk(apk, build, sdk):
+    with ZipFile(apk) as archive:
+        names = archive.namelist()
+        if "AndroidManifest.xml" not in names or not any(name.startswith("lib/arm64-v8a/") for name in names):
+            raise LauncherError("The APK must include an Android manifest and ARM64 libraries.")
+
+    tools = _android_build_tools(sdk)
+    if tools is None:
+        print("Android will check the APK signature during installation.", flush=True)
+        return
+    if _apk_build_number(apk, tools) != build:
+        raise LauncherError(f"The APK is not the expected debuggable {PACKAGE} build {build}.")
+    run([tools / "apksigner", "verify", apk], timeout=90)
+    print("Verified the APK package, build number, and file signature.", flush=True)
+
+
+def _android_build_tools(sdk):
+    tools = [
+        folder for folder in (sdk / "build-tools").glob("*")
+        if (folder / "aapt").is_file() and (folder / "apksigner").is_file()
+    ]
+    return max(tools, key=lambda folder: tuple(map(int, re.findall(r"\d+", folder.name))), default=None)
+
+
+def _apk_build_number(apk, tools):
+    badging = run([tools / "aapt", "dump", "badging", apk]).splitlines()
+    package = next((line for line in badging if line.startswith("package:")), "")
+    version = re.search(r"\bversionCode='([0-9]+)'", package)
+    if version and f"name='{PACKAGE}'" in package and "application-debuggable" in badging:
+        return int(version[1])
+    return None
