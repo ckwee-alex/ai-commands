@@ -17,7 +17,7 @@ Use this local MCP server to create a fresh CB+ CBL06 member on staging. The mem
 
 ## Open the Laya playground
 
-Install the Node dependencies and run the local server.
+Install Node.js and the dependencies as described in steps 1 and 2 of [Set up the server](#set-up-the-server). From the repository root, start the playground.
 
 ```sh
 node loan-test-data/playground.mjs
