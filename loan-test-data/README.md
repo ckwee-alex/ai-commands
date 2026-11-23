@@ -67,7 +67,11 @@ Install Node.js and the dependencies as described in steps 1 and 2 of [Set up th
 node loan-test-data/playground.mjs
 ```
 
-Open [the local playground](http://127.0.0.1:8787). Select **Inference** and run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
+Open the playground in a browser. [Local playground](http://127.0.0.1:8787)
+
+To use a local port preview, forward requests to `127.0.0.1:8787`. Use that address as the upstream `Host` header. Open the HTTP or HTTPS preview URL with a loopback IP address, `localhost`, or a hostname that ends in `.localhost`. Reload the page after you restart the playground.
+
+Select **Inference** and run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
 
 ### View live telemetry
 

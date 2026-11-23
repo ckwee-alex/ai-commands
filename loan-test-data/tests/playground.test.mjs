@@ -27,7 +27,7 @@ function submitDecision(origin, options = {}) {
   });
 }
 
-test('the playground accepts its own browser requests when Origin is unavailable', async (t) => {
+test('the playground checks the page token for local previews and requests without an origin', async (t) => {
   const origin = await startPlayground(t, async () => ({ systemOne: async () => decisionResult }));
   const page = await fetch(origin);
   assert.equal(page.status, 200);
@@ -37,10 +37,16 @@ test('the playground accepts its own browser requests when Origin is unavailable
 
   const body = JSON.stringify(input);
   const decide = (headers) => fetch(origin + '/decision', { method: 'POST', headers, body });
+  const previewOrigins = [
+    'http://workspace.preview.localhost:8181',
+    'http://localhost:8181',
+    'http://127.0.0.2:8181',
+    'https://[::1]:8181',
+  ];
 
-  for (const headers of [{ Origin: 'null' }, {}]) {
+  for (const headers of [...previewOrigins.map((Origin) => ({ Origin })), { Origin: 'null' }, {}]) {
     const decision = await decide({ ...headers, 'Content-Type': 'application/json; charset=utf-8', 'X-Playground-Token': token });
-    assert.equal(decision.status, 200);
+    assert.equal(decision.status, 200, headers.Origin);
     assert.equal((await decision.json()).pick, 'Texas');
   }
 
@@ -48,11 +54,15 @@ test('the playground accepts its own browser requests when Origin is unavailable
   assert.equal(direct.status, 200);
   assert.equal((await direct.json()).pick, 'Texas');
 
-  const missingToken = await decide({ Origin: 'null', 'Content-Type': 'application/json' });
-  assert.equal(missingToken.status, 403);
+  for (const requestOrigin of [...previewOrigins, 'null']) {
+    const missingToken = await decide({ Origin: requestOrigin, 'Content-Type': 'application/json' });
+    assert.equal(missingToken.status, 403, requestOrigin);
+  }
 
-  const otherOrigin = await decide({ Origin: 'https://other.test', 'Content-Type': 'application/json', 'X-Playground-Token': token });
-  assert.equal(otherOrigin.status, 403);
+  for (const requestOrigin of ['https://other.test', 'http://workspace.preview.localhost.example.test:8181']) {
+    const otherOrigin = await decide({ Origin: requestOrigin, 'Content-Type': 'application/json', 'X-Playground-Token': token });
+    assert.equal(otherOrigin.status, 403, requestOrigin);
+  }
 
   const wrongType = await decide({ Origin: origin, 'Content-Type': 'text/plain' });
   assert.equal(wrongType.status, 415);

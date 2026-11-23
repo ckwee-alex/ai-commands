@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { isIPv4 } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { loadModel, modelRevision } from './laya-model.mjs';
@@ -37,9 +38,10 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
     if (request.method === 'GET' && request.url === '/telemetry') return json(response, 200, { active, traces });
     if (request.method !== 'POST' || request.url !== '/decision') return json(response, 404, { error: 'Route unavailable.' });
     const requestOrigin = request.headers.origin;
-    const privateOrigin = requestOrigin === undefined || requestOrigin === 'null';
+    const acceptsPageToken = requestOrigin === undefined || requestOrigin === 'null' ||
+      isLoopbackOrigin(requestOrigin);
     const pageTokenMatches = request.headers['x-playground-token'] === token;
-    if (requestOrigin !== origin && !(privateOrigin && pageTokenMatches)) {
+    if (requestOrigin !== origin && !(acceptsPageToken && pageTokenMatches)) {
       return json(response, 403, { error: 'Reload the playground at ' + origin + ' and try again.' });
     }
     const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
@@ -116,6 +118,15 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
       running = false;
     }
   });
+}
+
+function isLoopbackOrigin(origin) {
+  if (!URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  if (url.origin !== origin || (url.protocol !== 'http:' && url.protocol !== 'https:')) return false;
+  const { hostname } = url;
+  return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' ||
+    (hostname.startsWith('127.') && isIPv4(hostname));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
