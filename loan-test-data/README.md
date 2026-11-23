@@ -87,6 +87,22 @@ The server reads `staging-qa-ml-karateAPI-automated-test` from AWS Secrets Manag
 
 Signup and password confirmation use the fixed QA password in [the auth module](services/auth.mjs).
 
+## Inspect MCP traces
+
+After a request passes schema validation, the tool returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
+
+- For a decision, inspect the checkpoint, model revision, eligible option IDs, scores, threshold, and outcome.
+- For a staging request, inspect the operation ID, service, HTTP method, status, and duration. Compare the HTTP span with its workflow operation to find a failed state check after an HTTP success.
+- For a rejected goal, inspect the intent validation span. Raw inputs, account identifiers, URLs, bodies, headers, and credential values stay outside the trace.
+
+Pass saved server stderr to the report command. It groups request duration by mode, decision abstentions by checkpoint, and staging request duration by operation. Each group reports p95 in milliseconds. The first decision can include model startup time.
+
+```sh
+node loan-test-data/telemetry-report.mjs < path/to/server-stderr.log
+```
+
+Use the labeled model test below to check wrong accepted choices and supported requests that abstain.
+
 ## Operation sources
 
 The transport sends requests to fixed staging addresses. The service modules define endpoint paths and check responses. The catalog defines the operation order and prerequisites for preview and execution. [Transport](staging.mjs) · [Services](services/) · [Catalog](catalog.mjs)

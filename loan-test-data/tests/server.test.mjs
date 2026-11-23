@@ -7,6 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import { createServer } from '../mcp-server.mjs';
+import { createLoanTestData } from '../workflow.mjs';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const stdioOptions = { command: process.execPath, args: [serverPath] };
@@ -43,6 +44,7 @@ for (const firstStatus of ['created', 'failed']) {
     const firstStarted = Promise.withResolvers();
     const releaseFirst = Promise.withResolvers();
     let executions = 0;
+    const traces = [];
     t.after(() => releaseFirst.resolve());
     const client = await connectWorkflowClient(t, async () => {
       executions++;
@@ -52,7 +54,7 @@ for (const firstStatus of ['created', 'failed']) {
         return { status: firstStatus };
       }
       return { status: 'created' };
-    });
+    }, (line) => traces.push(JSON.parse(line)));
     const execute = () => client.callTool({
       name: 'create_loan_test_data',
       arguments: { description: 'Create a Core-onboarded user', execute: true },
@@ -64,6 +66,9 @@ for (const firstStatus of ['created', 'failed']) {
     assert.equal(overlapping.isError, true);
     assert.equal(overlapping.structuredContent.status, 'failed');
     assert.equal(overlapping.structuredContent.code, 'busy');
+    assert.equal(traces.length, 1);
+    assert.equal(traces[0].traceId, overlapping.structuredContent.traceId);
+    assert.equal(traces[0].failureCategory, 'busy');
     assert.equal(executions, 1);
 
     releaseFirst.resolve();
@@ -75,21 +80,27 @@ for (const firstStatus of ['created', 'failed']) {
   });
 }
 
-test('cancelling an MCP request aborts the workflow and releases the lock', { timeout: 5000 }, async (t) => {
+test('cancelling an MCP request records cancellation and releases the lock', { timeout: 5000 }, async (t) => {
   const started = Promise.withResolvers();
   const cancelled = Promise.withResolvers();
+  const recordedTrace = Promise.withResolvers();
   let executions = 0;
   t.after(() => cancelled.resolve(false));
-  const client = await connectWorkflowClient(t, async (_, { signal }) => {
+  const client = await connectWorkflowClient(t, async (input, { catalog, signal }) => {
     executions++;
-    if (executions === 1) {
-      signal.addEventListener('abort', () => cancelled.resolve(true), { once: true });
-      started.resolve();
-      await cancelled.promise;
-      return { status: 'failed' };
-    }
-    return { status: 'created' };
-  });
+    if (executions > 1) return { status: 'created' };
+    return createLoanTestData(input, {
+      catalog,
+      signal,
+      async classify() {
+        signal.addEventListener('abort', () => cancelled.resolve(true), { once: true });
+        started.resolve();
+        await cancelled.promise;
+        return { fixture: 'core' };
+      },
+      connect: async () => assert.fail('Staging connection opened'),
+    });
+  }, (line) => recordedTrace.resolve(JSON.parse(line)));
 
   const request = {
     name: 'create_loan_test_data', arguments: { description: 'Create a Core-onboarded user', execute: true },
@@ -100,6 +111,7 @@ test('cancelling an MCP request aborts the workflow and releases the lock', { ti
   controller.abort(new Error('Cancel staging setup'));
   await rejected;
   assert.equal(await cancelled.promise, true);
+  assert.equal((await recordedTrace.promise).failureCategory, 'cancelled');
   assert.equal((await client.callTool(request)).structuredContent.status, 'created');
   assert.equal(executions, 2);
 });
@@ -108,7 +120,10 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
   skip: process.env.LOAN_TEST_DATA_MODEL_TEST !== '1',
 }, async () => {
   const client = new Client({ name: 'model-test', version: '1.0.0' }, modernClientOptions);
-  const transport = new StdioClientTransport(stdioOptions);
+  const transport = new StdioClientTransport({ ...stdioOptions, stderr: 'pipe' });
+  let stderr = '';
+  transport.stderr.on('data', (chunk) => { stderr += chunk; });
+  const traceResults = [];
   const cases = [
     ['Create a Lite user', { fixture: 'lite', operations: ['authorize-signup', 'create-account'] }],
     ['I need a fresh MoneyLion Lite account on staging', { fixture: 'lite' }],
@@ -160,6 +175,7 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
         name: 'create_loan_test_data', arguments: { description },
       }, { timeout: 300_000 });
       const output = result.structuredContent;
+      traceResults.push({ traceId: output.traceId, status: output.status });
       assert.equal(output.status, expected ? 'preview' : 'no_match', description);
       for (const [key, value] of Object.entries(expected ?? {})) {
         assert.deepEqual(output[key], value, description);
@@ -168,11 +184,26 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
   } finally {
     await client.close();
   }
+
+  const traces = stderr.split('\n')
+    .filter((line) => line.includes('"event":"loan_test_data.trace"'))
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(traces.map(({ traceId, status }) => ({ traceId, status })), traceResults);
+  for (const { spans, status } of traces) {
+    assert.equal(spans[0].name, 'laya.decision');
+    assert.equal(spans[0].checkpoint, 'fixture');
+    assert.deepEqual(spans[0].optionIds, ['lite', 'core', 'cbplus-membership', 'other']);
+    if (status === 'no_match') {
+      assert.equal(spans.at(-1).name, 'intent.validation');
+      assert.equal(spans.at(-1).outcome, 'rejected');
+    }
+  }
+  assert.ok(!stderr.includes('Create a CBL06 account'));
 });
 
-async function connectWorkflowClient(t, runWorkflow) {
+async function connectWorkflowClient(t, runWorkflow, writeTrace = () => {}) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = serveStdio(() => createServer({ runWorkflow }), {
+  const server = serveStdio(() => createServer({ runWorkflow, writeTrace }), {
     transport: serverTransport, legacy: 'reject',
   });
   const client = new Client({ name: 'workflow-test', version: '1.0.0' }, modernClientOptions);

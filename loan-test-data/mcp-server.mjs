@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { catalog } from './catalog.mjs';
 import { loadModel } from './laya-model.mjs';
 import { connectStaging } from './staging.mjs';
+import { createTrace } from './telemetry.mjs';
 import { chooseFixture, chooseOperation, createLoanTestData } from './workflow.mjs';
 
 const localModel = {
@@ -12,7 +13,7 @@ const localModel = {
   },
 };
 
-export function createServer({ runWorkflow = createLoanTestData } = {}) {
+export function createServer({ runWorkflow = createLoanTestData, writeTrace } = {}) {
   const server = new McpServer({ name: 'loan-test-data', version: '1.0.0' });
   let executing = false;
 
@@ -23,22 +24,29 @@ export function createServer({ runWorkflow = createLoanTestData } = {}) {
       execute: z.boolean().default(false),
     }).strict(),
   }, async (input, { mcpReq: { signal } }) => {
+    const trace = createTrace({ execute: input.execute, write: writeTrace });
     if (input.execute && executing) {
-      const result = { status: 'failed', code: 'busy', message: 'A staging account is already being created.' };
+      const result = {
+        status: 'failed', code: 'busy', message: 'A staging account is already being created.', traceId: trace.traceId,
+      };
+      trace.finish(result.status, result.code);
       return { structuredContent: result, content: [{ type: 'text', text: result.message }], isError: true };
     }
     if (input.execute) executing = true;
     try {
       const result = await runWorkflow(input, {
         catalog,
-        classify: (description) => chooseFixture(description, localModel),
-        decide: (checkpoint) => chooseOperation(checkpoint, localModel),
+        classify: (description) => chooseFixture(description, localModel, trace),
+        decide: (checkpoint) => chooseOperation(checkpoint, localModel, trace),
         connect: connectStaging,
         signal,
+        trace,
       });
+      trace.finish(result.status, result.code);
+      const tracedResult = { ...result, traceId: trace.traceId };
       return {
-        structuredContent: result,
-        content: [{ type: 'text', text: JSON.stringify(result) }],
+        structuredContent: tracedResult,
+        content: [{ type: 'text', text: JSON.stringify(tracedResult) }],
         ...(result.status === 'failed' && { isError: true }),
       };
     } finally {

@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 
 import { catalog } from '../catalog.mjs';
 import { stagingTransport } from '../staging.mjs';
+import { createTrace } from '../telemetry.mjs';
 import { chooseFixture, chooseOperation, createLoanTestData } from '../workflow.mjs';
 
 const state = {
@@ -199,44 +200,58 @@ test('an already cancelled execution stops before connecting to staging', async 
   });
 
   assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'cancelled');
   assert.equal(result.operation, undefined);
   assert.deepEqual(result.completed, []);
   assert.equal(connections, 0);
   assert.deepEqual(requests, []);
 });
 
-test('cancellation during a staging write stops at that operation', async () => {
-  const controller = new AbortController();
-  const { requests, deps } = fixturesFor('cbplus-membership', {
-    async onRequest(path, signal) {
-      if (path === subscribeCbplusPath) {
-        const inFlight = setImmediate(undefined, { signal });
-        controller.abort();
-        await inFlight;
-      }
-    },
-  });
-  const result = await createLoanTestData({ description: 'sample', execute: true }, {
-    ...deps, signal: controller.signal,
-  });
+for (const [label, reason, code] of [
+  ['a text cancellation', 'Cancel membership setup', 'cancelled'],
+  ['a cancellation with an Error', new Error('Cancel membership setup'), 'cancelled'],
+  ['a deadline', new DOMException('The deadline expired.', 'TimeoutError'), 'timeout'],
+]) {
+  test(label + ' during a staging write stops at that operation', async () => {
+    const controller = new AbortController();
+    let line;
+    const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+    const { requests, deps } = fixturesFor('cbplus-membership', {
+      async onRequest(path, signal) {
+        if (path === subscribeCbplusPath) {
+          const inFlight = setImmediate(undefined, { signal });
+          controller.abort(reason);
+          await inFlight;
+        }
+      },
+    });
+    const result = await createLoanTestData({ description: 'sample', execute: true }, {
+      ...deps, signal: controller.signal, trace,
+    });
+    trace.finish(result.status, result.code);
 
-  assert.equal(result.status, 'failed');
-  assert.equal(result.code, 'request_failed');
-  assert.equal(result.operation, 'subscribe-standalone-cbplus');
-  assert.equal(result.completed.at(-1), 'read-first-cbplus-fee-date');
-  assert.equal(result.userId, state.userId);
-  assert.equal(result.email, requests.find(({ path }) => path === '/api/sign-up').body.email);
-  assert.equal(requests.at(-1).path, subscribeCbplusPath);
-});
+    assert.equal(result.status, 'failed');
+    assert.equal(result.code, code);
+    assert.equal(result.operation, 'subscribe-standalone-cbplus');
+    assert.equal(result.completed.at(-1), 'read-first-cbplus-fee-date');
+    assert.equal(result.userId, state.userId);
+    assert.equal(result.email, requests.find(({ path }) => path === '/api/sign-up').body.email);
+    assert.equal(requests.at(-1).path, subscribeCbplusPath);
+    const { spans } = JSON.parse(line);
+    assert.deepEqual(spans.slice(-2).map(({ name, failureCategory }) => [name, failureCategory]), [
+      ['workflow.operation', code], ['staging.http', code],
+    ]);
+  });
+}
 
-test('cancellation during the final membership delay stops polling', async () => {
+test('a workflow deadline during the final membership delay stops polling', async () => {
   const controller = new AbortController();
   const { requests, deps } = fixturesFor('cbplus-membership', {
     finalState: { membershipStatus: 'missing' },
     async pause(milliseconds, _, { signal }) {
       if (milliseconds === 2000) {
         const waiting = setImmediate(undefined, { signal });
-        controller.abort();
+        controller.abort(new DOMException('The workflow deadline expired.', 'TimeoutError'));
         await waiting;
       }
     },
@@ -246,6 +261,7 @@ test('cancellation during the final membership delay stops polling', async () =>
   });
 
   assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'timeout');
   assert.equal(result.operation, 'verify-cbplus-membership');
   assert.equal(result.completed.at(-1), 'subscribe-standalone-cbplus');
   assert.equal(result.userId, state.userId);
@@ -377,6 +393,55 @@ test('each checkpoint restricts Laya to eligible operations and stops after an u
   assert.deepEqual(choiceSets, [['route-a', 'route-b'], ['route-a', 'verify']]);
   assert.deepEqual(writes, ['account', 'route-b']);
   assert.equal(result.code, 'ambiguous_checkpoint');
+});
+
+test('a staging trace correlates decisions and HTTP attempts without account data', async () => {
+  let line;
+  const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+  const model = {
+    async systemOne(_, questions) {
+      if (questions.address) {
+        return { answers: {
+          address: { choice: 'default', answer_confidence: 0.86, probabilities: { default: 0.86, texas: 0.03, other: 0.11 } },
+        }, usage: { input_tokens: 19 } };
+      }
+      return { answers: { fixture: { choice: 'cbplus-membership', answer_confidence: 0.9 } } };
+    },
+  };
+  const { deps } = fixturesFor('cbplus-membership', { failingPath: subscribeCbplusPath });
+  const result = await createLoanTestData({
+    description: 'Create a Core-onboarded user with standalone CB+ membership private-note', execute: true,
+  }, { ...deps, trace, classify: (description) => chooseFixture(description, model, trace) });
+  trace.finish(result.status, result.code);
+  const record = JSON.parse(line);
+  assert.equal(record.traceId, trace.traceId);
+  assert.equal(record.status, 'failed');
+  const address = record.spans.find((span) => span.checkpoint === 'address');
+  assert.equal(address.scores.default, 0.86);
+  assert.equal(address.threshold, 0.5);
+  assert.equal(address.outcome, 'accepted');
+  const signUp = record.spans.find((span) => span.name === 'staging.http' && span.operation === 'create-account');
+  assert.equal(signUp.status, 200);
+  assert.equal(record.spans.at(-1).failureCategory, 'request_failed');
+  for (const privateValue of ['private-note', 'qa-user', 'qa-bank', 'example.test', 'https://', 'password']) {
+    assert.ok(!line.includes(privateValue), privateValue);
+  }
+});
+
+test('a failed final-state check preserves the successful HTTP result', async () => {
+  let line;
+  const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+  const { deps } = fixturesFor('core', { finalState: { coreOnboarding: 'NEW_ONBOARDING' } });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, { ...deps, trace });
+  trace.finish(result.status, result.code);
+  const { spans, failureCategory } = JSON.parse(line);
+  assert.equal(failureCategory, 'unexpected_state');
+  const [operation, request] = spans.slice(-2);
+  assert.equal(operation.operation, 'verify-core-onboarding');
+  assert.equal(operation.outcome, 'failed');
+  assert.equal(request.name, 'staging.http');
+  assert.equal(request.status, 200);
+  assert.equal(request.outcome, 'passed');
 });
 
 function fixturesFor(fixture = 'core', {

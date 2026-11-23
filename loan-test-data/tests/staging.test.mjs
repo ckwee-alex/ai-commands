@@ -135,7 +135,7 @@ async function runCredentialLoader(t, responses, environment = {}, fixtureJson) 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const moduleDirectory = join(directory, 'server');
   await mkdir(moduleDirectory);
-  for (const moduleName of ['staging.mjs', 'workflow.mjs']) {
+  for (const moduleName of ['staging.mjs', 'workflow.mjs', 'laya-model.mjs', 'telemetry.mjs']) {
     await copyFile(new URL('../' + moduleName, import.meta.url), join(moduleDirectory, moduleName));
   }
   if (fixtureJson !== undefined) await writeFile(join(moduleDirectory, 'staging-fixtures.json'), fixtureJson);
