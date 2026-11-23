@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { catalog } from './catalog.mjs';
@@ -23,7 +23,7 @@ export function createServer({ runWorkflow = createLoanTestData, writeTrace } = 
       description: z.string().trim().min(1).max(500),
       execute: z.boolean().default(false),
     }).strict(),
-  }, async (input, { signal }) => {
+  }, async (input, { mcpReq: { signal } }) => {
     const trace = createTrace({ execute: input.execute, write: writeTrace });
     if (input.execute && executing) {
       const result = {

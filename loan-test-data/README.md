@@ -4,6 +4,8 @@ Use this local MCP server to create a fresh Lite user, Core-onboarded user, or s
 
 ## Set up the server
 
+The server uses MCP TypeScript SDK v2. Use a stdio client that supports protocol revision `2026-07-28`.
+
 1. Install Node.js 22 or later.
 2. From the repository root, run `npm --prefix loan-test-data ci`.
 3. Register a local stdio server in your MCP client. Set the command to `node` and set the sole argument to the absolute path of `loan-test-data/server.mjs`. Use the absolute path to Node if the client has a limited PATH.
@@ -164,7 +166,7 @@ Subscription API signs IDV agreements through `POST /v1/onboard/esign/sign`. It 
 
 ## Tests
 
-Run the offline tests from the repository root. The tests cover previews without a staging connection, account creation with synthetic HTTP responses, and failure handling.
+Run the offline tests from the repository root. The tests cover stdio negotiation, fixture previews, and failure handling. The account creation tests use synthetic HTTP responses.
 
 ```sh
 npm --prefix loan-test-data test
