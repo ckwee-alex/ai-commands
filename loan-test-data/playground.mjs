@@ -51,14 +51,16 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
     let trace;
     let finishStage;
     try {
-      let raw = '';
+      const chunks = [];
+      let bodySize = 0;
       for await (const chunk of request) {
-        raw += chunk;
-        if (Buffer.byteLength(raw) > 4096) return json(response, 413, { error: 'The request is too large.' });
+        bodySize += chunk.length;
+        if (bodySize > 4096) return json(response, 413, { error: 'The request is too large.' });
+        chunks.push(chunk);
       }
       let input;
       try {
-        input = JSON.parse(raw);
+        input = JSON.parse(Buffer.concat(chunks, bodySize).toString('utf8'));
       } catch {
         return json(response, 400, { error: 'Enter a valid request.' });
       }
