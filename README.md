@@ -54,7 +54,7 @@ To list, install, or open MoneyLion staging builds in Orca, use the [Android lau
 
 Find app controls and downstream calls in the [Credit Builder Loan entry-point map](loan-docs/mobile-loan-entry-points.md).
 Use the [Loan Docs skill](loan-docs/SKILL.md) to update the map or an endpoint page.
-Use the [loan test data server](loan-test-data/README.md) to prepare a staging account from an MCP client.
+Prepare a staging account from an MCP client. [Set up the loan test data server](loan-test-data/README.md#set-up-the-server)
 
 ## What Git tracks
 
