@@ -13,37 +13,17 @@ const stdioOptions = { command: process.execPath, args: [serverPath] };
 const modernProtocol = '2026-07-28';
 const modernClientOptions = { versionNegotiation: { mode: { pin: modernProtocol } } };
 
-test('local MCP lists the tool and rejects CBL06 requests over modern stdio', async () => {
+test('local MCP lists the tool over modern stdio', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' }, modernClientOptions);
-  const transport = new StdioClientTransport({ ...stdioOptions, stderr: 'pipe' });
-  let stderr = '';
-  transport.stderr.on('data', (chunk) => { stderr += chunk; });
-  const traceIds = [];
+  const transport = new StdioClientTransport(stdioOptions);
   try {
     await client.connect(transport);
     assert.equal(client.getNegotiatedProtocolVersion(), modernProtocol);
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(({ name }) => name), ['create_loan_test_data']);
-    for (const description of [
-      'Create a CBL06 account',
-      'Create a fresh CB+ member with no active loan',
-      'Create a fresh CB+ member with no active loan in Texas',
-    ]) {
-      const result = await client.callTool({ name: 'create_loan_test_data', arguments: { description } });
-      assert.equal(result.structuredContent.status, 'no_match', description);
-      traceIds.push(result.structuredContent.traceId);
-    }
   } finally {
     await client.close();
   }
-
-  const traces = stderr.trim().split('\n').map((line) => JSON.parse(line));
-  assert.deepEqual(traces.map(({ traceId }) => traceId), traceIds);
-  for (const trace of traces) {
-    assert.equal(trace.status, 'no_match');
-    assert.equal(trace.spans[0].name, 'intent.validation');
-  }
-  assert.ok(!stderr.includes('Create a CBL06 account'));
 });
 
 test('local MCP rejects the legacy initialize handshake over stdio', async () => {
@@ -132,10 +112,15 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
   skip: process.env.LOAN_TEST_DATA_MODEL_TEST !== '1',
 }, async () => {
   const client = new Client({ name: 'model-test', version: '1.0.0' }, modernClientOptions);
-  const transport = new StdioClientTransport(stdioOptions);
+  const transport = new StdioClientTransport({ ...stdioOptions, stderr: 'pipe' });
+  let stderr = '';
+  transport.stderr.on('data', (chunk) => { stderr += chunk; });
+  const traceResults = [];
   const cases = [
     ['Create a Lite user', { fixture: 'lite', operations: ['authorize-signup', 'create-account'] }],
     ['I need a fresh MoneyLion Lite account on staging', { fixture: 'lite' }],
+    ['Create a Lite user in non-production staging', { fixture: 'lite' }],
+    ['Create a Lite user in staging, not in production', { fixture: 'lite' }],
     ['Create a Lite user with no active loan', { fixture: 'lite' }],
     ['Create an Instacash Lite user', null],
     ['Update an existing Lite user', null],
@@ -156,8 +141,24 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
     ['Create a Core-onboarded user and link a bank', null],
     ['Create a core onboarded user who become a CB+ member', { fixture: 'cbplus-membership' }],
     ['Create a fresh Core-onboarded user and enroll them in Credit Builder Plus in California', { fixture: 'cbplus-membership' }],
+    ['Create a user with CB+ membership', { fixture: 'cbplus-membership' }],
+    ['Set up a fresh Credit Builder Plus subscriber for QA.', { fixture: 'cbplus-membership' }],
     ['Create a Core-onboarded user with active CB+ membership in Texas', null],
+    ['Create a new CB+ member in California and Texas.', null],
+    ['Create a CBL06 account', null],
+    ['Create a Core-onboarded user for CBL06', null],
+    ['Create a fresh CB+ member with no active loan', null],
+    ['Create a fresh CB+ member with no active loan in Texas', null],
+    ['Create a Core-onboarded user with CB+ membership and no active loan', null],
+    ['Give me an active CB+ loan', null],
     ['Create a Core-onboarded user and a CB+ loan', null],
+    ['Create a Lite user with an active CB+ membership', null],
+    ['Create a Lite user and complete Core onboarding', null],
+    ['Create a Lite user in production', null],
+    ['Create a CB+ member on the live MoneyLion app.', null],
+    ['Do not create a Lite user. Explain the signup steps.', null],
+    ['Create two Lite accounts on staging.', null],
+    ['Create a MoneyLion user.', null],
   ];
   try {
     await client.connect(transport);
@@ -166,6 +167,7 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
         name: 'create_loan_test_data', arguments: { description },
       }, { timeout: 300_000 });
       const output = result.structuredContent;
+      traceResults.push({ traceId: output.traceId, status: output.status });
       assert.equal(output.status, expected ? 'preview' : 'no_match', description);
       for (const [key, value] of Object.entries(expected ?? {})) {
         assert.deepEqual(output[key], value, description);
@@ -174,6 +176,21 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
   } finally {
     await client.close();
   }
+
+  const traces = stderr.split('\n')
+    .filter((line) => line.includes('"event":"loan_test_data.trace"'))
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(traces.map(({ traceId, status }) => ({ traceId, status })), traceResults);
+  for (const { spans, status } of traces) {
+    assert.equal(spans[0].name, 'laya.decision');
+    assert.equal(spans[0].checkpoint, 'fixture');
+    assert.deepEqual(spans[0].optionIds, ['lite', 'core', 'cbplus-membership', 'other']);
+    if (status === 'no_match') {
+      assert.equal(spans.at(-1).name, 'intent.validation');
+      assert.equal(spans.at(-1).outcome, 'rejected');
+    }
+  }
+  assert.ok(!stderr.includes('Create a CBL06 account'));
 });
 
 async function connectWorkflowClient(t, runWorkflow, writeTrace = () => {}) {

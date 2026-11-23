@@ -9,7 +9,7 @@ The server uses MCP TypeScript SDK v2. Use a stdio client that supports protocol
 1. Install Node.js 22 or later.
 2. From the repository root, run `npm --prefix loan-test-data ci`.
 3. Register a local stdio server in your MCP client. Set the command to `node` and set the sole argument to the absolute path of `loan-test-data/server.mjs`. Use the absolute path to Node if the client has a limited PATH.
-4. Call `create_loan_test_data` with a description of the account. Laya selects the fixture for the request. The default returns a preview. The first supported request downloads about 1.7 GB of Laya weights.
+4. Call `create_loan_test_data` with a description of the account. Laya evaluates all three fixtures for each request. The default returns a preview. The server returns `no_match` for unclear or unsupported requests. The first request can download about 1.7 GB of Laya weights.
 
 ```json
 {
@@ -17,7 +17,7 @@ The server uses MCP TypeScript SDK v2. Use a stdio client that supports protocol
 }
 ```
 
-Use `Create a core onboarded user` to preview the Core fixture. Use `Create a Core-onboarded user who becomes a CB+ member` to preview standalone CB+ enrollment.
+Use `Create a Core-onboarded user` to preview the Core fixture. Use `Create a user with CB+ membership` to preview Core onboarding and standalone CB+ enrollment.
 
 ## Create a staging account
 
