@@ -315,7 +315,7 @@ footer a {
 <h2>Inputs</h2>
 <form class="fields" id="form">
 <label>Example<select id="example">
-<option value="texas">Texas member</option><option value="default">Default address</option><option value="unclear">Conflicting locations</option>
+<option value="texas">Texas address</option><option value="default">Default address</option><option value="unclear">Conflicting locations</option>
 </select></label>
 <label>State<textarea id="state" maxlength="500" required></textarea></label>
 <label>Question<textarea id="question" maxlength="180" required></textarea></label>
@@ -354,9 +354,9 @@ footer a {
 const $ = (id) => document.getElementById(id);
 const labels = ['Default or California', 'Texas', 'Other or conflicting'];
 const examples = {
-  texas: { state: 'Create a fresh CB+ member with no active loan in Texas.' },
-  default: { state: 'Create a fresh CB+ member with no active loan.' },
-  unclear: { state: 'Create a fresh CB+ member with no active loan in California or Texas.' },
+  texas: { state: 'Create a Core-onboarded user in Texas.' },
+  default: { state: 'Create a Core-onboarded user.' },
+  unclear: { state: 'Create a Core-onboarded user in California or Texas.' },
 };
 const question = 'Which address does the request specify? Choose the default if it specifies no location.';
 const history = [];
