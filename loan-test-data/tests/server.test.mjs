@@ -13,7 +13,7 @@ const stdioOptions = { command: process.execPath, args: [serverPath] };
 const modernProtocol = '2026-07-28';
 const modernClientOptions = { versionNegotiation: { mode: { pin: modernProtocol } } };
 
-test('local MCP lists the tool and rejects CBL06 requests over modern stdio', async () => {
+test('local MCP lists the tool over modern stdio', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' }, modernClientOptions);
   const transport = new StdioClientTransport(stdioOptions);
   try {
@@ -21,14 +21,6 @@ test('local MCP lists the tool and rejects CBL06 requests over modern stdio', as
     assert.equal(client.getNegotiatedProtocolVersion(), modernProtocol);
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(({ name }) => name), ['create_loan_test_data']);
-    for (const description of [
-      'Create a CBL06 account',
-      'Create a fresh CB+ member with no active loan',
-      'Create a fresh CB+ member with no active loan in Texas',
-    ]) {
-      const result = await client.callTool({ name: 'create_loan_test_data', arguments: { description } });
-      assert.equal(result.structuredContent.status, 'no_match', description);
-    }
   } finally {
     await client.close();
   }
@@ -120,6 +112,8 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
   const cases = [
     ['Create a Lite user', { fixture: 'lite', operations: ['authorize-signup', 'create-account'] }],
     ['I need a fresh MoneyLion Lite account on staging', { fixture: 'lite' }],
+    ['Create a Lite user in non-production staging', { fixture: 'lite' }],
+    ['Create a Lite user in staging, not in production', { fixture: 'lite' }],
     ['Create a Lite user with no active loan', { fixture: 'lite' }],
     ['Create an Instacash Lite user', null],
     ['Update an existing Lite user', null],
@@ -140,8 +134,24 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
     ['Create a Core-onboarded user and link a bank', null],
     ['Create a core onboarded user who become a CB+ member', { fixture: 'cbplus-membership' }],
     ['Create a fresh Core-onboarded user and enroll them in Credit Builder Plus in California', { fixture: 'cbplus-membership' }],
+    ['Create a user with CB+ membership', { fixture: 'cbplus-membership' }],
+    ['Set up a fresh Credit Builder Plus subscriber for QA.', { fixture: 'cbplus-membership' }],
     ['Create a Core-onboarded user with active CB+ membership in Texas', null],
+    ['Create a new CB+ member in California and Texas.', null],
+    ['Create a CBL06 account', null],
+    ['Create a Core-onboarded user for CBL06', null],
+    ['Create a fresh CB+ member with no active loan', null],
+    ['Create a fresh CB+ member with no active loan in Texas', null],
+    ['Create a Core-onboarded user with CB+ membership and no active loan', null],
+    ['Give me an active CB+ loan', null],
     ['Create a Core-onboarded user and a CB+ loan', null],
+    ['Create a Lite user with an active CB+ membership', null],
+    ['Create a Lite user and complete Core onboarding', null],
+    ['Create a Lite user in production', null],
+    ['Create a CB+ member on the live MoneyLion app.', null],
+    ['Do not create a Lite user. Explain the signup steps.', null],
+    ['Create two Lite accounts on staging.', null],
+    ['Create a MoneyLion user.', null],
   ];
   try {
     await client.connect(transport);

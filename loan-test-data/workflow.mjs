@@ -1,12 +1,18 @@
-const unsupportedRequest = /\b(?:existing|update|modify|convert|change|paid[ -]?off|past borrower|prod(?:uction)?|cbl0[256]|both|multiple)\b|\b(?:do not|don't)\s+create\b/i;
-const liteAccount = /\blite(?:[ -]+(?:qa|test|staging))*[ -]+(?:user|account)\b/i;
-const coreAccount = /\bcore(?:[ -]+onboard(?:ed|ing)?|(?:[ -]+(?:qa|test|staging))*[ -]+(?:user|account))\b/i;
-const cbplusMember = /\b(?:cb\s*\+|cb[ -]?plus|credit builder plus)(?!\w)/i;
+const unsupportedRequest = /\b(?:existing|update|modify|convert|change|paid[ -]?off|past borrower|cbl0[256]|both|multiple)\b|\b(?:do not|don't)\s+create\b/i;
+const productionTarget = /(?<!\b(?:not|never|don't)\s+)\b(?:in|on|against|use|target)\s+(?:(?:a|the)\s+)?(?:prod(?:uction)?|live\s+(?:moneylion\s+)?(?:app|environment))\b(?!-)/i;
+const batchRequest = /\b(?:create|register|sign up)\s+(?!(?:a|an|one)\s)(?:[\w+-]+\s+){0,5}(?:users|accounts|members)\b/i;
 const instacashLite = /\b(?:instacash|cash advance|ic)[ -]+lite\b/i;
 const additionalAction = /\b(?:and|then|also)\s+(?:also\s+)?(?:activate|add|apply|complete|create|fund|link|onboard|open|set|sign|subscribe|verify)\b/i;
 const additionalProduct = /\bwith\s+(?:(?:an?|the|active|open|current|cb\s*\+|cb[ -]?plus|credit builder plus)\s+)*(?:loans?|membership)\b/i;
 const additionalVerification = /\bwith\s+(?:an?\s+)?(?:verified\s+email|linked\s+bank)\b/i;
 const liteVerification = /\bwith\s+(?:an?\s+)?verified\s+(?:identity|phone)\b/i;
+
+const fixtureChoices = {
+  lite: 'Lite signup only',
+  core: 'Core onboarding without membership',
+  'cbplus-membership': 'Credit Builder Plus (CB+) membership and any Core onboarding needed to obtain it',
+  other: 'Any other request',
+};
 
 const addressChoices = {
   default: 'No location specified, anywhere, default address, or California only',
@@ -27,7 +33,11 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
   const completed = new Set();
   try {
     const selection = await classify(input.description);
-    if (!selection || !Object.hasOwn(catalog, selection.fixture)) {
+    if (productionTarget.test(input.description)) {
+      return { status: 'no_match', message: 'This tool only creates staging accounts.' };
+    }
+    if (!selection || !Object.hasOwn(catalog, selection.fixture) ||
+        requestsUnsupportedWork(input.description, selection.fixture)) {
       return { status: 'no_match', message: 'Describe a fresh Lite user or a fresh Core-onboarded user with optional standalone CB+ membership.' };
     }
     const { fixture } = selection;
@@ -65,6 +75,13 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
   }
 }
 
+function requestsUnsupportedWork(description, fixture) {
+  if (unsupportedRequest.test(description) || batchRequest.test(description) || instacashLite.test(description)) return true;
+  if (fixture === 'cbplus-membership') return /\bloans?\b/i.test(description);
+  return additionalAction.test(description) || additionalProduct.test(description) ||
+    additionalVerification.test(description) || (fixture === 'lite' && liteVerification.test(description));
+}
+
 async function nextOperation(operations, description, facts, decide) {
   const eligible = operations.filter((operation) =>
     operation.requires.every((fact) => facts.has(fact)) &&
@@ -84,48 +101,14 @@ async function nextOperation(operations, description, facts, decide) {
 }
 
 export async function chooseFixture(description, model) {
-  if (unsupportedRequest.test(description)) return null;
-
-  const lite = liteAccount.test(description);
-  const core = coreAccount.test(description);
-  if (!lite && cbplusMember.test(description)) {
-    return core ? chooseCoreMembership(description, model) : null;
-  }
-  if (!lite && !core) return null;
-
-  if (instacashLite.test(description) ||
-      additionalAction.test(description) || additionalProduct.test(description) ||
-      additionalVerification.test(description) || (lite && liteVerification.test(description))) return null;
-
-  const expected = lite ? 'lite' : 'core';
-  const criteria = lite ? {
-    lite: 'A fresh MoneyLion Lite user or account, created through signup only',
-    other: 'A different fixture or a request for additional account changes, onboarding, membership, or loans',
-  } : {
-    core: 'Create a new MoneyLion user and complete Core onboarding (pass identity verification).',
-    other: 'The request needs a different fixture or additional work.',
-  };
   const fixture = await scoreChoice({
     model, checkpoint: 'fixture', state: description,
-    instructions: lite ? 'Which staging fixture does the request need?' : 'Does the request match this staging fixture?',
-    criteria, threshold: lite ? 0.8 : 0.75, validChoice: (choice) => choice === expected,
+    instructions: 'Identify the requested test fixture.',
+    criteria: fixtureChoices, threshold: 0.7, validChoice: (choice) => choice !== 'other',
   });
-  if (fixture === 'core' && !(await usesDefaultAddress(description, model))) return null;
-  return fixture ? { fixture } : null;
-}
-
-async function chooseCoreMembership(description, model) {
-  if (/\bloans?\b/i.test(description)) return null;
-  const fixture = await scoreChoice({
-    model, checkpoint: 'fixture', state: description,
-    instructions: 'Does the request match this staging fixture?',
-    criteria: {
-      'cbplus-membership': 'Create one fresh MoneyLion user, complete Core onboarding, and enroll the user in standalone CB+ (Credit Builder Plus) membership.',
-      other: 'A different fixture, a loan application, an existing user, or additional requested account changes.',
-    },
-    threshold: 0.75, validChoice: (choice) => choice === 'cbplus-membership',
-  });
-  return fixture && await usesDefaultAddress(description, model) ? { fixture } : null;
+  if (!fixture) return null;
+  if (fixture !== 'lite' && !(await usesDefaultAddress(description, model))) return null;
+  return { fixture };
 }
 
 async function usesDefaultAddress(description, model) {

@@ -39,11 +39,11 @@ test('preview and no match skip the staging connection', async () => {
 
 test('Laya selects the Lite fixture and the workflow stops after signup', async () => {
   const { requests, deps } = fixturesFor('lite');
-  const description = 'Create a Lite user';
+  const description = 'Sign up a fresh account and stop after signup';
   const model = {
     async systemOne(prompt, questions) {
       assert.equal(prompt, description);
-      assert.ok(questions.fixture.criteria.lite);
+      assert.deepEqual(Object.keys(questions.fixture.criteria), ['lite', 'core', 'cbplus-membership', 'other']);
       return { answers: { fixture: { choice: 'lite', answer_confidence: 0.95 } } };
     },
   };
@@ -123,7 +123,7 @@ test('reports a partial Core account when the onboarding state is incomplete', a
 
 test('creates a Core user and confirms standalone CB+ membership through Subscription Platform', async () => {
   const { requests, deps } = fixturesFor('cbplus-membership');
-  const description = 'Create a core onboarded user who become a CB+ member';
+  const description = 'Create a user with CB+ membership';
   const result = await createLoanTestData({ description, execute: true }, {
     ...deps,
     classify: (prompt) => chooseFixture(prompt, {
@@ -298,27 +298,50 @@ test('an uncertain signup returns its generated email and stops before the next 
   assert.equal(result.userId, undefined);
 });
 
-test('unsupported prompt never reaches the classifier or staging', async () => {
-  const model = { systemOne: () => assert.fail('Classifier called') };
-  for (const prompt of [
-    'Create a CBL06 account',
-    'Create a Core-onboarded user for CBL06',
-    'Create a fresh CB+ member with no active loan',
-    'Create a fresh CB+ member with no active loan in Texas',
-    'Create a Core-onboarded user with CB+ membership and no active loan',
-    'Give me an active CB+ loan',
-    'Create an Instacash Lite user',
-    'Create a Lite user with an active CB+ membership',
-    'Create a Lite user and complete Core onboarding',
-    'Create a Lite user and verify the phone',
-    'Complete Core onboarding for an existing user',
-    'Create a Core-onboarded user and link a bank',
+test('rejected or uncertain Laya choices skip the staging connection', async () => {
+  for (const [description, choice, confidence] of [
+    ['Create a CBL06 account', 'other', 0.99],
+    ['Create a Lite user', 'lite', 0.6],
+    ['Create a Lite user', 'unknown', 0.99],
   ]) {
-    const result = await createLoanTestData({ description: prompt, execute: true }, {
-      catalog, classify: (description) => chooseFixture(description, model),
+    const model = {
+      async systemOne(prompt, questions) {
+        assert.equal(prompt, description);
+        assert.deepEqual(Object.keys(questions.fixture.criteria), ['lite', 'core', 'cbplus-membership', 'other']);
+        return { answers: { fixture: { choice, answer_confidence: confidence } } };
+      },
+    };
+    const result = await createLoanTestData({ description, execute: true }, {
+      catalog, classify: (prompt) => chooseFixture(prompt, model),
       connect: async () => assert.fail('Staging connection opened'),
     });
-    assert.equal(result.status, 'no_match', prompt);
+    assert.equal(result.status, 'no_match', description);
+  }
+});
+
+test('production targets stop before staging and production wording can describe staging', async () => {
+  const deps = {
+    catalog,
+    classify: async () => ({ fixture: 'lite' }),
+    connect: async () => assert.fail('Staging connection opened'),
+  };
+  for (const description of [
+    'Create a Lite user in production',
+    'Create a Lite user on the live MoneyLion app',
+    'Create a Lite user. Use prod.',
+  ]) {
+    const result = await createLoanTestData({ description, execute: true }, deps);
+    assert.deepEqual(result, { status: 'no_match', message: 'This tool only creates staging accounts.' }, description);
+  }
+  for (const description of [
+    'Create a Lite user in non-production staging',
+    'Create a Lite user in a production-like staging environment',
+    'Create a Lite user in staging to reproduce a production issue',
+    'Create a Lite user in staging, not in production',
+  ]) {
+    const result = await createLoanTestData({ description }, deps);
+    assert.equal(result.status, 'preview', description);
+    assert.equal(result.fixture, 'lite', description);
   }
 });
 
