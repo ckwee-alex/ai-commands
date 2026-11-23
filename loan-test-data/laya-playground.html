@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="playground-token" content="__PLAYGROUND_TOKEN__">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laya decision playground</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f2f1ea;
+  --ink: #172d2a;
+  --muted: #465b56;
+  --rule: #bbc8bd;
+  --panel: #fcfcf7;
+  --green: #286b55;
+  --pale: #e2ede2;
+  --warn: #924824;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.55 "Avenir Next","Trebuchet MS",sans-serif;
+}
+main {
+  max-width: 1152px;
+  margin: auto;
+  padding: clamp(22px,5vw,68px);
+}
+header {
+  padding: 0 0 24px;
+  border-bottom: 2px solid var(--ink);
+}
+h1,h2,h3,p,figure {
+  margin: 0;
+}
+h1,h2 {
+  font-family: Georgia,serif;
+  font-weight: normal;
+}
+h1 {
+  font-size: clamp(39px,8vw,78px);
+  line-height: 1.02;
+  letter-spacing: -.055em;
+}
+h2 {
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+h3 {
+  font-size: 16px;
+}
+header p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+code,output,.data,.tag {
+  font-family: ui-monospace,Menlo,monospace;
+}
+.tag {
+  font-size: 12px;
+  padding: 3px 8px;
+  background: var(--pale);
+  border: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.mode {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.flow {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+.flow div {
+  min-width: 0;
+  padding: 12px 14px;
+}
+.flow div+div {
+  border-left: 1px solid var(--rule);
+}
+.flow span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 18px;
+  margin-top: 20px;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: clamp(15px,2.3vw,24px);
+  min-width: 0;
+}
+.panel h2 {
+  margin-bottom: 14px;
+}
+.fields {
+  display: grid;
+  gap: 10px;
+}
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+}
+textarea,select,input:not([type=range]),button {
+  font: inherit;
+}
+textarea,input:not([type=range]),select {
+  background: white;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 3px;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.4;
+  min-height: 64px;
+  font-weight: 400;
+}
+#choices {
+  min-height: 101px;
+}
+textarea[readonly],input[readonly] {
+  background: #f3f4ee;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.row>* {
+  min-width: 0;
+}
+.primary,.secondary {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 8px 14px;
+  font-weight: 650;
+}
+.primary {
+  background: var(--ink);
+  color: white;
+  border: 1px solid var(--ink);
+}
+.secondary {
+  background: transparent;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+}
+button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.caption,.help,figcaption {
+  font-size: 13px;
+  color: var(--muted);
+}
+.decision {
+  padding: 10px 12px;
+  background: var(--pale);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.decision[data-stop=true] {
+  color: var(--warn);
+  background: #f7e6d9;
+}
+.threshold {
+  margin: 14px 0;
+}
+.threshold label {
+  display: flex;
+  justify-content: space-between;
+}
+.threshold input {
+  width: 100%;
+  accent-color: var(--green);
+}
+.plot {
+  display: grid;
+  grid-template-columns: minmax(92px,34%) minmax(0,1fr) 47px;
+  align-items: stretch;
+  gap: 9px;
+  margin-top: 17px;
+}
+.plot-labels,.plot-values {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.plot-values {
+  text-align: right;
+}
+.plot canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 90px;
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  margin: 5px 56px 0 calc(max(92px, 34%) + 9px);
+  color: var(--muted);
+  font-size: 12px;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  margin: 18px 0 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.numbers div {
+  padding: 10px 5px;
+  min-width: 0;
+}
+.numbers dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.numbers dd {
+  margin: 0;
+  font: 17px ui-monospace,Menlo,monospace;
+}
+.timeline {
+  margin-top: 20px;
+}
+.history {
+  overflow: auto;
+  margin-top: 10px;
+}
+table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 510px;
+}
+td,th {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+th {
+  color: var(--muted);
+}
+footer {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+  color: var(--muted);
+}
+footer a {
+  color: var(--green);
+}
+[hidden] {
+  display: none!important;
+}
+@media(max-width:800px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+@media(max-width:430px) {
+  .flow div {
+    padding: 8px;
+  }
+  .flow span {
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Laya playground</h1>
+<p>Run a Laya decision and inspect its scores.</p>
+</header>
+<section id="inference" aria-label="Inference">
+<div class="flow" aria-label="Decision process">
+<div><strong>State</strong><span>Describe the goal</span></div>
+<div><strong>Scores</strong><span>Rank the options</span></div>
+<div><strong>Threshold</strong><span>Accept or abstain</span></div>
+</div>
+<div class="workspace">
+<section class="panel">
+<h2>Inputs</h2>
+<form class="fields" id="form">
+<label>Example<select id="example">
+<option value="texas">Texas address</option><option value="default">Default address</option><option value="unclear">Conflicting locations</option>
+</select></label>
+<label>State<textarea id="state" maxlength="500" required></textarea></label>
+<label>Question<textarea id="question" maxlength="180" required></textarea></label>
+<label>Choices <span class="caption">One per line, two to four</span><textarea id="choices" maxlength="230" required></textarea></label>
+<div class="row"><button type="submit" class="primary" id="run">Run decision</button><span id="activity" class="help" role="status"></span></div>
+</form>
+</section>
+<section class="panel">
+<h2>Decision</h2>
+<p class="decision" id="decision" aria-live="polite">Ready</p>
+<div class="threshold">
+<label for="threshold">Minimum confidence <output for="threshold" id="cutoff">80%</output></label>
+<input type="range" id="threshold" min="0" max="100" value="80">
+</div>
+<figure>
+<div class="plot">
+<div class="plot-labels" id="labels"></div>
+<canvas id="chart" aria-hidden="true"></canvas>
+<div class="plot-values data" id="values"></div>
+</div>
+<div class="legend"><span>0%</span><span>100%</span></div>
+<figcaption id="caption">The vertical line marks the minimum confidence.</figcaption>
+</figure>
+<dl class="numbers"><div><dt>Model load</dt><dd id="load">—</dd></div><div><dt>Inference</dt><dd id="inference-time">—</dd></div><div><dt>Input tokens</dt><dd id="tokens">—</dd></div></dl>
+</section>
+</div>
+<section class="panel timeline">
+<div class="row" style="justify-content:space-between"><h2>Run history</h2><button class="secondary" id="export" type="button">Export JSON</button></div>
+<p class="help">The trace includes scores, timings and the threshold at run time. The browser keeps the history in this tab.</p>
+<div class="history"><table><thead><tr><th scope="col">Run</th><th scope="col">Source</th><th scope="col">Top choice</th><th scope="col">Confidence</th><th scope="col">Result</th><th scope="col">Inference</th></tr></thead><tbody id="history"></tbody></table></div>
+</section>
+</section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const labels = ['Default or California', 'Texas', 'Other or conflicting'];
+const examples = {
+  texas: { state: 'Create a Core-onboarded user in Texas.' },
+  default: { state: 'Create a Core-onboarded user.' },
+  unclear: { state: 'Create a Core-onboarded user in California or Texas.' },
+};
+const question = 'Which address does the request specify? Choose the default if it specifies no location.';
+const history = [];
+let current;
+const canvas = $('chart');
+const gl = canvas.getContext('webgl');
+const percent = (value) => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '—';
+const threshold = () => $('threshold').valueAsNumber / 100;
+const accepted = (trace, cut) => trace.confidence >= cut;
+
+function populate() {
+  $('state').value = examples[$('example').value].state;
+  $('question').value = question;
+  $('choices').value = labels.join('\n');
+}
+
+function draw() {
+  if (!gl || !current) return;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+  const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const rowHeight = height / current.options.length;
+  function rect(x, y, w, h, color) {
+    gl.scissor(Math.round(x), Math.round(y), Math.max(0, Math.round(w)), Math.max(0, Math.round(h)));
+    gl.clearColor(...color, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  gl.enable(gl.SCISSOR_TEST);
+  rect(0, 0, width, height, [0.988, 0.988, 0.969]);
+  current.options.forEach(({ label, value }, index) => {
+    const y = height - (index + .76) * rowHeight;
+    rect(0, y, width, rowHeight * .52, [0.88, 0.92, 0.88]);
+    rect(0, y, width * value, rowHeight * .52, label === current.pick ? [0.16, 0.42, 0.33] : [0.51, 0.65, 0.58]);
+  });
+  const marker = Math.min(width - 2, Math.round(width * threshold()));
+  rect(Math.max(0, marker), 0, 2, height, [0.58, 0.28, 0.14]);
+}
+
+function show() {
+  $('cutoff').value = Math.round(threshold() * 100) + '%';
+  if (!current) return;
+  const pass = accepted(current, threshold());
+  $('decision').textContent = (pass ? 'Accepted · ' : 'Abstain · top choice ') + current.pick + ' · ' + percent(current.confidence);
+  $('decision').dataset.stop = String(!pass);
+  draw();
+}
+
+function nodeWithText(tag, value) {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  return node;
+}
+
+function render(trace) {
+  current = trace;
+  $('labels').replaceChildren(...trace.options.map(({ label }) => nodeWithText('span', label)));
+  $('values').replaceChildren(...trace.options.map(({ value }) => nodeWithText('span', percent(value))));
+  $('chart').style.height = trace.options.length * 34 + 'px';
+  $('caption').textContent = gl ? 'The vertical line marks the minimum confidence.' : 'WebGL is unavailable. Scores appear beside each choice.';
+  const duration = (value) => Number.isFinite(value) ? value + ' ms' : '—';
+  $('load').textContent = duration(trace.loadMs);
+  $('inference-time').textContent = duration(trace.inferenceMs);
+  $('tokens').textContent = trace.inputTokens ?? '—';
+  const row = document.createElement('tr');
+  const record = { ...trace, threshold: threshold(), result: accepted(trace, threshold()) ? 'accepted' : 'abstained' };
+  history.unshift(record);
+  $('export').disabled = false;
+  row.append(...[history.length, trace.cold ? 'Live · cold' : 'Live · warm',
+    trace.pick, percent(trace.confidence), record.result, duration(trace.inferenceMs)].map((value) => nodeWithText('td', value)));
+  $('history').prepend(row);
+  show();
+}
+
+$('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('run').disabled = true;
+  $('example').disabled = true;
+  $('activity').textContent = 'Running local inference…';
+  try {
+    const response = await fetch('/decision', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Playground-Token': document.querySelector('meta[name="playground-token"]').content,
+      },
+      body: JSON.stringify({ state: $('state').value, instructions: $('question').value,
+        choices: $('choices').value.split('\n').map((choice) => choice.trim()).filter(Boolean) }),
+    });
+    const trace = await response.json();
+    if (!response.ok) throw new Error(trace.error);
+    render(trace);
+    $('activity').textContent = '';
+  } catch (error) {
+    $('activity').textContent = error.message;
+  } finally {
+    $('run').disabled = false;
+    $('example').disabled = false;
+  }
+});
+$('example').addEventListener('change', populate);
+$('threshold').addEventListener('input', show);
+$('export').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'laya-traces.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+new ResizeObserver(draw).observe(canvas);
+$('export').disabled = true;
+populate();
+</script>
+</body>
+</html>
