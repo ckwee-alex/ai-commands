@@ -950,7 +950,8 @@ function renderRequests() {
   const status = $('status').value;
   const rows = [...requestsById.values()].filter(({ trace, decision }) =>
     (!mode || mode === trace.mode) && (!status || status === trace.status) &&
-    (!query || [trace.traceId, decision?.pick, trace.failureCategory, ...trace.spans.map((span) => span.operation)]
+    (!query || [trace.traceId, decision?.pick, trace.failureCategory,
+      ...trace.spans.flatMap(({ operation, choice }) => [operation, choice])]
       .some((value) => typeof value === 'string' && value.toLowerCase().includes(query))));
   renderMetrics(rows.map(({ trace }) => trace));
   $('empty').hidden = rows.length > 0;
