@@ -2,25 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import { createServer } from '../mcp-server.mjs';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
+const stdioOptions = { command: process.execPath, args: [serverPath] };
+const modernProtocol = '2026-07-28';
+const modernClientOptions = { versionNegotiation: { mode: { pin: modernProtocol } } };
 
-test('local MCP lists the tool and rejects CBL06 requests over stdio', async () => {
-  const client = new Client({ name: 'test', version: '1.0.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath, stderr: 'pipe',
-    args: [serverPath],
-  });
+test('local MCP lists the tool and rejects CBL06 requests over modern stdio', async () => {
+  const client = new Client({ name: 'test', version: '1.0.0' }, modernClientOptions);
+  const transport = new StdioClientTransport({ ...stdioOptions, stderr: 'pipe' });
   let stderr = '';
   transport.stderr.on('data', (chunk) => { stderr += chunk; });
   const traceIds = [];
   try {
     await client.connect(transport);
+    assert.equal(client.getNegotiatedProtocolVersion(), modernProtocol);
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(({ name }) => name), ['create_loan_test_data']);
     for (const description of [
@@ -45,33 +46,34 @@ test('local MCP lists the tool and rejects CBL06 requests over stdio', async () 
   assert.ok(!stderr.includes('Create a CBL06 account'));
 });
 
+test('local MCP rejects the legacy initialize handshake over stdio', async () => {
+  const client = new Client({ name: 'legacy-test', version: '1.0.0' }, {
+    versionNegotiation: { mode: 'legacy' },
+  });
+  const transport = new StdioClientTransport(stdioOptions);
+  try {
+    await assert.rejects(client.connect(transport), { code: -32022 });
+  } finally {
+    await client.close();
+  }
+});
+
 for (const firstStatus of ['created', 'failed']) {
   test('rejects concurrent execution and releases the lock after ' + firstStatus, { timeout: 5000 }, async (t) => {
     const firstStarted = Promise.withResolvers();
     const releaseFirst = Promise.withResolvers();
     let executions = 0;
     const traces = [];
-    const server = createServer({
-      writeTrace: (line) => traces.push(JSON.parse(line)),
-      async runWorkflow() {
-        executions++;
-        if (executions === 1) {
-          firstStarted.resolve();
-          await releaseFirst.promise;
-          return { status: firstStatus };
-        }
-        return { status: 'created' };
-      },
-    });
-    const client = new Client({ name: 'concurrency-test', version: '1.0.0' });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    t.after(async () => {
-      releaseFirst.resolve();
-      await client.close();
-      await server.close();
-    });
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
+    t.after(() => releaseFirst.resolve());
+    const client = await connectWorkflowClient(t, async () => {
+      executions++;
+      if (executions === 1) {
+        firstStarted.resolve();
+        await releaseFirst.promise;
+        return { status: firstStatus };
+      }
+      return { status: 'created' };
+    }, (line) => traces.push(JSON.parse(line)));
     const execute = () => client.callTool({
       name: 'create_loan_test_data',
       arguments: { description: 'Create a Core-onboarded user', execute: true },
@@ -97,14 +99,40 @@ for (const firstStatus of ['created', 'failed']) {
   });
 }
 
+test('cancelling an MCP request aborts the workflow and releases the lock', { timeout: 5000 }, async (t) => {
+  const started = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  let executions = 0;
+  t.after(() => cancelled.resolve(false));
+  const client = await connectWorkflowClient(t, async (_, { signal }) => {
+    executions++;
+    if (executions === 1) {
+      signal.addEventListener('abort', () => cancelled.resolve(true), { once: true });
+      started.resolve();
+      await cancelled.promise;
+      return { status: 'failed' };
+    }
+    return { status: 'created' };
+  });
+
+  const request = {
+    name: 'create_loan_test_data', arguments: { description: 'Create a Core-onboarded user', execute: true },
+  };
+  const controller = new AbortController();
+  const rejected = assert.rejects(client.callTool(request, { signal: controller.signal }), /Cancel staging setup/);
+  await started.promise;
+  controller.abort(new Error('Cancel staging setup'));
+  await rejected;
+  assert.equal(await cancelled.promise, true);
+  assert.equal((await client.callTool(request)).structuredContent.status, 'created');
+  assert.equal(executions, 2);
+});
+
 test('pinned Laya routes staging goal paraphrases through MCP', {
   skip: process.env.LOAN_TEST_DATA_MODEL_TEST !== '1',
 }, async () => {
-  const client = new Client({ name: 'model-test', version: '1.0.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [serverPath],
-  });
+  const client = new Client({ name: 'model-test', version: '1.0.0' }, modernClientOptions);
+  const transport = new StdioClientTransport(stdioOptions);
   const cases = [
     ['Create a Lite user', { fixture: 'lite', operations: ['authorize-signup', 'create-account'] }],
     ['I need a fresh MoneyLion Lite account on staging', { fixture: 'lite' }],
@@ -136,7 +164,7 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
     for (const [description, expected] of cases) {
       const result = await client.callTool({
         name: 'create_loan_test_data', arguments: { description },
-      }, undefined, { timeout: 300_000 });
+      }, { timeout: 300_000 });
       const output = result.structuredContent;
       assert.equal(output.status, expected ? 'preview' : 'no_match', description);
       for (const [key, value] of Object.entries(expected ?? {})) {
@@ -147,3 +175,17 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
     await client.close();
   }
 });
+
+async function connectWorkflowClient(t, runWorkflow, writeTrace = () => {}) {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const server = serveStdio(() => createServer({ runWorkflow, writeTrace }), {
+    transport: serverTransport, legacy: 'reject',
+  });
+  const client = new Client({ name: 'workflow-test', version: '1.0.0' }, modernClientOptions);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  await client.connect(clientTransport);
+  return client;
+}
