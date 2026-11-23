@@ -142,12 +142,6 @@ Lifecycle removed the V7 backend route on 2026-09-07 `4375577f`. The new IDV eva
 
 Subscription API signs IDV agreements through `POST /v1/onboard/esign/sign`. It also creates standalone CB+ memberships. Subscription Platform writes the `MEM01` plan and reads CB+ membership status.
 
-## Diagrams
-
-- See how the server, model, and staging services connect in the [architecture diagram](diagrams/architecture.svg).
-- Follow preview and account creation in the [sequence diagram](diagrams/sequence.svg).
-- Edit both diagrams in the [OpenFlowKit document](diagrams/loan-test-data.openflow.json).
-
 ## Tests
 
 Run the offline tests from the repository root. The tests cover previews without a staging connection, account creation with synthetic HTTP responses, and failure handling.
