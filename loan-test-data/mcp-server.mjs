@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { catalog } from './catalog.mjs';
@@ -22,7 +22,7 @@ export function createServer({ runWorkflow = createLoanTestData } = {}) {
       description: z.string().trim().min(1).max(500),
       execute: z.boolean().default(false),
     }).strict(),
-  }, async (input, { signal }) => {
+  }, async (input, { mcpReq: { signal } }) => {
     if (input.execute && executing) {
       const result = { status: 'failed', code: 'busy', message: 'A staging account is already being created.' };
       return { structuredContent: result, content: [{ type: 'text', text: result.message }], isError: true };
