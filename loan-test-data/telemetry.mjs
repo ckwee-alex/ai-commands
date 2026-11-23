@@ -7,7 +7,15 @@ const failureCodes = new Set([
   'request_failed', 'staging_credentials', 'staging_setup', 'unexpected_state',
 ]);
 
-export function failureCategory(error) {
+export function abortCategory(signal) {
+  return signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled';
+}
+
+export function failureCategory(error, signal) {
+  if (signal?.aborted && (Object.is(error, signal.reason) ||
+      (error?.name === 'AbortError' && Object.is(error.cause, signal.reason)))) {
+    return abortCategory(signal);
+  }
   if (failureCodes.has(error?.code)) return error.code;
   if (error?.name === 'TimeoutError') return 'timeout';
   if (error?.name === 'AbortError') return 'cancelled';

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
-import { failureCategory } from './telemetry.mjs';
+import { abortCategory, failureCategory } from './telemetry.mjs';
 import { OperationError } from './workflow.mjs';
 
 const exec = promisify(execFile);
@@ -56,11 +56,12 @@ export function stagingTransport(fixtures, fetchRequest = fetch) {
       finish?.({ outcome: 'passed', status });
       return payload;
     } catch (error) {
-      const category = signal.aborted ? failureCategory(signal.reason)
-        : error instanceof OperationError ? failureCategory(error)
+      const isHttpError = error instanceof OperationError && error !== signal.reason;
+      const category = isHttpError ? failureCategory(error)
+        : signal.aborted ? abortCategory(signal)
         : error instanceof SyntaxError ? 'invalid_response' : 'request_failed';
       finish?.({ outcome: 'failed', status, failureCategory: category });
-      if (error instanceof OperationError) throw error;
+      if (isHttpError) throw error;
       throw new OperationError(category,
         method === 'GET' ? 'The staging read failed.' : 'The staging write could not be confirmed. Inspect its effect before creating another account.');
     }

@@ -7,6 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import { createServer } from '../mcp-server.mjs';
+import { createLoanTestData } from '../workflow.mjs';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const stdioOptions = { command: process.execPath, args: [serverPath] };
@@ -79,21 +80,27 @@ for (const firstStatus of ['created', 'failed']) {
   });
 }
 
-test('cancelling an MCP request aborts the workflow and releases the lock', { timeout: 5000 }, async (t) => {
+test('cancelling an MCP request records cancellation and releases the lock', { timeout: 5000 }, async (t) => {
   const started = Promise.withResolvers();
   const cancelled = Promise.withResolvers();
+  const recordedTrace = Promise.withResolvers();
   let executions = 0;
   t.after(() => cancelled.resolve(false));
-  const client = await connectWorkflowClient(t, async (_, { signal }) => {
+  const client = await connectWorkflowClient(t, async (input, { catalog, signal }) => {
     executions++;
-    if (executions === 1) {
-      signal.addEventListener('abort', () => cancelled.resolve(true), { once: true });
-      started.resolve();
-      await cancelled.promise;
-      return { status: 'failed' };
-    }
-    return { status: 'created' };
-  });
+    if (executions > 1) return { status: 'created' };
+    return createLoanTestData(input, {
+      catalog,
+      signal,
+      async classify() {
+        signal.addEventListener('abort', () => cancelled.resolve(true), { once: true });
+        started.resolve();
+        await cancelled.promise;
+        return { fixture: 'core' };
+      },
+      connect: async () => assert.fail('Staging connection opened'),
+    });
+  }, (line) => recordedTrace.resolve(JSON.parse(line)));
 
   const request = {
     name: 'create_loan_test_data', arguments: { description: 'Create a Core-onboarded user', execute: true },
@@ -104,6 +111,7 @@ test('cancelling an MCP request aborts the workflow and releases the lock', { ti
   controller.abort(new Error('Cancel staging setup'));
   await rejected;
   assert.equal(await cancelled.promise, true);
+  assert.equal((await recordedTrace.promise).failureCategory, 'cancelled');
   assert.equal((await client.callTool(request)).structuredContent.status, 'created');
   assert.equal(executions, 2);
 });
