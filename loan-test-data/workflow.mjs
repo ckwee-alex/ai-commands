@@ -69,7 +69,7 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
   } catch (error) {
     const message = error instanceof OperationError ? error.message : 'The request could not be completed.';
     return {
-      status: 'failed', message, code: failureCategory(error),
+      status: 'failed', message, code: failureCategory(error, signal),
       ...(operation && { operation: operation.id }),
       ...(state.email && { email: state.email }),
       ...(state.userId && { userId: state.userId }),
@@ -102,7 +102,7 @@ async function runOperation(operation, state, connection, signal, trace) {
     await operation.run(state, context, signal);
     finish?.({ outcome: 'passed' });
   } catch (error) {
-    finish?.({ outcome: 'failed', failureCategory: failureCategory(error) });
+    finish?.({ outcome: 'failed', failureCategory: failureCategory(error, signal) });
     throw error;
   }
 }

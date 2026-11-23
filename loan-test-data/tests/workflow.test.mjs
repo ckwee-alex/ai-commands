@@ -200,44 +200,58 @@ test('an already cancelled execution stops before connecting to staging', async 
   });
 
   assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'cancelled');
   assert.equal(result.operation, undefined);
   assert.deepEqual(result.completed, []);
   assert.equal(connections, 0);
   assert.deepEqual(requests, []);
 });
 
-test('cancellation during a staging write stops at that operation', async () => {
-  const controller = new AbortController();
-  const { requests, deps } = fixturesFor('cbplus-membership', {
-    async onRequest(path, signal) {
-      if (path === subscribeCbplusPath) {
-        const inFlight = setImmediate(undefined, { signal });
-        controller.abort();
-        await inFlight;
-      }
-    },
-  });
-  const result = await createLoanTestData({ description: 'sample', execute: true }, {
-    ...deps, signal: controller.signal,
-  });
+for (const [label, reason, code] of [
+  ['a text cancellation', 'Cancel membership setup', 'cancelled'],
+  ['a cancellation with an Error', new Error('Cancel membership setup'), 'cancelled'],
+  ['a deadline', new DOMException('The deadline expired.', 'TimeoutError'), 'timeout'],
+]) {
+  test(label + ' during a staging write stops at that operation', async () => {
+    const controller = new AbortController();
+    let line;
+    const trace = createTrace({ execute: true, write: (value) => { line = value; } });
+    const { requests, deps } = fixturesFor('cbplus-membership', {
+      async onRequest(path, signal) {
+        if (path === subscribeCbplusPath) {
+          const inFlight = setImmediate(undefined, { signal });
+          controller.abort(reason);
+          await inFlight;
+        }
+      },
+    });
+    const result = await createLoanTestData({ description: 'sample', execute: true }, {
+      ...deps, signal: controller.signal, trace,
+    });
+    trace.finish(result.status, result.code);
 
-  assert.equal(result.status, 'failed');
-  assert.equal(result.code, 'cancelled');
-  assert.equal(result.operation, 'subscribe-standalone-cbplus');
-  assert.equal(result.completed.at(-1), 'read-first-cbplus-fee-date');
-  assert.equal(result.userId, state.userId);
-  assert.equal(result.email, requests.find(({ path }) => path === '/api/sign-up').body.email);
-  assert.equal(requests.at(-1).path, subscribeCbplusPath);
-});
+    assert.equal(result.status, 'failed');
+    assert.equal(result.code, code);
+    assert.equal(result.operation, 'subscribe-standalone-cbplus');
+    assert.equal(result.completed.at(-1), 'read-first-cbplus-fee-date');
+    assert.equal(result.userId, state.userId);
+    assert.equal(result.email, requests.find(({ path }) => path === '/api/sign-up').body.email);
+    assert.equal(requests.at(-1).path, subscribeCbplusPath);
+    const { spans } = JSON.parse(line);
+    assert.deepEqual(spans.slice(-2).map(({ name, failureCategory }) => [name, failureCategory]), [
+      ['workflow.operation', code], ['staging.http', code],
+    ]);
+  });
+}
 
-test('cancellation during the final membership delay stops polling', async () => {
+test('a workflow deadline during the final membership delay stops polling', async () => {
   const controller = new AbortController();
   const { requests, deps } = fixturesFor('cbplus-membership', {
     finalState: { membershipStatus: 'missing' },
     async pause(milliseconds, _, { signal }) {
       if (milliseconds === 2000) {
         const waiting = setImmediate(undefined, { signal });
-        controller.abort();
+        controller.abort(new DOMException('The workflow deadline expired.', 'TimeoutError'));
         await waiting;
       }
     },
@@ -247,6 +261,7 @@ test('cancellation during the final membership delay stops polling', async () =>
   });
 
   assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'timeout');
   assert.equal(result.operation, 'verify-cbplus-membership');
   assert.equal(result.completed.at(-1), 'subscribe-standalone-cbplus');
   assert.equal(result.userId, state.userId);
