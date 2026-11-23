@@ -33,6 +33,7 @@ ai-commands/
 │   ├── staging.mjs                   Loads staging credentials and sends requests
 │   ├── staging-fixtures.json         Local staging fixtures (ignored by Git)
 │   ├── laya-model.mjs                Loads the pinned Laya model
+│   ├── adr/                          Architecture decisions for the server
 │   └── tests/                        Service, workflow, and MCP tests
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff
