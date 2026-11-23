@@ -1,23 +1,27 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { OperationError } from './workflow.mjs';
+
 import { failureCategory } from './telemetry.mjs';
+import { OperationError } from './workflow.mjs';
 
 const exec = promisify(execFile);
 const services = {
-  auth: 'auth-api', user: 'user', lifecycle: 'lifecycleapi', mfa: 'mfaapi',
-  bv: 'bv3api', bve: 'bvenrichmentapi-ai', bankInfo: 'bvenrichmentinfoapi-ai',
-  plus: 'plusapi', investment: 'investment-account-management',
-  subscription: 'subscriptionapi', cbplus: 'cbplus-api', loan: 'loan-api',
+  auth: 'staging-auth-api', user: 'staging-user', lifecycle: 'staging-lifecycleapi', mfa: 'staging-mfaapi',
+  bv: 'staging-bv3api', bve: 'staging-bvenrichmentapi-ai', bankInfo: 'staging-bvenrichmentinfoapi-ai',
+  wallet: 'staging-walletapi',
+  plus: 'staging-plusapi', subscription: 'staging-subscriptionapi', subscriptionPlatform: 'subscription-core-api',
+  cbplus: 'staging-cbplus-api', loan: 'staging-loan-api',
 };
 const secretId = 'staging-qa-ml-karateAPI-automated-test';
+const stagingFixtureFile = new URL('./staging-fixtures.json', import.meta.url);
 
 export function stagingTransport(fixtures, fetchRequest = fetch) {
   return async (service, method, path, options = {}) => {
     if (!Object.hasOwn(services, service) || !path.startsWith('/') || path.startsWith('//')) {
       throw new OperationError('invalid_endpoint', 'The operation has no staging endpoint.');
     }
-    const origin = new URL('https://staging-' + services[service] + '.moneylion.io');
+    const origin = new URL('https://' + services[service] + '.moneylion.io');
     const url = new URL(path, origin);
     if (url.origin !== origin.origin) {
       throw new OperationError('invalid_endpoint', 'The operation has no staging endpoint.');
@@ -44,7 +48,7 @@ export function stagingTransport(fixtures, fetchRequest = fetch) {
         method, headers, redirect: 'error', signal, body: JSON.stringify(options.body),
       });
       status = response.status;
-      if (status !== (options.status ?? 200)) {
+      if (!(options.statuses ?? [200]).includes(status)) {
         throw new OperationError('http_error', service + ' returned HTTP ' + response.status + '.');
       }
       const body = await response.text();
@@ -61,6 +65,57 @@ export function stagingTransport(fixtures, fetchRequest = fetch) {
         method === 'GET' ? 'The staging read failed.' : 'The staging write could not be confirmed. Inspect its effect before creating another account.');
     }
   };
+}
+
+export async function connectStaging(fixture) {
+  const qaFixtures = await readStagingFixtures(fixture !== 'lite');
+
+  let credentials;
+  try {
+    const secret = await readStagingSecret();
+    credentials = { authClientId: secret.stagingauthclientid };
+    if (fixture === 'cbplus-membership') {
+      credentials.bvKey = secret.stagingbv3apikey;
+      credentials.bvSecret = secret.stagingbv3apisecret;
+    }
+    if (Object.values(credentials).some((value) => typeof value !== 'string' || !value)) {
+      throw new Error('Missing key');
+    }
+  } catch {
+    throw new OperationError('staging_credentials', 'Could not load the staging credentials. Check the active staging AWS role and region.');
+  }
+
+  const fixtures = { ...qaFixtures, ...credentials };
+  return { request: stagingTransport(fixtures), fixtures };
+}
+
+async function readStagingFixtures(needsPhone) {
+  const {
+    LOAN_QA_PHONE: phoneOverride,
+    LOAN_QA_PHONE_CODE: codeOverride,
+    LOAN_QA_EMAIL_DOMAIN: domainOverride,
+  } = process.env;
+  let local;
+  if (domainOverride === undefined || (needsPhone && [phoneOverride, codeOverride].includes(undefined))) {
+    try {
+      local = JSON.parse(await readFile(stagingFixtureFile, 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        throw new OperationError('staging_setup', 'Check the JSON format and read permissions for staging-fixtures.json.');
+      }
+    }
+  }
+
+  const phone = phoneOverride ?? local?.phone;
+  const verificationCode = codeOverride ?? local?.verificationCode;
+  const emailDomain = domainOverride ?? local?.emailDomain;
+  const validPhone = typeof phone === 'string' && /^\d{10}$/.test(phone) &&
+    typeof verificationCode === 'string' && /^\d{4,8}$/.test(verificationCode);
+  const validDomain = typeof emailDomain === 'string' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(emailDomain);
+  if (!validDomain || (needsPhone && !validPhone)) {
+    throw new OperationError('staging_setup', 'Set the approved staging fixtures in staging-fixtures.json or the server environment.');
+  }
+  return needsPhone ? { phone, verificationCode, emailDomain } : { emailDomain };
 }
 
 async function readStagingSecret() {
@@ -95,30 +150,4 @@ async function readStagingSecret() {
     },
   });
   return JSON.parse(secret);
-}
-
-export async function connectStaging() {
-  const phone = process.env.LOAN_QA_PHONE;
-  const verificationCode = process.env.LOAN_QA_PHONE_CODE;
-  const emailDomain = process.env.LOAN_QA_EMAIL_DOMAIN;
-  if (!/^\d{10}$/.test(phone ?? '') || !/^\d{4,8}$/.test(verificationCode ?? '') ||
-      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(emailDomain ?? '')) {
-    throw new OperationError('staging_setup', 'Set the approved staging phone, phone code, and QA email domain.');
-  }
-
-  let secret;
-  try {
-    secret = await readStagingSecret();
-    for (const key of ['stagingauthclientid', 'stagingbv3apikey', 'stagingbv3apisecret', 'stagingbveapikey']) {
-      if (typeof secret?.[key] !== 'string' || !secret[key]) throw new Error('Missing key');
-    }
-  } catch {
-    throw new OperationError('staging_credentials', 'Could not load the staging credentials. Check the active staging AWS role and region.');
-  }
-
-  const fixtures = {
-    phone, verificationCode, emailDomain,
-    authClientId: secret.stagingauthclientid, bvKey: secret.stagingbv3apikey, bvSecret: secret.stagingbv3apisecret, bveKey: secret.stagingbveapikey,
-  };
-  return { request: stagingTransport(fixtures), fixtures };
 }

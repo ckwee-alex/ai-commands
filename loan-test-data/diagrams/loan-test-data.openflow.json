@@ -1,0 +1,3439 @@
+{
+  "format": "openflowkit.scene",
+  "schemaVersion": 1,
+  "id": "e9cc80a7-33b5-4c37-9cd3-6db5efa53c3f",
+  "name": "Loan test data",
+  "createdAt": "2026-11-22T08:25:04.472167+00:00",
+  "updatedAt": "2026-11-22T08:25:04.472167+00:00",
+  "pages": [
+    {
+      "id": "ee1a0d03-0d14-4d15-b201-91b16b1eb086",
+      "name": "Architecture",
+      "diagramKind": "architecture",
+      "nodes": [
+        {
+          "id": "dsl-1us03qx",
+          "kind": "frame",
+          "parentId": null,
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 0,
+              "y": 0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 859,
+            "height": 1096
+          },
+          "content": {
+            "label": "Loan test data architecture"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "family": "architecture",
+              "version": 1,
+              "source": "%% ofk 1\narchitecture down\ntitle: Loan test data architecture\nappearance: paper\nicons: off\nMCP client [rounded, blue]\ngroup Local Node.js process [gray] {\n  MCP tool registration [rounded, blue, width: 210]\n  Workflow and eligibility [rounded, blue, width: 210]\n  Laya model loader [rounded, violet, width: 210]\n  Staging operation catalog [rounded, teal, width: 230]\n  Staging connection and HTTP [rounded, teal, width: 250]\n}\nPinned model weights [doc, violet, width: 215]\nAWS Secrets Manager [rounded, orange, width: 220]\nMoneyLion staging services [rounded, orange, width: 245]\nMCP client -> MCP tool registration : MCP over stdio\nMCP tool registration -> Workflow and eligibility : Validate and dispatch\nWorkflow and eligibility -> Laya model loader : Score a choice\nLaya model loader -> Pinned model weights : Load on first use\nWorkflow and eligibility -> Staging operation catalog : Select eligible operations\nWorkflow and eligibility -> Staging connection and HTTP : Connect for execution\nStaging operation catalog -> Staging connection and HTTP : Run staging requests\nStaging connection and HTTP -> AWS Secrets Manager : Load credentials with AWS CLI\nStaging connection and HTTP -> MoneyLion staging services : Send HTTPS requests\n",
+              "hash": "zec66a",
+              "direction": "down",
+              "title": "Loan test data architecture",
+              "appearance": {
+                "palette": "paper"
+              },
+              "icons": "off"
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "local-node-js-process",
+          "kind": "frame",
+          "parentId": "dsl-1us03qx",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 49,
+              "y": 285
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 702,
+            "height": 512
+          },
+          "content": {
+            "label": "Local Node.js process",
+            "color": "slate"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "local-node-js-process",
+              "line": 7,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "mcp-client",
+          "kind": "process",
+          "parentId": "dsl-1us03qx",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 180,
+              "y": 72
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 120,
+            "height": 52
+          },
+          "content": {
+            "label": "MCP client",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f6f7f7",
+            "stroke": "#3a4553",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "mcp-client",
+              "line": 6,
+              "color": "blue",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "mcp-tool-registration",
+          "kind": "process",
+          "parentId": "local-node-js-process",
+          "layerId": "default",
+          "zIndex": 3,
+          "transform": {
+            "translation": {
+              "x": 87,
+              "y": 54
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 210,
+            "height": 52
+          },
+          "content": {
+            "label": "MCP tool registration",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f6f7f7",
+            "stroke": "#3a4553",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "mcp-tool-registration",
+              "line": 8,
+              "color": "blue",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "210"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "workflow-and-eligibility",
+          "kind": "process",
+          "parentId": "local-node-js-process",
+          "layerId": "default",
+          "zIndex": 4,
+          "transform": {
+            "translation": {
+              "x": 87,
+              "y": 174
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 210,
+            "height": 52
+          },
+          "content": {
+            "label": "Workflow and eligibility",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f6f7f7",
+            "stroke": "#3a4553",
+            "textColor": "#2b2a29"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "workflow-and-eligibility",
+              "line": 9,
+              "color": "blue",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "210"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "laya-model-loader",
+          "kind": "process",
+          "parentId": "local-node-js-process",
+          "layerId": "default",
+          "zIndex": 5,
+          "transform": {
+            "translation": {
+              "x": 34,
+              "y": 318
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 210,
+            "height": 52
+          },
+          "content": {
+            "label": "Laya model loader",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f8f5f7",
+            "stroke": "#433552",
+            "textColor": "#392844"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "laya-model-loader",
+              "line": 10,
+              "color": "violet",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "210"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "staging-operation-catalog",
+          "kind": "process",
+          "parentId": "local-node-js-process",
+          "layerId": "default",
+          "zIndex": 6,
+          "transform": {
+            "translation": {
+              "x": 264,
+              "y": 318
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 230,
+            "height": 52
+          },
+          "content": {
+            "label": "Staging operation catalog",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f4faf7",
+            "stroke": "#2c4f50",
+            "textColor": "#283a3c"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "staging-operation-catalog",
+              "line": 11,
+              "color": "teal",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "230"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "staging-connection-and-http",
+          "kind": "process",
+          "parentId": "local-node-js-process",
+          "layerId": "default",
+          "zIndex": 7,
+          "transform": {
+            "translation": {
+              "x": 296,
+              "y": 438
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 250,
+            "height": 52
+          },
+          "content": {
+            "label": "Staging connection and HTTP",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#f4faf7",
+            "stroke": "#2c4f50",
+            "textColor": "#283a3c"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "staging-connection-and-http",
+              "line": 12,
+              "color": "teal",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "250"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "pinned-model-weights",
+          "kind": "process",
+          "parentId": "dsl-1us03qx",
+          "layerId": "default",
+          "zIndex": 8,
+          "transform": {
+            "translation": {
+              "x": 55,
+              "y": 972
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 215,
+            "height": 96
+          },
+          "content": {
+            "label": "Pinned model weights",
+            "shape": "document"
+          },
+          "appearance": {
+            "fill": "#f8f5f7",
+            "stroke": "#433552",
+            "textColor": "#392844"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "pinned-model-weights",
+              "line": 14,
+              "color": "violet",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "215"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "aws-secrets-manager",
+          "kind": "process",
+          "parentId": "dsl-1us03qx",
+          "layerId": "default",
+          "zIndex": 9,
+          "transform": {
+            "translation": {
+              "x": 318,
+              "y": 972
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 220,
+            "height": 52
+          },
+          "content": {
+            "label": "AWS Secrets Manager",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#fdf9ee",
+            "stroke": "#5c4b24",
+            "textColor": "#3f2c1f"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "aws-secrets-manager",
+              "line": 15,
+              "color": "orange",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "220"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "moneylion-staging-services",
+          "kind": "process",
+          "parentId": "dsl-1us03qx",
+          "layerId": "default",
+          "zIndex": 10,
+          "transform": {
+            "translation": {
+              "x": 586,
+              "y": 972
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 245,
+            "height": 52
+          },
+          "content": {
+            "label": "MoneyLion staging services",
+            "shape": "rounded"
+          },
+          "appearance": {
+            "fill": "#fdf9ee",
+            "stroke": "#5c4b24",
+            "textColor": "#3f2c1f"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "moneylion-staging-services",
+              "line": 16,
+              "color": "orange",
+              "attrs": [
+                {
+                  "key": "width",
+                  "value": "245"
+                }
+              ],
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "connectors": [
+        {
+          "id": "edge:mcp-client->mcp-tool-registration:1",
+          "source": {
+            "nodeId": "mcp-client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "mcp-tool-registration",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "mcp-client->mcp-tool-registration:1:label",
+              "text": "MCP over stdio",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 17,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:mcp-tool-registration->workflow-and-eligibility:1",
+          "source": {
+            "nodeId": "mcp-tool-registration",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow-and-eligibility",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "mcp-tool-registration->workflow-and-eligibility:1:label",
+              "text": "Validate and dispatch",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 18,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:workflow-and-eligibility->laya-model-loader:1",
+          "source": {
+            "nodeId": "workflow-and-eligibility",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "laya-model-loader",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "workflow-and-eligibility->laya-model-loader:1:label",
+              "text": "Score a choice",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 19,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:laya-model-loader->pinned-model-weights:1",
+          "source": {
+            "nodeId": "laya-model-loader",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "pinned-model-weights",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "laya-model-loader->pinned-model-weights:1:label",
+              "text": "Load on first use",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 20,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:workflow-and-eligibility->staging-operation-catalog:1",
+          "source": {
+            "nodeId": "workflow-and-eligibility",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging-operation-catalog",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "workflow-and-eligibility->staging-operation-catalog:1:label",
+              "text": "Select eligible operations",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 21,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:workflow-and-eligibility->staging-connection-and-http:1",
+          "source": {
+            "nodeId": "workflow-and-eligibility",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging-connection-and-http",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "workflow-and-eligibility->staging-connection-and-http:1:label",
+              "text": "Connect for execution",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 22,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:staging-operation-catalog->staging-connection-and-http:1",
+          "source": {
+            "nodeId": "staging-operation-catalog",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging-connection-and-http",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "staging-operation-catalog->staging-connection-and-http:1:label",
+              "text": "Run staging requests",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 23,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:staging-connection-and-http->aws-secrets-manager:1",
+          "source": {
+            "nodeId": "staging-connection-and-http",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "aws-secrets-manager",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "staging-connection-and-http->aws-secrets-manager:1:label",
+              "text": "Load credentials with AWS CLI",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 24,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "edge:staging-connection-and-http->moneylion-staging-services:1",
+          "source": {
+            "nodeId": "staging-connection-and-http",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "moneylion-staging-services",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "orthogonal",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "staging-connection-and-http->moneylion-staging-services:1:label",
+              "text": "Send HTTPS requests",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {
+            "markerEnd": "arrow"
+          },
+          "semantics": {},
+          "metadata": {
+            "dsl": {
+              "line": 25,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "metadata": {},
+      "extensions": {},
+      "layers": [
+        {
+          "id": "default",
+          "name": "Default",
+          "visible": true,
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "ce23253d-749c-468a-b5c0-735db0101970",
+      "name": "Request sequence",
+      "diagramKind": "sequence",
+      "nodes": [
+        {
+          "id": "dsl-7a4cd2",
+          "kind": "frame",
+          "parentId": null,
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 0,
+              "y": 0
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1629,
+            "height": 2726
+          },
+          "content": {
+            "label": "Loan test data request"
+          },
+          "appearance": {
+            "fill": "#ffffff00"
+          },
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "family": "sequence",
+              "version": 1,
+              "source": "%% ofk 1\nsequence\ntitle: Loan test data request\nappearance: paper\nclient = MCP client\nserver = MCP server\nworkflow = Workflow\nmodel = Local Laya\naws = AWS CLI and Secrets Manager\nstaging = Staging services\nparticipant client [person]\nparticipant server\nparticipant workflow\nparticipant model\nparticipant aws\nparticipant staging\nnote over client, workflow : Accept request\nclient -> server : create_loan_test_data(description, execute)\nserver -> server : Validate tool input\nbreak Execute request while busy {\n  server --> client : failed (busy)\n}\nserver -> workflow : createLoanTestData\nnote over workflow, model : Select address\nworkflow -> workflow : Check supported CB+ request\nopt Request passes the initial checks {\n  workflow -> model : Score address (load on first use)\n  model --> workflow : Choice and confidence\n}\nbreak No supported address {\n  workflow --> server : no_match\n  server --> client : Return tool result\n}\nalt Preview (default) {\n  loop Until verified is listed {\n    workflow -> workflow : Select eligible operation from catalog\n    workflow -> workflow : Record operation and simulated fact\n  }\n  workflow --> server : preview with address and operation IDs\n} else Execute {\n  note over workflow, aws : Load staging credentials\n  workflow -> workflow : Check cancellation and fixture settings\n  workflow -> aws : Read staging secret\n  opt AccessDeniedException {\n    workflow -> aws : Assume staging role and read secret again\n  }\n  aws --> workflow : Staging credentials\n  note over workflow, staging : Run catalog operations in order\n  workflow -> staging : Create account and complete Core onboarding\n  workflow -> staging : Link checking account and set test income\n  workflow -> staging : Open and verify investment account\n  alt Texas {\n    workflow -> staging : Update and verify Texas address\n  } else California {\n    workflow -> workflow : Keep the existing address\n  }\n  workflow -> staging : Check eligibility and start application\n  break Standalone CB+ onboarding required {\n    workflow --> server : failed (new_texas_flow)\n    server --> client : Return tool result\n  }\n  workflow -> staging : Activate and confirm CB+ membership\n  workflow -> staging : Withdraw application and verify withdrawal\n  workflow -> staging : Verify no active loans and recheck membership\n  workflow --> server : created with account details\n}\nserver --> client : Return tool result\nnote over workflow, staging : One eligible operation needs no model choice. Multiple eligible operations require a clear Laya choice.\nnote over server, staging : On error, return failed with the completed steps and any known operation, email, and user ID.",
+              "hash": "1flzmmf",
+              "title": "Loan test data request",
+              "appearance": {
+                "palette": "paper"
+              },
+              "autoIcons": true
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "break-1",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 383
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 82
+          },
+          "content": {
+            "seqFragmentId": "break-1",
+            "label": "BREAK",
+            "subLabel": "Execute request while busy",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "red",
+            "seqMessageOrder": 2
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "break-1",
+              "line": 20,
+              "seqBranch": true,
+              "seqFragmentType": "break",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 2,
+              "seqFragmentEnd": 2,
+              "seqFragmentEndLine": 22,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-2",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 659
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 149
+          },
+          "content": {
+            "seqFragmentId": "opt-2",
+            "label": "OPT",
+            "subLabel": "Request passes the initial checks",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 5
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-2",
+              "line": 26,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 5,
+              "seqFragmentEnd": 6,
+              "seqFragmentEndLine": 29,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "break-3",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 816
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 134
+          },
+          "content": {
+            "seqFragmentId": "break-3",
+            "label": "BREAK",
+            "subLabel": "No supported address",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "red",
+            "seqMessageOrder": 7
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "break-3",
+              "line": 30,
+              "seqBranch": true,
+              "seqFragmentType": "break",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 7,
+              "seqFragmentEnd": 8,
+              "seqFragmentEndLine": 33,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "alt-4",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 958
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 241
+          },
+          "content": {
+            "seqFragmentId": "alt-4",
+            "label": "ALT",
+            "subLabel": "Preview (default)",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "violet",
+            "seqMessageOrder": 9,
+            "seqFragmentContinued": true
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "alt-4",
+              "line": 34,
+              "seqBranch": true,
+              "seqFragmentType": "alt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 9,
+              "seqFragmentEnd": 11,
+              "seqFragmentEndLine": 40,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "loop-5",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 990
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 148
+          },
+          "content": {
+            "seqFragmentId": "loop-5",
+            "label": "LOOP",
+            "subLabel": "Until verified is listed",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "blue",
+            "seqMessageOrder": 9
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "loop-5",
+              "line": 35,
+              "seqBranch": true,
+              "seqFragmentType": "loop",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "alt-4",
+              "seqFragmentStart": 9,
+              "seqFragmentEnd": 10,
+              "seqFragmentEndLine": 38,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "alt-6",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1199
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 1237
+          },
+          "content": {
+            "seqFragmentId": "alt-6",
+            "label": "ELSE",
+            "subLabel": "Execute",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "violet",
+            "seqMessageOrder": 12,
+            "seqFragmentDivider": true
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "alt-6",
+              "line": 40,
+              "seqBranch": true,
+              "seqFragmentType": "alt",
+              "seqFragmentBranch": 1,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 12,
+              "seqFragmentEnd": 27,
+              "seqFragmentEndLine": 66,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-7",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1395
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 97
+          },
+          "content": {
+            "seqFragmentId": "opt-7",
+            "label": "OPT",
+            "subLabel": "AccessDeniedException",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 14
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-7",
+              "line": 44,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "alt-6",
+              "seqFragmentStart": 14,
+              "seqFragmentEnd": 14,
+              "seqFragmentEndLine": 46,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "alt-8",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1798
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 85
+          },
+          "content": {
+            "seqFragmentId": "alt-8",
+            "label": "ALT",
+            "subLabel": "Texas",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "violet",
+            "seqMessageOrder": 19,
+            "seqFragmentContinued": true
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "alt-8",
+              "line": 52,
+              "seqBranch": true,
+              "seqFragmentType": "alt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "alt-6",
+              "seqFragmentStart": 19,
+              "seqFragmentEnd": 19,
+              "seqFragmentEndLine": 54,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "alt-9",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1883
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 96
+          },
+          "content": {
+            "seqFragmentId": "alt-9",
+            "label": "ELSE",
+            "subLabel": "California",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "violet",
+            "seqMessageOrder": 20,
+            "seqFragmentDivider": true
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "alt-9",
+              "line": 54,
+              "seqBranch": true,
+              "seqFragmentType": "alt",
+              "seqFragmentBranch": 1,
+              "seqFragmentParent": "alt-6",
+              "seqFragmentStart": 20,
+              "seqFragmentEnd": 20,
+              "seqFragmentEndLine": 56,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "break-10",
+          "kind": "annotation",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2040
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1557,
+            "height": 149
+          },
+          "content": {
+            "seqFragmentId": "break-10",
+            "label": "BREAK",
+            "subLabel": "Standalone CB+ onboarding required",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "red",
+            "seqMessageOrder": 22
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "break-10",
+              "line": 58,
+              "seqBranch": true,
+              "seqFragmentType": "break",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "alt-6",
+              "seqFragmentStart": 22,
+              "seqFragmentEnd": 23,
+              "seqFragmentEndLine": 61,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "client",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 56,
+              "y": 72
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2630
+          },
+          "content": {
+            "label": "MCP client",
+            "seqParticipantKind": "actor"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "client",
+              "line": 5,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 18,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "server",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 308,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2590
+          },
+          "content": {
+            "label": "MCP server",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "server",
+              "line": 6,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 18,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "workflow",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 560,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2590
+          },
+          "content": {
+            "label": "Workflow",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "workflow",
+              "line": 7,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 23,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "model",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 812,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2590
+          },
+          "content": {
+            "label": "Local Laya",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "model",
+              "line": 8,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 27,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "aws",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 1064,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 227,
+            "height": 2590
+          },
+          "content": {
+            "label": "AWS CLI and Secrets Manager",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "aws",
+              "line": 9,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 43,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "staging",
+          "kind": "sequence_participant",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 1,
+          "transform": {
+            "translation": {
+              "x": 1375,
+              "y": 112
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 168,
+            "height": 2590
+          },
+          "content": {
+            "label": "Staging services",
+            "seqParticipantKind": "participant"
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "staging",
+              "line": 10,
+              "seqParticipant": true,
+              "seqDeclared": true,
+              "seqFirstUseLine": 49,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-1",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 302,
+              "y": 186
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 180,
+            "height": 56
+          },
+          "content": {
+            "label": "Accept request",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "client",
+              "workflow"
+            ],
+            "seqMessageOrder": 0
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-1",
+              "line": 17,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-2",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 680,
+              "y": 533
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 180,
+            "height": 56
+          },
+          "content": {
+            "label": "Select address",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "workflow",
+              "model"
+            ],
+            "seqMessageOrder": 4
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-2",
+              "line": 24,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-3",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 802.5,
+              "y": 1231
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 187,
+            "height": 56
+          },
+          "content": {
+            "label": "Load staging credentials",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "workflow",
+              "aws"
+            ],
+            "seqMessageOrder": 12
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-3",
+              "line": 41,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-4",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 938,
+              "y": 1560
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 227,
+            "height": 56
+          },
+          "content": {
+            "label": "Run catalog operations in order",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "workflow",
+              "staging"
+            ],
+            "seqMessageOrder": 16
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-4",
+              "line": 48,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-5",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 739.5,
+              "y": 2504
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 624,
+            "height": 56
+          },
+          "content": {
+            "label": "One eligible operation needs no model choice. Multiple eligible operations require a clear Laya choice.",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "workflow",
+              "staging"
+            ],
+            "seqMessageOrder": 29
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-5",
+              "line": 68,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-6",
+          "kind": "sequence_note",
+          "parentId": "dsl-7a4cd2",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 637.5,
+              "y": 2572
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 576,
+            "height": 56
+          },
+          "content": {
+            "label": "On error, return failed with the completed steps and any known operation, email, and user ID.",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "server",
+              "staging"
+            ],
+            "seqMessageOrder": 29
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-6",
+              "line": 69,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "connectors": [
+        {
+          "id": "msg-1",
+          "source": {
+            "nodeId": "client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-1-label",
+              "text": "create_loan_test_data(description, execute)",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 0,
+            "seqMessageRow": 1.6730769230769231
+          },
+          "metadata": {
+            "dsl": {
+              "line": 18,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-2",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-2-label",
+              "text": "Validate tool input",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 1,
+            "seqMessageRow": 2.673076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 19,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-3",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-3-label",
+              "text": "failed (busy)",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 2,
+            "seqMessageRow": 4.5576923076923075
+          },
+          "metadata": {
+            "dsl": {
+              "line": 21,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-4",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-4-label",
+              "text": "createLoanTestData",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 3,
+            "seqMessageRow": 5.673076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 23,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-5",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-5-label",
+              "text": "Check supported CB+ request",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 4,
+            "seqMessageRow": 7.980769230769231
+          },
+          "metadata": {
+            "dsl": {
+              "line": 25,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-6",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "model",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-6-label",
+              "text": "Score address (load on first use)",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 5,
+            "seqMessageRow": 10.153846153846153
+          },
+          "metadata": {
+            "dsl": {
+              "line": 27,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-7",
+          "source": {
+            "nodeId": "model",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-7-label",
+              "text": "Choice and confidence",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 6,
+            "seqMessageRow": 11.153846153846153
+          },
+          "metadata": {
+            "dsl": {
+              "line": 28,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-8",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-8-label",
+              "text": "no_match",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 7,
+            "seqMessageRow": 12.884615384615385
+          },
+          "metadata": {
+            "dsl": {
+              "line": 31,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-9",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-9-label",
+              "text": "Return tool result",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 8,
+            "seqMessageRow": 13.884615384615385
+          },
+          "metadata": {
+            "dsl": {
+              "line": 32,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-10",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-10-label",
+              "text": "Select eligible operation from catalog",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 9,
+            "seqMessageRow": 15.961538461538462
+          },
+          "metadata": {
+            "dsl": {
+              "line": 36,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-11",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-11-label",
+              "text": "Record operation and simulated fact",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 10,
+            "seqMessageRow": 16.96153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 37,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-12",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-12-label",
+              "text": "preview with address and operation IDs",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 11,
+            "seqMessageRow": 18.903846153846153
+          },
+          "metadata": {
+            "dsl": {
+              "line": 39,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-13",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-13-label",
+              "text": "Check cancellation and fixture settings",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 12,
+            "seqMessageRow": 21.403846153846153
+          },
+          "metadata": {
+            "dsl": {
+              "line": 42,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-14",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "aws",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-14-label",
+              "text": "Read staging secret",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 13,
+            "seqMessageRow": 22.673076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 43,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-15",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "aws",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-15-label",
+              "text": "Assume staging role and read secret again",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 14,
+            "seqMessageRow": 24.307692307692307
+          },
+          "metadata": {
+            "dsl": {
+              "line": 45,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-16",
+          "source": {
+            "nodeId": "aws",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-16-label",
+              "text": "Staging credentials",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 15,
+            "seqMessageRow": 25.423076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 47,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-17",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-17-label",
+              "text": "Create account and complete Core onboarding",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 16,
+            "seqMessageRow": 28.384615384615383
+          },
+          "metadata": {
+            "dsl": {
+              "line": 49,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-18",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-18-label",
+              "text": "Link checking account and set test income",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 17,
+            "seqMessageRow": 29.403846153846153
+          },
+          "metadata": {
+            "dsl": {
+              "line": 50,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-19",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-19-label",
+              "text": "Open and verify investment account",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 18,
+            "seqMessageRow": 30.423076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 51,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-20",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-20-label",
+              "text": "Update and verify Texas address",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 19,
+            "seqMessageRow": 32.05769230769231
+          },
+          "metadata": {
+            "dsl": {
+              "line": 53,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-21",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-21-label",
+              "text": "Keep the existing address",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 20,
+            "seqMessageRow": 33.13461538461539
+          },
+          "metadata": {
+            "dsl": {
+              "line": 55,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-22",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-22-label",
+              "text": "Check eligibility and start application",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 21,
+            "seqMessageRow": 35.07692307692308
+          },
+          "metadata": {
+            "dsl": {
+              "line": 57,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-23",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-23-label",
+              "text": "failed (new_texas_flow)",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 22,
+            "seqMessageRow": 36.71153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 59,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-24",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-24-label",
+              "text": "Return tool result",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 23,
+            "seqMessageRow": 37.71153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 60,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-25",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-25-label",
+              "text": "Activate and confirm CB+ membership",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 24,
+            "seqMessageRow": 39.11538461538461
+          },
+          "metadata": {
+            "dsl": {
+              "line": 62,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-26",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-26-label",
+              "text": "Withdraw application and verify withdrawal",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 25,
+            "seqMessageRow": 40.13461538461539
+          },
+          "metadata": {
+            "dsl": {
+              "line": 63,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-27",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "staging",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-27-label",
+              "text": "Verify no active loans and recheck membership",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 26,
+            "seqMessageRow": 41.44230769230769
+          },
+          "metadata": {
+            "dsl": {
+              "line": 64,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-28",
+          "source": {
+            "nodeId": "workflow",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-28-label",
+              "text": "created with account details",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 27,
+            "seqMessageRow": 42.46153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 65,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-29",
+          "source": {
+            "nodeId": "server",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "client",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-29-label",
+              "text": "Return tool result",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -13
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 28,
+            "seqMessageRow": 43.57692307692308
+          },
+          "metadata": {
+            "dsl": {
+              "line": 67,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        }
+      ],
+      "metadata": {},
+      "extensions": {},
+      "layers": [
+        {
+          "id": "default",
+          "name": "Default",
+          "visible": true,
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "metadata": {},
+  "extensions": {}
+}
