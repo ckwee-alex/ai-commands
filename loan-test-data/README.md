@@ -167,3 +167,5 @@ To test the pinned Laya model through MCP, run the preview tests with the model 
 ```sh
 LOAN_TEST_DATA_MODEL_TEST=1 npm --prefix loan-test-data test
 ```
+
+Use the model evaluation procedure when you train or compare a Laya model. [ADR 0001](adr/0001-laya-model-evaluation.md)
