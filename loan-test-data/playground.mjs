@@ -101,18 +101,25 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
         scores: Object.fromEntries(options.map(({ value }, index) => [optionIds[index], value])),
         ...(result === 'abstained' && { reason: 'low_confidence' }),
       });
-      keepTrace(trace.finish(result));
+      const record = trace.finish(result);
+      keepTrace(record);
       json(response, 200, {
         id: trace.traceId, source: 'live', revision: modelRevision, cold,
         options, pick, confidence, threshold, result, inputTokens, loadMs, inferenceMs,
+        trace: record,
       });
     } catch (error) {
+      let record;
       if (trace) {
         const category = failureCategory(error);
         finishStage({ outcome: 'failed', failureCategory: category });
-        keepTrace(trace.finish('failed', category));
+        record = trace.finish('failed', category);
+        keepTrace(record);
       }
-      json(response, 500, { error: 'Laya could not complete the decision. Check the model cache and try shorter choices.' });
+      json(response, 500, {
+        error: 'Laya could not complete the decision. Check the model cache and try shorter choices.',
+        ...(record && { trace: record }),
+      });
     } finally {
       active = null;
       running = false;

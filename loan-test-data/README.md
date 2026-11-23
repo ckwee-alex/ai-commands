@@ -71,13 +71,17 @@ Open the playground in a browser. [Local playground](http://127.0.0.1:8787)
 
 To use a local port preview, forward requests to `127.0.0.1:8787`. Use that address as the upstream `Host` header. Open the HTTP or HTTPS preview URL with a loopback IP address, `localhost`, or a hostname that ends in `.localhost`. Reload the page after you restart the playground.
 
-Select **Inference** and run a decision to see the option scores, model load time, inference time, and input token count. Change the threshold to see when the decision abstains. Use **Export JSON** to save the run history. That history omits the state and question.
+Select **Run decision**. The **Decision** panel shows the option scores, model load time, inference time, and input token count. Change **Minimum confidence** to see when the decision abstains.
 
 ### View live telemetry
 
-Open [Observability](http://127.0.0.1:8787/#observability) to see the current inference stage and recent results from the local playground server. Keep it open in another browser tab to watch a run. Select a request to see its timeline, scores, and the threshold for that run. The trace identifies options by position, such as `option-1`.
+Watch the current inference stage in **Observability** on the same page. When the run ends, **Observability** shows its timeline, scores, and threshold. The trace identifies options by position, such as `option-1`.
 
-The playground server keeps the last 50 finished traces in memory. A restart clears them.
+Open **History** to inspect an earlier request. Select its trace ID to open it in **Observability**. For decisions from this tab, **History** shows the top choice and confidence.
+
+Select **Export this tab’s runs** to save decisions from this tab as JSON. The export omits the state and question.
+
+The server keeps its last 50 finished traces in memory. A server restart clears them. The page keeps traces from this tab until you reload or close it.
 
 The playground runs one decision at a time. If you see **A decision is already running** (HTTP 409), wait for the active run to finish and try again.
 
@@ -151,7 +155,7 @@ Signup and password confirmation use the fixed QA password in [the auth module](
 
 ## Inspect MCP traces
 
-Open [Observability in the local playground](http://127.0.0.1:8787/#observability). Select **Open stderr log** and choose a saved MCP server log. The browser reads the log locally and skips other stderr lines. Select a request to inspect its timeline and Laya scores.
+Open [History in the local playground](http://127.0.0.1:8787/#trace-history). Select **Open stderr log** and choose a saved MCP server log. The browser reads the log locally and skips other stderr lines. Select the trace ID to inspect its timeline and Laya scores.
 
 After a request passes schema validation, the tool returns a `traceId` and writes one JSON trace to stderr. Match the ID in the result to the ID in the MCP client's server logs. The trace records the request result, each Laya checkpoint, each workflow operation, and each staging HTTP attempt.
 

@@ -109,6 +109,7 @@ test('telemetry tracks the current stage and keeps a redacted result', async (t)
     assert.equal(active, null);
     assert.equal(traces.length, 1);
     const [trace] = traces;
+    assert.deepEqual(result.trace, trace);
     assert.equal(trace.traceId, result.id);
     assert.equal(trace.traceId, loading.active.traceId);
     assert.equal(trace.mode, 'inference');
@@ -133,10 +134,12 @@ test('telemetry records a model load failure and clears the active stage', async
   const origin = await startPlayground(t, async () => { throw new Error('private model path'); });
   const response = await submitDecision(origin);
   assert.equal(response.status, 500);
+  const result = await response.json();
 
   const { active, traces } = await (await fetch(origin + '/telemetry')).json();
   assert.equal(active, null);
   assert.equal(traces.length, 1);
+  assert.deepEqual(result.trace, traces[0]);
   assert.equal(traces[0].status, 'failed');
   assert.equal(traces[0].failureCategory, 'unexpected_error');
   assert.equal(traces[0].spans[0].name, 'laya.load');
