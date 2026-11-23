@@ -4,18 +4,58 @@ Use this local MCP server to create a fresh Lite user, Core-onboarded user, or s
 
 ## Set up the server
 
-The server uses MCP TypeScript SDK v2. Use a stdio client that supports protocol revision `2026-07-28`.
+The server uses MCP TypeScript SDK v2. Use an MCP client that supports stdio with protocol revision `2026-07-28`. The client starts the server when it connects.
 
 1. Install Node.js 22 or later.
-2. From the repository root, run `npm --prefix loan-test-data ci`.
-3. Register a local stdio server in your MCP client. Set the command to `node` and set the sole argument to the absolute path of `loan-test-data/server.mjs`. Use the absolute path to Node if the client has a limited PATH.
-4. Call `create_loan_test_data` with a description of the account. Laya evaluates all three fixtures for each request. The default returns a preview. The server returns `no_match` for unclear or unsupported requests. The first request can download about 1.7 GB of Laya weights.
+2. Install the dependencies from the repository root.
+
+   ```sh
+   npm --prefix loan-test-data ci
+   ```
+
+3. Get the absolute paths for the client configuration. Run these commands from the repository root.
+
+   ```sh
+   command -v node
+   printf '%s\n' "$PWD/loan-test-data/server.mjs"
+   ```
+
+4. Add a stdio server named `loan-test-data` to your MCP client. Use the first path as the command and the second path as its only argument. If your client uses `mcpServers` JSON, replace the example paths with the paths from step 3.
+
+   ```json
+   {
+     "mcpServers": {
+       "loan-test-data": {
+         "command": "/absolute/path/to/node",
+         "args": ["/absolute/path/to/ai-commands/loan-test-data/server.mjs"]
+       }
+     }
+   }
+   ```
+
+5. Reload the client configuration and check that the client lists `create_loan_test_data`.
+
+### Check the connection from a terminal
+
+Run this test from the repository root. It starts the server over stdio and checks the tool list.
+
+```sh
+node --test --test-name-pattern '^local MCP lists the tool over modern stdio$' loan-test-data/tests/server.test.mjs
+```
+
+To start the process directly, run `npm --prefix loan-test-data start` from the repository root. The process waits for MCP messages on standard input. Press `Ctrl+C` to stop it.
+
+### Preview an account
+
+Call `create_loan_test_data` with a description of the account. Laya evaluates all three fixtures for each request. The default returns a preview. The server returns `no_match` for unclear or unsupported requests. The first request can download about 1.7 GB of Laya weights.
 
 ```json
 {
   "description": "Create a Lite user"
 }
 ```
+
+For this example, check that `status` is `preview` and `fixture` is `lite`.
 
 Use `Create a Core-onboarded user` to preview the Core fixture. Use `Create a user with CB+ membership` to preview Core onboarding and standalone CB+ enrollment.
 
