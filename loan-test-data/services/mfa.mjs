@@ -15,11 +15,10 @@ export async function startQaPhoneSession(state, { call, fixtures }) {
   state.mfaSessionId = required(result?.mfaSessionId, 'QA phone session ID');
 }
 
-export async function requestQaPhoneChallenge(state, { call, signal, pause }) {
+export async function requestQaPhoneChallenge(state, { call }) {
   const result = await call('mfa', 'POST', endpoints.challenge, {
     headers: { 'x-source': 'mobileapp' },
     body: { mfaSessionId: state.mfaSessionId, duration: 1000000, attempts: null, requestId: null },
   });
   state.mfaId = required(result?.mfaId, 'QA phone challenge ID');
-  await pause(500, undefined, { signal });
 }

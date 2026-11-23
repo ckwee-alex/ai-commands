@@ -1,24 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
-import { millisecondsPerDay, source } from '../constants.mjs';
-import { required, verify } from '../catalog-support.mjs';
+import { millisecondsPerDay, sandboxInstitutionProviderId as institutionProviderId, source } from '../constants.mjs';
+import { poll, required, verify } from '../catalog-support.mjs';
 
 const endpoints = {
   bankStatus: '/status',
-  initiateLink: '/linking/initiate',
+  initiateLink: '/v1/linking/initiate',
   injectTransaction: '/transaction/inject',
   plaidLoginSuccess: '/linking/plaid/login-success',
   sandboxPublicToken: '/plaid/publicToken/get',
 };
 
-const institutionProviderId = 8822;
-
 export async function initiateBankLink(state, { call }) {
   state.bvMainSession = randomUUID();
   state.bvSubSession = randomUUID();
-  await call('bv', 'GET', endpoints.initiateLink, {
-    query: {
-      userId: state.userId, source, institutionProviderId,
+  await call('bv', 'POST', endpoints.initiateLink, {
+    body: {
+      userId: state.userId, source, institutionProviderIds: [institutionProviderId],
       bvMainSession: state.bvMainSession, bvSubSession: state.bvSubSession,
     },
   });
@@ -43,18 +41,13 @@ export async function linkAchBank(state, { call }) {
 }
 
 export async function waitForLinkedBank(state, { call, signal, pause }) {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  await poll(async (pollSignal) => {
     const result = await call('bv', 'GET', endpoints.bankStatus, {
       query: { userId: state.userId, source, bankId: state.bankId },
+      signal: pollSignal,
     });
-    const bank = result?.banks?.find((candidate) => candidate.id === state.bankId);
-    if (bank?.status === 'COMPLETE') {
-      state.bankName = required(bank.institutionName, 'linked bank name');
-      return;
-    }
-    if (attempt < 39) await pause(3000, undefined, { signal });
-  }
-  verify(false, 'The linked bank did not reach COMPLETE.');
+    return result?.banks?.some((bank) => bank.id === state.bankId && bank.status === 'COMPLETE');
+  }, { signal, pause, attempts: 15, interval: 2000, message: 'The linked bank did not reach COMPLETE.' });
 }
 
 export async function injectPaycheck(state, { call }) {

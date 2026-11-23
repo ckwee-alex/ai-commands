@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 
-import { dateOfBirth } from '../constants.mjs';
 import { required } from '../catalog-support.mjs';
 
 const endpoints = {
@@ -9,6 +8,7 @@ const endpoints = {
 };
 
 const signupPassword = 'Moneylion1!';
+const dateOfBirth = '02-28-1975';
 
 export async function authorizeSignup(state, { call, fixtures }) {
   state.sessionId = randomUUID();
@@ -21,7 +21,15 @@ export async function authorizeSignup(state, { call, fixtures }) {
   });
 }
 
-export async function createAccount(state, { call, fixtures }) {
+export async function createLiteAccount(state, { call, fixtures }) {
+  await signUp(state, call, fixtures);
+}
+
+export async function createCoreAccount(state, { call, fixtures }) {
+  await signUp(state, call, fixtures, { dob: dateOfBirth });
+}
+
+async function signUp(state, call, fixtures, extraFields = {}) {
   const email = 'lsrloan' + randomUUID().replaceAll('-', '') + '@' + fixtures.emailDomain;
   state.email = email;
   const result = await call('auth', 'POST', endpoints.signUp, {
@@ -31,8 +39,7 @@ export async function createAccount(state, { call, fixtures }) {
     },
     body: {
       email, password: signupPassword, confirmPassword: signupPassword, firstName: 'John', lastName: 'Smith',
-      brand: 'ml', source: 'karateTest', deviceId: 'karateTest', userAgent: 'karateTest',
-      requestId: randomUUID(), dob: dateOfBirth, employmentType: 'E', averageGrossMonthlyIncome: 3000,
+      ...extraFields,
     },
   });
   state.userId = required(result?.userId, 'user ID');

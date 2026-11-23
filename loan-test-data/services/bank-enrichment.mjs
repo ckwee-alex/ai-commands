@@ -11,10 +11,10 @@ export async function enrichBank(state, { call }) {
   });
 }
 
-export async function setTestIncome(state, { call, signal, pause }) {
+export async function setTestIncome(state, { call }) {
   const date = (days) => new Date(Date.now() + days * millisecondsPerDay).toISOString().slice(0, 10);
   await call('bve', 'POST', endpoints.mockPcd5, {
-    status: 204,
+    statuses: [204],
     body: {
       clientId: state.clientId,
       pcd5User: { pcd5SummaryList: [{
@@ -25,5 +25,4 @@ export async function setTestIncome(state, { call, signal, pause }) {
       }] },
     },
   });
-  await pause(5000, undefined, { signal });
 }

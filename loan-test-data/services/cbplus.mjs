@@ -56,7 +56,7 @@ export async function startApplication(state, { call }) {
 }
 
 export async function activateMembership(state, { call }) {
-  const result = await call('cbplus', 'POST', endpoints.ancillary(state.applicationId), {
+  const result = await call('cbplus', 'PUT', endpoints.ancillary(state.applicationId), {
     headers: { 'x-request-platform': 'ios', 'x-request-os': 'ios' },
     body: { appVersion, ipAddress: '192.168.1.1', documentId: state.walletDocumentId },
   });

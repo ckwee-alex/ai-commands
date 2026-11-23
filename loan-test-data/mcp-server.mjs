@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { catalog } from './catalog.mjs';
 import { loadModel } from './laya-model.mjs';
 import { connectStaging } from './staging.mjs';
-import { chooseAddress, chooseOperation, createLoanTestData } from './workflow.mjs';
+import { chooseFixture, chooseOperation, createLoanTestData } from './workflow.mjs';
 
 const localModel = {
   async systemOne(...args) {
@@ -17,7 +17,7 @@ export function createServer({ runWorkflow = createLoanTestData } = {}) {
   let executing = false;
 
   server.registerTool('create_loan_test_data', {
-    description: 'Preview or create a fresh CBL06 staging account with an active CB+ membership and no active loan. Supports the default California address and a Texas address. Set execute to true only when the user asks to create the account.',
+    description: 'Preview or create a fresh staging account. Supports MoneyLion Lite signup and Core onboarding with optional standalone CB+ membership. Core uses the California QA address. Set execute to true only when the user asks to create the account.',
     inputSchema: z.object({
       description: z.string().trim().min(1).max(500),
       execute: z.boolean().default(false),
@@ -31,7 +31,7 @@ export function createServer({ runWorkflow = createLoanTestData } = {}) {
     try {
       const result = await runWorkflow(input, {
         catalog,
-        classify: (description) => chooseAddress(description, localModel),
+        classify: (description) => chooseFixture(description, localModel),
         decide: (checkpoint) => chooseOperation(checkpoint, localModel),
         connect: connectStaging,
         signal,

@@ -1,58 +1,40 @@
-import { investmentAgreement } from '../constants.mjs';
-import { verify } from '../catalog-support.mjs';
-import { verifySignedDocuments } from './investment.mjs';
+import { appVersion } from '../constants.mjs';
+import { required, verify } from '../catalog-support.mjs';
 
 const endpoints = {
-  accountDetails: (userId) => `/v1/accounts/${encodeURIComponent(userId)}`,
-  accountEsign: (userId) => `/v1/account/esign/${encodeURIComponent(userId)}`,
-  createInvestmentAccount: '/v1/accounts/investment',
-  riskAnswers: '/v2/risk/answers',
-  riskQuestions: '/v2/risk/questions',
-  riskScore: '/v2/risk/score',
+  createInvestmentAccount: '/v2/account/investment',
+  riskQuestionnaire: '/v3/risk/questionnaire',
+};
+const flow = 'SIMPLIFIED';
+const fixtureAnswers = {
+  timeHorizon: '3-5 years',
+  riskQ1: 'I can handle some ups and downs for better growth.',
+  riskQ2: 'I mostly want growth, with a little stability on the side.',
+  riskQ3: 'Do nothing and stay invested.',
+  employerIsBroker: false,
+  politicallyExposed: false,
+  irsNotified: false,
 };
 
-export async function readRiskQuestions(state, { call }) {
-  await call('plus', 'GET', endpoints.riskQuestions, { query: { accountType: 'INVESTMENT' } });
-}
-
-export async function submitRiskAnswers(state, { call }) {
-  await call('plus', 'PUT', endpoints.riskAnswers, {
-    body: {
-      userId: state.userId,
-      answers: {
-        timeHorizon: '5c1be9663857e5c1b7f2b19d', riskQ1: '5c1be9663857e5c1b7f2b1a3',
-        riskQ2: '5c1be9663857e5c1b7f2b1a9', riskQ3: '5c1be9663857e5c1b7f2b1ad',
-        employerIsBroker: 'false', politicallyExposed: 'false',
-      },
-    },
+export async function readRiskQuestionnaire(state, { call }) {
+  const result = await call('plus', 'GET', endpoints.riskQuestionnaire, {
+    query: { userId: state.userId, flow },
   });
-}
-
-export async function verifyRiskScore(state, { call }) {
-  const result = await call('plus', 'GET', endpoints.riskScore, { query: { userId: state.userId } });
-  verify(result?.exception === null && result.riskTolerance === 'MODERATE' &&
-    result.score >= 0.45 && result.score <= 0.61,
-    'The investment risk score did not match the fixture.');
-}
-
-export async function verifyInvestmentDocuments(state, { call }) {
-  const result = await call('plus', 'GET', endpoints.accountEsign(state.userId), { query: { source: 'karateTest' } });
-  verify(result?.subscriptionEsignDocuments?.some((doc) =>
-    doc.documentName === investmentAgreement && doc.esigned === true), 'The signed investment agreement is missing.');
-  await verifySignedDocuments(state, call);
+  const questionnaireId = required(result?.id, 'risk questionnaire ID');
+  const answers = Object.fromEntries(Object.entries(fixtureAnswers).map(([key, answer]) => {
+    const question = result.userRiskQuestions?.find((item) => item.key === key);
+    const questionId = required(question?.id, key + ' question ID');
+    const value = typeof answer === 'boolean' ? String(answer) :
+      required(question.options?.find((option) => option.text === answer)?.id, key + ' answer ID');
+    return [questionId, value];
+  }));
+  state.riskQuestionnaire = { questionnaireId, flow, answers };
 }
 
 export async function createInvestmentAccount(state, { call }) {
-  const result = await call('plus', 'POST', endpoints.createInvestmentAccount, { body: { userId: state.userId } });
-  verify(result?.status === 'PLUS_API_SUCCESS' && result.exception == null,
-    'Investment account creation failed.');
-}
-
-export async function verifyInvestmentAccount(state, { call }) {
-  const result = await call('plus', 'GET', endpoints.accountDetails(state.userId), {
-    query: { showClosedAccounts: false, realTimeBalance: true },
+  const result = await call('plus', 'POST', endpoints.createInvestmentAccount, {
+    headers: { 'x-source': 'mobileapi', 'x-app-version': appVersion },
+    body: { userId: state.userId, ...state.riskQuestionnaire },
   });
-  verify(result?.status === 'PLUS_API_SUCCESS' && result.exception == null &&
-    result.accounts?.some((account) => account.accountInternalType === 'INVESTMENT' && account.accountStatus === 'OPEN'),
-  'Investment account verification failed.');
+  verify(result?.status === 'OK', 'Investment account creation failed.');
 }

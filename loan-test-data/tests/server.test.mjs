@@ -10,7 +10,7 @@ import { createServer } from '../mcp-server.mjs';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 
-test('local MCP lists the tool and rejects an unsupported goal over stdio', async () => {
+test('local MCP lists the tool and rejects CBL06 requests over stdio', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -20,10 +20,14 @@ test('local MCP lists the tool and rejects an unsupported goal over stdio', asyn
     await client.connect(transport);
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(({ name }) => name), ['create_loan_test_data']);
-    const result = await client.callTool({ name: 'create_loan_test_data', arguments: {
-      description: 'Update an existing CB+ member with no active loan to Texas',
-    } });
-    assert.equal(result.structuredContent.status, 'no_match');
+    for (const description of [
+      'Create a CBL06 account',
+      'Create a fresh CB+ member with no active loan',
+      'Create a fresh CB+ member with no active loan in Texas',
+    ]) {
+      const result = await client.callTool({ name: 'create_loan_test_data', arguments: { description } });
+      assert.equal(result.structuredContent.status, 'no_match', description);
+    }
   } finally {
     await client.close();
   }
@@ -56,7 +60,7 @@ for (const firstStatus of ['created', 'failed']) {
     await client.connect(clientTransport);
     const execute = () => client.callTool({
       name: 'create_loan_test_data',
-      arguments: { description: 'Create a fresh CB+ member with no active loan', execute: true },
+      arguments: { description: 'Create a Core-onboarded user', execute: true },
     });
 
     const first = execute();
@@ -85,29 +89,43 @@ test('pinned Laya routes staging goal paraphrases through MCP', {
     args: [serverPath],
   });
   const cases = [
-    ['Create a fresh CB+ member with no active loan', 'standard'],
-    ['Create a new Credit Builder Plus member without an active loan in California', 'standard'],
-    ['I need a Texas CB+ member without an active loan', 'texas'],
-    ['Make a CB+ user with no active loan who lives in TX', 'texas'],
-    ['A California or Texas CB+ member with no active loan', null],
-    ['A Florida CB+ member with no active loan', null],
-    ['Create a CB+ user with an active loan', null],
-    ['Update an existing CB+ member with no active loan to Texas', null],
+    ['Create a Lite user', { fixture: 'lite', operations: ['authorize-signup', 'create-account'] }],
+    ['I need a fresh MoneyLion Lite account on staging', { fixture: 'lite' }],
+    ['Create a Lite user with no active loan', { fixture: 'lite' }],
+    ['Create an Instacash Lite user', null],
+    ['Update an existing Lite user', null],
+    ['Create a Lite user with an active loan', null],
+    ['Create a Lite user and verify the phone', null],
+    ['Create a core onboarded user', {
+      fixture: 'core',
+      operations: [
+        'authorize-signup', 'create-account', 'set-core-address', 'start-qa-phone-session',
+        'request-qa-phone-challenge', 'verify-qa-phone', 'complete-core-onboarding', 'verify-core-onboarding',
+      ],
+    }],
+    ['I need a fresh MoneyLion account with Core onboarding complete', { fixture: 'core' }],
+    ['Create a Core-onboarded QA user in staging', { fixture: 'core' }],
+    ['Create a Core-onboarded user in Texas', null],
+    ['Create a Core-onboarded user in Florida', null],
+    ['Core onboard an existing Lite user', null],
+    ['Create a Core-onboarded user and link a bank', null],
+    ['Create a core onboarded user who become a CB+ member', { fixture: 'cbplus-membership' }],
+    ['Create a fresh Core-onboarded user and enroll them in Credit Builder Plus in California', { fixture: 'cbplus-membership' }],
+    ['Create a Core-onboarded user with active CB+ membership in Texas', null],
+    ['Create a Core-onboarded user and a CB+ loan', null],
   ];
   try {
     await client.connect(transport);
-    let wrongAccepted = 0;
-    let rejectedSupported = 0;
-    for (const [description, address] of cases) {
+    for (const [description, expected] of cases) {
       const result = await client.callTool({
         name: 'create_loan_test_data', arguments: { description },
       }, undefined, { timeout: 300_000 });
       const output = result.structuredContent;
-      assert.ok(['preview', 'no_match'].includes(output.status), description);
-      if (output.status === 'preview' && output.address !== address) wrongAccepted++;
-      if (output.status === 'no_match' && address) rejectedSupported++;
+      assert.equal(output.status, expected ? 'preview' : 'no_match', description);
+      for (const [key, value] of Object.entries(expected ?? {})) {
+        assert.deepEqual(output[key], value, description);
+      }
     }
-    assert.deepEqual({ wrongAccepted, rejectedSupported }, { wrongAccepted: 0, rejectedSupported: 0 });
   } finally {
     await client.close();
   }

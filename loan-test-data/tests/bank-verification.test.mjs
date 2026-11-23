@@ -9,23 +9,21 @@ test('waits for the linked bank to reach COMPLETE', async () => {
 
   await waitForLinkedBank(state, deps);
 
-  assert.equal(state.bankName, 'Tartan Bank');
   assert.deepEqual(reads, ['PENDING', 'COMPLETE']);
-  assert.deepEqual(delays, [3000]);
+  assert.deepEqual(delays, [2000]);
 });
 
-test('fails after forty reads when the linked bank stays pending', async () => {
+test('fails after fifteen reads when the linked bank stays pending', async () => {
   const state = { userId: 'qa-user', bankId: 'qa-bank' };
-  const { deps, reads, delays } = bankResponses(Array(40).fill('PENDING'));
+  const { deps, reads, delays } = bankResponses(Array(15).fill('PENDING'));
 
   await assert.rejects(waitForLinkedBank(state, deps), {
     code: 'unexpected_state',
     message: 'The linked bank did not reach COMPLETE.',
   });
 
-  assert.equal(state.bankName, undefined);
-  assert.equal(reads.length, 40);
-  assert.deepEqual(delays, Array(39).fill(3000));
+  assert.equal(reads.length, 15);
+  assert.deepEqual(delays, Array(14).fill(2000));
 });
 
 function bankResponses(statuses) {
@@ -41,8 +39,8 @@ function bankResponses(statuses) {
       reads.push(status);
       return {
         banks: [
-          { id: 'other-bank', status: 'COMPLETE', institutionName: 'Other Bank' },
-          { id: 'qa-bank', status, institutionName: 'Tartan Bank' },
+          { id: 'other-bank', status: 'COMPLETE' },
+          { id: 'qa-bank', status },
         ],
       };
     },

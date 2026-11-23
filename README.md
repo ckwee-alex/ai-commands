@@ -26,11 +26,12 @@ ai-commands/
 │   ├── server.mjs                    MCP entry point
 │   ├── mcp-server.mjs                Registers the MCP tool and controls concurrent execution
 │   ├── workflow.mjs                  Selects and runs workflow operations
-│   ├── catalog.mjs                   Defines operation order, prerequisites, and address branches
+│   ├── catalog.mjs                   Defines operation order and prerequisites
 │   ├── catalog-support.mjs           Shared operation and response helpers
 │   ├── constants.mjs                 Constants shared by service modules
 │   ├── services/                     Service modules with local endpoint constants
 │   ├── staging.mjs                   Loads staging credentials and sends requests
+│   ├── staging-fixtures.json         Local staging fixtures (ignored by Git)
 │   ├── laya-model.mjs                Loads the pinned Laya model
 │   ├── diagrams/                     Editable OpenFlowKit document and SVG exports
 │   └── tests/                        Service, workflow, and MCP tests

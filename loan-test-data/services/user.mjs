@@ -1,12 +1,7 @@
-import { randomInt } from 'node:crypto';
-
-import { dateOfBirth } from '../constants.mjs';
 import { required, verify } from '../catalog-support.mjs';
 
 const endpoints = {
-  checkSsnEligibility: (userId) => `/api/users/${encodeURIComponent(userId)}/check-ssn-update-eligibility`,
   clientId: (userId) => `/api/users/${encodeURIComponent(userId)}/client-id`,
-  updateBirthDate: (userId) => `/api/users/${encodeURIComponent(userId)}/update-date-of-birth`,
   updatePhone: (userId) => `/api/users/${encodeURIComponent(userId)}/initiate-phone-number-update`,
   updateVerifiedAddress: (userId) => `/api/users/${encodeURIComponent(userId)}/update-verified-address`,
 };
@@ -16,34 +11,14 @@ export async function readClientId(state, { call }) {
   state.clientId = required(result?.clientId, 'client ID');
 }
 
-export async function setBirthDate(state, { call }) {
-  const result = await call('user', 'PUT', endpoints.updateBirthDate(state.userId), {
-    headers: { 'x-source': 'qds' }, body: { dateOfBirth },
-  });
-  verify(result?.code === '1', 'The date of birth update failed.');
-}
-
-export async function verifyQaPhone(state, { call, fixtures, signal, pause }) {
+export async function verifyQaPhone(state, { call, fixtures }) {
   const result = await call('user', 'POST', endpoints.updatePhone(state.userId), {
     body: {
       phoneNumber: fixtures.phone,
       mfaVerification: { mfaId: state.mfaId, mfaVerificationCode: fixtures.verificationCode, returnContact: true },
     },
   });
-  verify(result?.status === 'PASSED', 'The staging phone update did not pass verification.');
-  await pause(7000, undefined, { signal });
-}
-
-export async function checkTestSsn(state, { call }) {
-  const areaIndex = randomInt(1, 899);
-  const area = areaIndex >= 666 ? areaIndex + 1 : areaIndex;
-  const ssn = String(area).padStart(3, '0') +
-    String(randomInt(1, 100)).padStart(2, '0') + String(randomInt(1, 10000)).padStart(4, '0');
-  const result = await call('user', 'POST', endpoints.checkSsnEligibility(state.userId), {
-    headers: { 'x-source': 'mobileapi' }, body: { ssn },
-  });
-  verify(result?.status === 'PASSED' && result.code === '1', 'The staging identity value is not available.');
-  state.ssn = ssn;
+  verify(result?.code === '1', 'The staging phone number was not saved.');
 }
 
 export async function setTexasAddress(state, { call }) {
