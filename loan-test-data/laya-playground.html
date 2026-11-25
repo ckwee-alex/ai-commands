@@ -948,12 +948,10 @@ function renderRequests() {
   const query = $('search').value.trim().toLowerCase();
   const mode = $('mode').value;
   const status = $('status').value;
-  const rows = [...requestsById.values()].filter(({ trace, decision }) =>
-    (!mode || mode === trace.mode) && (!status || status === trace.status) &&
-    (!query || [trace.traceId, decision?.pick, trace.failureCategory,
-      ...trace.spans.flatMap(({ operation, choice }) => [operation, choice])]
-      .some((value) => typeof value === 'string' && value.toLowerCase().includes(query))));
-  renderMetrics(rows.map(({ trace }) => trace));
+  const rows = [...requestsById.values()].filter((request) =>
+    (!mode || mode === request.trace.mode) && (!status || status === request.trace.status) &&
+    matchesSearch(request, query));
+  renderMetrics(rows);
   $('empty').hidden = rows.length > 0;
   $('empty').textContent = requestsById.size
     ? 'No requests match these filters.' : 'No traces yet.';
@@ -963,6 +961,13 @@ function renderRequests() {
   if (focusedTrace) {
     $('requests').querySelector('[data-trace-id="' + CSS.escape(focusedTrace) + '"]')?.focus({ preventScroll: true });
   }
+}
+
+function matchesSearch({ trace, decision }, query) {
+  if (!query) return true;
+  const containsQuery = (value) => typeof value === 'string' && value.toLowerCase().includes(query);
+  return [trace.traceId, decision?.pick, trace.failureCategory].some(containsQuery) ||
+    trace.spans.some(({ operation, choice }) => containsQuery(operation) || containsQuery(choice));
 }
 
 function renderRequest({ trace, decision }) {
@@ -999,14 +1004,25 @@ function markSelectedRequest() {
 }
 
 function renderMetrics(rows) {
-  const durations = rows.map((trace) => trace.durationMs).filter(Number.isFinite).sort((a, b) => a - b);
-  const decisions = rows.flatMap((trace) => trace.spans).filter((span) => span.name === 'laya.decision');
-  const abstained = decisions.filter((span) => span.outcome === 'abstained').length;
-  const scored = decisions.filter((span) => ['accepted', 'abstained'].includes(span.outcome)).length;
+  const durations = [];
+  let failed = 0;
+  let accepted = 0;
+  let abstained = 0;
+  for (const { trace } of rows) {
+    if (Number.isFinite(trace.durationMs)) durations.push(trace.durationMs);
+    if (trace.status === 'failed') failed++;
+    for (const span of trace.spans) {
+      if (span.name !== 'laya.decision') continue;
+      if (span.outcome === 'abstained') abstained++;
+      else if (span.outcome === 'accepted') accepted++;
+    }
+  }
+  durations.sort((left, right) => left - right);
+  const scored = accepted + abstained;
   $('count').textContent = rows.length;
   $('p95').textContent = ms(durations[Math.ceil(durations.length * .95) - 1]);
   $('abstentions').textContent = percent(scored ? abstained / scored : undefined);
-  $('failed').textContent = rows.filter((trace) => trace.status === 'failed').length;
+  $('failed').textContent = failed;
 }
 
 async function openLog(event) {

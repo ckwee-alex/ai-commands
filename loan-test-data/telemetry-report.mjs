@@ -15,7 +15,7 @@ function record(groups, key, duration, outcome) {
 
 function summarize(groups, showAbstentions = false) {
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, group]) => {
-    const durations = group.durations.sort((a, b) => a - b);
+    const durations = new Float64Array(group.durations).sort();
     const outcomes = group.outcomes;
     const scored = (outcomes.accepted ?? 0) + (outcomes.abstained ?? 0);
     return [key, {
