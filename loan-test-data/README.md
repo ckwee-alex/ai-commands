@@ -221,7 +221,7 @@ Edit the diagrams in the [OpenFlowKit document](diagrams/loan-test-data.openflow
 
 ## Tests
 
-Run the offline tests from the repository root. The tests cover stdio negotiation, fixture previews, and failure handling. The account creation tests use synthetic HTTP responses.
+Run the offline tests from the repository root. The tests cover stdio negotiation, fixture previews, and failure handling. They also check cancellation during AWS setup and between operations. The account creation tests use synthetic HTTP responses.
 
 ```sh
 npm --prefix loan-test-data test

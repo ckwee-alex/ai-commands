@@ -43,8 +43,9 @@ test('the playground checks the page token for local previews and requests witho
     'http://127.0.0.2:8181',
     'https://[::1]:8181',
   ];
+  const tokenRequiredHeaders = [...previewOrigins.map((Origin) => ({ Origin })), { Origin: 'null' }, {}];
 
-  for (const headers of [...previewOrigins.map((Origin) => ({ Origin })), { Origin: 'null' }, {}]) {
+  for (const headers of tokenRequiredHeaders) {
     const decision = await decide({ ...headers, 'Content-Type': 'application/json; charset=utf-8', 'X-Playground-Token': token });
     assert.equal(decision.status, 200, headers.Origin);
     assert.equal((await decision.json()).pick, 'Texas');
@@ -54,9 +55,9 @@ test('the playground checks the page token for local previews and requests witho
   assert.equal(direct.status, 200);
   assert.equal((await direct.json()).pick, 'Texas');
 
-  for (const requestOrigin of [...previewOrigins, 'null']) {
-    const missingToken = await decide({ Origin: requestOrigin, 'Content-Type': 'application/json' });
-    assert.equal(missingToken.status, 403, requestOrigin);
+  for (const headers of tokenRequiredHeaders) {
+    const missingToken = await decide({ ...headers, 'Content-Type': 'application/json' });
+    assert.equal(missingToken.status, 403, headers.Origin ?? 'Missing Origin');
   }
 
   for (const requestOrigin of ['https://other.test', 'http://workspace.preview.localhost.example.test:8181']) {

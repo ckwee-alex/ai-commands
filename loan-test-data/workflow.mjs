@@ -31,46 +31,45 @@ export class OperationError extends Error {
 }
 
 export async function createLoanTestData(input, { catalog, classify, decide, connect, signal, trace }) {
-  let operation;
   const state = {};
   const completed = new Set();
+  let currentOperationId;
   try {
-    const selection = await classify(input.description);
-    if (productionTarget.test(input.description)) {
-      return rejectGoal(trace, 'This tool only creates staging accounts.');
-    }
-    if (!selection || !Object.hasOwn(catalog, selection.fixture) ||
-        requestsUnsupportedWork(input.description, selection.fixture)) {
-      return rejectGoal(trace, 'Describe a fresh Lite user or a fresh Core-onboarded user with optional standalone CB+ membership.');
+    const { description, execute } = input;
+    const selection = await classify(description);
+    const rejection = goalRejectionMessage(description, selection, catalog);
+    if (rejection) {
+      trace?.span('intent.validation')({ outcome: 'rejected', reason: 'unsupported_goal' });
+      return { status: 'no_match', message: rejection };
     }
     const { fixture } = selection;
     const { operations, terminalFact } = catalog[fixture];
 
     let connection;
-    if (input.execute) {
+    if (execute) {
       signal?.throwIfAborted();
-      connection = await connect(fixture);
+      connection = await connect(fixture, { signal });
     }
 
     while (!completed.has(terminalFact)) {
-      if (input.execute) signal?.throwIfAborted();
-      operation = undefined;
-      operation = await nextOperation(operations, input.description, completed, decide);
-      if (input.execute) await runOperation(operation, state, connection, signal, trace);
+      if (execute) signal?.throwIfAborted();
+      const operation = await nextOperation(operations, description, completed, decide);
+      if (execute) {
+        signal?.throwIfAborted();
+        currentOperationId = operation.id;
+        await runOperation(operation, state, connection, signal, trace);
+        currentOperationId = undefined;
+      }
       completed.add(operation.id);
     }
 
-    if (!input.execute) return { status: 'preview', fixture, operations: [...completed] };
-
-    const account = { status: 'created', fixture, email: state.email, userId: state.userId };
-    if (fixture === 'cbplus-membership') return { ...account, coreOnboarded: true, membership: 'active' };
-    if (fixture === 'core') return { ...account, coreOnboarded: true };
-    return account;
+    if (!execute) return { status: 'preview', fixture, operations: [...completed] };
+    return formatCreatedAccount(fixture, state);
   } catch (error) {
     const message = error instanceof OperationError ? error.message : 'The request could not be completed.';
     return {
       status: 'failed', message, code: failureCategory(error, signal),
-      ...(operation && { operation: operation.id }),
+      ...(currentOperationId !== undefined && { operation: currentOperationId }),
       ...(state.email && { email: state.email }),
       ...(state.userId && { userId: state.userId }),
       completed: [...completed],
@@ -78,9 +77,11 @@ export async function createLoanTestData(input, { catalog, classify, decide, con
   }
 }
 
-function rejectGoal(trace, message) {
-  trace?.span('intent.validation')({ outcome: 'rejected', reason: 'unsupported_goal' });
-  return { status: 'no_match', message };
+function goalRejectionMessage(description, selection, catalog) {
+  if (productionTarget.test(description)) return 'This tool only creates staging accounts.';
+  if (!selection || !Object.hasOwn(catalog, selection.fixture) || requestsUnsupportedWork(description, selection.fixture)) {
+    return 'Describe a fresh Lite user or a fresh Core-onboarded user with optional standalone CB+ membership.';
+  }
 }
 
 function requestsUnsupportedWork(description, fixture) {
@@ -88,6 +89,13 @@ function requestsUnsupportedWork(description, fixture) {
   if (fixture === 'cbplus-membership') return /\bloans?\b/i.test(description);
   return additionalAction.test(description) || additionalProduct.test(description) ||
     additionalVerification.test(description) || (fixture === 'lite' && liteVerification.test(description));
+}
+
+function formatCreatedAccount(fixture, { email, userId }) {
+  const account = { status: 'created', fixture, email, userId };
+  if (fixture === 'cbplus-membership') return { ...account, coreOnboarded: true, membership: 'active' };
+  if (fixture === 'core') return { ...account, coreOnboarded: true };
+  return account;
 }
 
 async function runOperation(operation, state, connection, signal, trace) {

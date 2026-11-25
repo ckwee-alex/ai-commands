@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
+import { stagingTransport } from '../staging.mjs';
+
 const exec = promisify(execFile);
 const secretRead = [
   'secretsmanager', 'get-secret-value', '--secret-id', 'staging-qa-ml-karateAPI-automated-test',
@@ -130,6 +132,44 @@ test('returns a generic credential error when role assumption fails', async (t) 
   ]);
 });
 
+test('rejects incomplete role credentials before the next secret read', async (t) => {
+  const { result, commands } = await runCredentialLoader(t, [
+    accessDenied, { body: { AccessKeyId: 'fixture-access-key' } },
+  ]);
+
+  assert.deepEqual(result, credentialError);
+  assert.deepEqual(commands, [
+    { args: [...profileArgs, ...secretRead] },
+    { args: [...profileArgs, ...assumeRole] },
+  ]);
+});
+
+test('cancels an in-flight AWS command without trying a fallback', async (t) => {
+  const { result, commands } = await runCredentialLoader(t, [
+    { ...accessDenied, waitForCancellation: true },
+  ], { AWS_STUB_CANCEL: '1' });
+
+  assert.deepEqual(result, { message: 'Cancel the staging setup.' });
+  assert.deepEqual(commands, [{ args: [...profileArgs, ...secretRead] }]);
+});
+
+test('rejects a missing endpoint path before sending a request', async () => {
+  const request = stagingTransport({}, () => assert.fail('Staging request sent'));
+  await assert.rejects(request('auth', 'POST', undefined), { code: 'invalid_endpoint' });
+});
+
+test('cancels the body of a rejected HTTP response', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({ cancel() { cancelled = true; } });
+  const request = stagingTransport({}, async () => new Response(body, { status: 503 }));
+
+  await assert.rejects(request('user', 'GET', '/api/users/fixture-user/client-id'), {
+    code: 'http_error',
+    message: 'user returned HTTP 503.',
+  });
+  assert.equal(cancelled, true);
+});
+
 async function runCredentialLoader(t, responses, environment = {}, fixtureJson) {
   const directory = await mkdtemp(join(tmpdir(), 'loan-test-data-aws-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -144,12 +184,20 @@ async function runCredentialLoader(t, responses, environment = {}, fixtureJson) 
   await writeFile(commandLog, '');
   await writeFile(join(directory, 'aws'), '#!/usr/bin/env node\n(' + awsStub.toString() + ')();\n', { mode: 0o700 });
   const child = `
+    import { watch } from 'node:fs';
     import { connectStaging } from './server/staging.mjs';
+
+    const controller = new AbortController();
+    const watcher = process.env.AWS_STUB_CANCEL === '1'
+      ? watch(process.env.AWS_STUB_LOG, () => controller.abort(new Error('Cancel the staging setup.')))
+      : undefined;
     try {
-      const { fixtures } = await connectStaging(process.env.TEST_FIXTURE);
+      const { fixtures } = await connectStaging(process.env.TEST_FIXTURE, { signal: controller.signal });
       console.log(JSON.stringify({ fixtures }));
     } catch (error) {
       console.log(JSON.stringify({ code: error.code, message: error.message }));
+    } finally {
+      watcher?.close();
     }
   `;
   const { stdout, stderr } = await exec(process.execPath, ['--input-type=module', '-e', child], {
@@ -193,5 +241,10 @@ function awsStub() {
   } else {
     console.error(response?.stderr ?? 'Unexpected AWS CLI call');
     process.exitCode = 1;
+    if (response?.waitForCancellation) {
+      setTimeout(() => {
+        appendFileSync(log, JSON.stringify({ finished: true }) + '\n');
+      }, 3000);
+    }
   }
 }
