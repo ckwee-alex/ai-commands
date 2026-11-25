@@ -3,20 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { isIPv4 } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+
 import { loadModel, modelRevision } from './laya-model.mjs';
 import { createTrace, failureCategory } from './telemetry.mjs';
 
 const host = '127.0.0.1';
 const template = await readFile(new URL('./laya-playground.html', import.meta.url), 'utf8');
-
-function json(response, status, body) {
-  writeJsonHeaders(response, status);
-  response.end(JSON.stringify(body));
-}
-
-function writeJsonHeaders(response, status) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-}
 
 export function createPlaygroundServer({ load = loadModel } = {}) {
   const token = randomBytes(32).toString('hex');
@@ -27,15 +19,8 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
   let running = false;
   let loaded = false;
 
-  function keepTrace(trace) {
-    traces.unshift(trace);
-    if (traces.length > 50) traces.pop();
-    idleTelemetry = undefined;
-  }
-
-  return createServer(async (request, response) => {
+  return createServer((request, response) => {
     const authority = host + ':' + request.socket.localPort;
-    const origin = 'http://' + authority;
     if (request.headers.host !== authority) return json(response, 403, { error: 'Use the loopback address.' });
     if (request.method === 'GET' && request.url === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -48,11 +33,11 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
       return response.end(idleTelemetry);
     }
     if (request.method !== 'POST' || request.url !== '/decision') return json(response, 404, { error: 'Route unavailable.' });
-    const requestOrigin = request.headers.origin;
-    const acceptsPageToken = requestOrigin === undefined || requestOrigin === 'null' ||
-      isLoopbackOrigin(requestOrigin);
-    const pageTokenMatches = request.headers['x-playground-token'] === token;
-    if (requestOrigin !== origin && !(acceptsPageToken && pageTokenMatches)) {
+    return handleDecision(request, response, 'http://' + authority);
+  });
+
+  async function handleDecision(request, response, origin) {
+    if (!allowsDecisionOrigin(request.headers, origin, token)) {
       return json(response, 403, { error: 'Reload the playground at ' + origin + ' and try again.' });
     }
     const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
@@ -64,30 +49,9 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
     let trace;
     let finishStage;
     try {
-      const chunks = [];
-      let bodySize = 0;
-      for await (const chunk of request) {
-        bodySize += chunk.length;
-        if (bodySize > 4096) return json(response, 413, { error: 'The request is too large.' });
-        chunks.push(chunk);
-      }
-      let input;
-      try {
-        input = JSON.parse(Buffer.concat(chunks, bodySize).toString('utf8'));
-      } catch {
-        return json(response, 400, { error: 'Enter a valid request.' });
-      }
-      const { state, instructions, choices, threshold = 0.8 } = input ?? {};
-      if (typeof state !== 'string' || state.trim().length === 0 || state.length > 500 ||
-          typeof instructions !== 'string' || instructions.trim().length === 0 || instructions.length > 180 ||
-          !Array.isArray(choices) || choices.length < 2 || choices.length > 4 ||
-          choices.some((choice) => typeof choice !== 'string' || choice.trim().length === 0 || choice.length > 55) ||
-          new Set(choices).size !== choices.length) {
-        return json(response, 400, { error: 'Enter state, a question and two to four distinct choices.' });
-      }
-      if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
-        return json(response, 400, { error: 'Enter a threshold from 0 to 1.' });
-      }
+      const parsed = await readDecisionInput(request);
+      if (parsed.error) return json(response, parsed.status, { error: parsed.error });
+      const { state, instructions, choices, threshold } = parsed.input;
 
       trace = createTrace({ mode: 'inference', write: null });
       active = { traceId: trace.traceId, stage: 'load' };
@@ -135,7 +99,20 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
       active = null;
       running = false;
     }
-  });
+  }
+
+  function keepTrace(trace) {
+    traces.unshift(trace);
+    if (traces.length > 50) traces.pop();
+    idleTelemetry = undefined;
+  }
+}
+
+function allowsDecisionOrigin(headers, localOrigin, pageToken) {
+  const { origin, 'x-playground-token': requestToken } = headers;
+  if (origin === localOrigin) return true;
+  if (requestToken !== pageToken) return false;
+  return origin === undefined || origin === 'null' || isLoopbackOrigin(origin);
 }
 
 function isLoopbackOrigin(origin) {
@@ -145,6 +122,46 @@ function isLoopbackOrigin(origin) {
   const { hostname } = url;
   return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' ||
     (hostname.startsWith('127.') && isIPv4(hostname));
+}
+
+async function readDecisionInput(request) {
+  const chunks = [];
+  let bodySize = 0;
+  for await (const chunk of request) {
+    bodySize += chunk.length;
+    if (bodySize > 4096) return { status: 413, error: 'The request is too large.' };
+    chunks.push(chunk);
+  }
+  let input;
+  try {
+    input = JSON.parse(Buffer.concat(chunks, bodySize).toString('utf8'));
+  } catch {
+    return { status: 400, error: 'Enter a valid request.' };
+  }
+
+  const { state, instructions, choices, threshold = 0.8 } = input ?? {};
+  if (!hasText(state, 500) || !hasText(instructions, 180) ||
+      !Array.isArray(choices) || choices.length < 2 || choices.length > 4 ||
+      choices.some((choice) => !hasText(choice, 55)) || new Set(choices).size !== choices.length) {
+    return { status: 400, error: 'Enter state, a question and two to four distinct choices.' };
+  }
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+    return { status: 400, error: 'Enter a threshold from 0 to 1.' };
+  }
+  return { input: { state, instructions, choices, threshold } };
+}
+
+function hasText(value, maxLength) {
+  return typeof value === 'string' && value.length <= maxLength && value.trim().length > 0;
+}
+
+function json(response, status, body) {
+  writeJsonHeaders(response, status);
+  response.end(JSON.stringify(body));
+}
+
+function writeJsonHeaders(response, status) {
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

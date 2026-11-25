@@ -207,6 +207,64 @@ test('an already cancelled execution stops before connecting to staging', async 
   assert.deepEqual(requests, []);
 });
 
+test('passes cancellation to staging setup', async () => {
+  const controller = new AbortController();
+  const result = await createLoanTestData({ description: 'sample', execute: true }, {
+    catalog,
+    signal: controller.signal,
+    classify: async () => ({ fixture: 'lite' }),
+    async connect(fixture, { signal }) {
+      assert.equal(fixture, 'lite');
+      assert.equal(signal, controller.signal);
+      controller.abort();
+      signal.throwIfAborted();
+    },
+  });
+
+  assert.equal(result.code, 'cancelled');
+  assert.deepEqual(result.completed, []);
+});
+
+test('reports only the completed steps if cancellation occurs between operations', async () => {
+  const controller = new AbortController();
+  const { deps, requests } = fixturesFor('lite', {
+    onRequest(path) {
+      if (path === '/api/authorize') controller.abort();
+    },
+  });
+  const result = await createLoanTestData({ description: 'sample', execute: true }, {
+    ...deps, signal: controller.signal,
+  });
+
+  assert.equal(result.code, 'cancelled');
+  assert.equal(result.operation, undefined);
+  assert.deepEqual(result.completed, ['authorize-signup']);
+  assert.deepEqual(requests.map(({ path }) => path), ['/api/authorize']);
+});
+
+test('does not start an operation if cancellation occurs at a checkpoint', async () => {
+  const controller = new AbortController();
+  const started = [];
+  const operations = ['route-a', 'route-b'].map((id) => ({
+    id, requires: [], run: async () => started.push(id),
+  }));
+  const result = await createLoanTestData({ description: 'sample', execute: true }, {
+    catalog: { lite: { operations, terminalFact: 'route-a' } },
+    signal: controller.signal,
+    classify: async () => ({ fixture: 'lite' }),
+    connect: async () => ({}),
+    async decide() {
+      controller.abort();
+      return 'route-a';
+    },
+  });
+
+  assert.equal(result.code, 'cancelled');
+  assert.equal(result.operation, undefined);
+  assert.deepEqual(result.completed, []);
+  assert.deepEqual(started, []);
+});
+
 for (const [label, reason, code] of [
   ['a text cancellation', 'Cancel membership setup', 'cancelled'],
   ['a cancellation with an Error', new Error('Cancel membership setup'), 'cancelled'],
