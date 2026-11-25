@@ -132,11 +132,14 @@ test('telemetry tracks the current stage and keeps a redacted result', async (t)
 
 test('telemetry records a model load failure and clears the active stage', async (t) => {
   const origin = await startPlayground(t, async () => { throw new Error('private model path'); });
+  const readTelemetry = async () => (await fetch(origin + '/telemetry')).json();
+  assert.deepEqual(await readTelemetry(), { active: null, traces: [] });
+
   const response = await submitDecision(origin);
   assert.equal(response.status, 500);
   const result = await response.json();
 
-  const { active, traces } = await (await fetch(origin + '/telemetry')).json();
+  const { active, traces } = await readTelemetry();
   assert.equal(active, null);
   assert.equal(traces.length, 1);
   assert.deepEqual(result.trace, traces[0]);
