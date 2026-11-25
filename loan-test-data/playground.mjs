@@ -10,14 +10,19 @@ const host = '127.0.0.1';
 const template = await readFile(new URL('./laya-playground.html', import.meta.url), 'utf8');
 
 function json(response, status, body) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  writeJsonHeaders(response, status);
   response.end(JSON.stringify(body));
+}
+
+function writeJsonHeaders(response, status) {
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
 }
 
 export function createPlaygroundServer({ load = loadModel } = {}) {
   const token = randomBytes(32).toString('hex');
   const page = template.replace('__PLAYGROUND_TOKEN__', token);
   const traces = [];
+  let idleTelemetry;
   let active = null;
   let running = false;
   let loaded = false;
@@ -25,6 +30,7 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
   function keepTrace(trace) {
     traces.unshift(trace);
     if (traces.length > 50) traces.pop();
+    idleTelemetry = undefined;
   }
 
   return createServer(async (request, response) => {
@@ -35,7 +41,12 @@ export function createPlaygroundServer({ load = loadModel } = {}) {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return response.end(page);
     }
-    if (request.method === 'GET' && request.url === '/telemetry') return json(response, 200, { active, traces });
+    if (request.method === 'GET' && request.url === '/telemetry') {
+      if (active) return json(response, 200, { active, traces });
+      writeJsonHeaders(response, 200);
+      idleTelemetry ??= JSON.stringify({ active: null, traces });
+      return response.end(idleTelemetry);
+    }
     if (request.method !== 'POST' || request.url !== '/decision') return json(response, 404, { error: 'Route unavailable.' });
     const requestOrigin = request.headers.origin;
     const acceptsPageToken = requestOrigin === undefined || requestOrigin === 'null' ||
