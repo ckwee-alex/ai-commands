@@ -36,6 +36,7 @@ ai-commands/
 │   ├── playground.mjs                Starts the local inference playground
 │   ├── laya-playground.html          Browser interface for the playground
 │   ├── adr/                          Architecture decisions for the server
+│   ├── diagrams/                     Editable OpenFlowKit document and SVG exports
 │   └── tests/                        Service, workflow, and MCP tests
 └── workflow/                         Plans, prompts, and reports
     ├── plan_workflow.py               Runs plan and write phases and starts Orca handoff

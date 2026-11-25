@@ -212,6 +212,13 @@ Lifecycle removed the V7 backend route on 2026-09-07 `4375577f`. The new IDV eva
 
 Subscription API signs IDV agreements through `POST /v1/onboard/esign/sign`. It also creates standalone CB+ memberships. Subscription Platform writes the `MEM01` plan and reads CB+ membership status.
 
+## Diagrams
+
+- See the MCP server, the playground, and their trace output in the [architecture diagram](diagrams/architecture.svg).
+- Follow an MCP call through fixture selection, preview or execution, and trace output in the [request sequence](diagrams/sequence.svg).
+
+Edit the diagrams in the [OpenFlowKit document](diagrams/loan-test-data.openflow.json).
+
 ## Tests
 
 Run the offline tests from the repository root. The tests cover stdio negotiation, fixture previews, and failure handling. The account creation tests use synthetic HTTP responses.
