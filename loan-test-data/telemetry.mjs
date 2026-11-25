@@ -22,7 +22,7 @@ export function failureCategory(error, signal) {
   return 'unexpected_error';
 }
 
-export function createTrace({ execute, write = (line) => process.stderr.write(line) }) {
+export function createTrace({ execute, mode = execute ? 'execute' : 'preview', write = (line) => process.stderr.write(line) }) {
   const traceId = randomUUID();
   const timestamp = new Date().toISOString();
   const start = performance.now();
@@ -35,18 +35,21 @@ export function createTrace({ execute, write = (line) => process.stderr.write(li
       const span = { name, ...fields, offsetMs: Math.round(began - start) };
       spans.push(span);
       return (result) => {
-        Object.assign(span, result, { durationMs: Math.round(performance.now() - began) });
+        const durationMs = Math.round(performance.now() - began);
+        Object.assign(span, result, { durationMs });
+        return durationMs;
       };
     },
     finish(status, category) {
       if (finished) return;
       finished = true;
-      write(JSON.stringify({
-        schemaVersion: 1, event: 'loan_test_data.trace', traceId, timestamp,
-        mode: execute ? 'execute' : 'preview', status,
+      const record = {
+        schemaVersion: 1, event: 'loan_test_data.trace', traceId, timestamp, mode, status,
         ...(category && { failureCategory: category }),
         durationMs: Math.round(performance.now() - start), spans,
-      }) + '\n');
+      };
+      write?.(JSON.stringify(record) + '\n');
+      return record;
     },
   };
 }

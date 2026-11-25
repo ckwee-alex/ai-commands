@@ -11,11 +11,20 @@
   --paper: #f2f1ea;
   --ink: #172d2a;
   --muted: #465b56;
-  --rule: #bbc8bd;
+  --rule: #c6d0c6;
+  --input-rule: #74877f;
   --panel: #fcfcf7;
   --green: #286b55;
   --pale: #e2ede2;
-  --warn: #924824;
+  --slate: #4d5858;
+  --slate-fill: #edf0ee;
+  --blue: #225b87;
+  --blue-fill: #e8f1f9;
+  --amber: #825000;
+  --amber-fill: #f7ebd4;
+  --red: #963540;
+  --red-fill: #f8e6e7;
+  --mono: ui-monospace, Menlo, monospace;
 }
 * {
   box-sizing: border-box;
@@ -24,277 +33,525 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.55 "Avenir Next","Trebuchet MS",sans-serif;
+  font: 15px/1.5 "Avenir Next", "Trebuchet MS", sans-serif;
 }
 main {
-  max-width: 1152px;
+  max-width: 1500px;
   margin: auto;
-  padding: clamp(22px,5vw,68px);
+  padding: 24px clamp(16px, 3.3vw, 50px) 48px;
 }
 header {
-  padding: 0 0 24px;
+  padding-bottom: 15px;
   border-bottom: 2px solid var(--ink);
 }
-h1,h2,h3,p,figure {
+h1, h2, h3, p, figure {
   margin: 0;
 }
-h1,h2 {
-  font-family: Georgia,serif;
+h1, h2 {
+  font-family: Georgia, serif;
   font-weight: normal;
+  line-height: 1.1;
+  letter-spacing: -.04em;
 }
 h1 {
-  font-size: clamp(39px,8vw,78px);
-  line-height: 1.02;
-  letter-spacing: -.055em;
+  font-size: clamp(34px, 4vw, 56px);
 }
 h2 {
-  font-size: 32px;
-  line-height: 1.15;
-  letter-spacing: -.035em;
+  font-size: 26px;
 }
 h3 {
-  font-size: 16px;
+  font-size: 14px;
 }
-header p {
-  margin-top: 10px;
+small, .muted, .help, figcaption {
   color: var(--muted);
 }
-code,output,.data,.tag {
-  font-family: ui-monospace,Menlo,monospace;
-}
-.tag {
-  font-size: 12px;
-  padding: 3px 8px;
-  background: var(--pale);
-  border: 1px solid var(--rule);
-  white-space: nowrap;
-}
-.mode {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 16px 0;
-  flex-wrap: wrap;
-}
-.flow {
-  display: grid;
-  grid-template-columns: repeat(3,1fr);
-  border: 1px solid var(--rule);
-  background: var(--panel);
-}
-.flow div {
-  min-width: 0;
-  padding: 12px 14px;
-}
-.flow div+div {
-  border-left: 1px solid var(--rule);
-}
-.flow span {
-  display: block;
-  color: var(--muted);
+.help, figcaption {
   font-size: 13px;
 }
-.workspace {
+code, output, .data {
+  font-family: var(--mono);
+}
+a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+.workspace, .inference {
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-  gap: 18px;
-  margin-top: 20px;
+  gap: 14px;
+  align-items: start;
+}
+.workspace {
+  margin-top: 18px;
+}
+@media (min-width: 760px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 1180px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1.1fr);
+  }
+  .inference {
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  }
 }
 .panel {
+  min-width: 0;
+  padding: clamp(14px, 1.7vw, 22px);
   background: var(--panel);
   border: 1px solid var(--rule);
-  padding: clamp(15px,2.3vw,24px);
-  min-width: 0;
+  border-radius: 6px;
 }
-.panel h2 {
+.panel-header, .row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.panel-header {
+  justify-content: space-between;
   margin-bottom: 14px;
 }
 .fields {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 label {
   display: block;
   font-size: 14px;
   font-weight: 650;
 }
-textarea,select,input:not([type=range]),button {
+label .help {
+  font-weight: 400;
+}
+textarea, select, input, button {
   font: inherit;
 }
-textarea,input:not([type=range]),select {
+textarea, input[type=search], select {
+  border: 1px solid var(--input-rule);
+  border-radius: 4px;
   background: white;
-  border: 1px solid var(--rule);
   color: var(--ink);
+  padding: 7px 9px;
+}
+.fields textarea, .fields select {
+  display: block;
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 3px;
+  margin-top: 4px;
+  font-weight: 400;
 }
 textarea {
   resize: vertical;
+  min-height: 58px;
   line-height: 1.4;
-  min-height: 64px;
-  font-weight: 400;
 }
 #choices {
-  min-height: 101px;
-}
-textarea[readonly],input[readonly] {
-  background: #f3f4ee;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.row>* {
-  min-width: 0;
-}
-.primary,.secondary {
-  cursor: pointer;
-  border-radius: 3px;
-  padding: 8px 14px;
-  font-weight: 650;
-}
-.primary {
-  background: var(--ink);
-  color: white;
-  border: 1px solid var(--ink);
-}
-.secondary {
-  background: transparent;
-  border: 1px solid var(--rule);
-  color: var(--ink);
-}
-button:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-.caption,.help,figcaption {
-  font-size: 13px;
-  color: var(--muted);
-}
-.decision {
-  padding: 10px 12px;
-  background: var(--pale);
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.decision[data-stop=true] {
-  color: var(--warn);
-  background: #f7e6d9;
-}
-.threshold {
-  margin: 14px 0;
+  min-height: 76px;
 }
 .threshold label {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
 }
 .threshold input {
+  display: block;
   width: 100%;
+  min-height: 25px;
+  margin: 3px 0 0;
   accent-color: var(--green);
+}
+.primary, .secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 7px 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--input-rule);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+.primary {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.primary:hover:not(:disabled) {
+  background: var(--green);
+  border-color: var(--green);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--pale);
+}
+button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+#run:disabled {
+  cursor: wait;
+}
+#activity {
+  color: var(--red);
+}
+#activity:not(:empty) {
+  margin-top: 6px;
+}
+.trace-jump {
+  display: none;
+}
+@media (max-width: 759px) {
+  .trace-jump {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .primary, .secondary, select, input[type=search] {
+    min-height: 44px;
+  }
+}
+.decision-result {
+  padding: 10px 12px;
+  color: var(--tone-ink);
+  background: var(--tone-fill);
+  border-left: 3px solid var(--tone-ink);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+#threshold-note {
+  margin-top: 6px;
 }
 .plot {
   display: grid;
-  grid-template-columns: minmax(92px,34%) minmax(0,1fr) 47px;
-  align-items: stretch;
-  gap: 9px;
-  margin-top: 17px;
+  grid-template-columns: minmax(82px, .9fr) minmax(0, 1.35fr) max-content;
+  grid-template-rows: repeat(var(--choice-count), minmax(34px, 1fr));
+  column-gap: 7px;
+  margin-top: 14px;
 }
-.plot-labels,.plot-values {
+.plot:has(.plot-graph[hidden]) {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.plot-labels, .plot-values {
+  grid-row: 1 / -1;
   display: grid;
+  grid-template-rows: subgrid;
   align-items: center;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 13px;
 }
+.plot-labels {
+  grid-column: 1;
+}
 .plot-values {
+  grid-column: -2 / -1;
   text-align: right;
+}
+.plot-graph {
+  grid-area: 1 / 2 / -1 / 3;
+  position: relative;
+  contain: size;
 }
 .plot canvas {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 90px;
 }
-.legend {
-  display: flex;
-  justify-content: space-between;
-  margin: 5px 56px 0 calc(max(92px, 34%) + 9px);
-  color: var(--muted);
-  font-size: 12px;
+.threshold-marker {
+  position: absolute;
+  inset-block: 0;
+  left: clamp(0px, calc(var(--threshold) - 2px), calc(100% - 4px));
+  width: 4px;
+  border-inline: 1px solid white;
+  background: var(--ink);
+  pointer-events: none;
+}
+.numbers, .metrics {
+  display: grid;
+  margin: 14px 0 0;
+  border-top: 1px solid var(--rule);
 }
 .numbers {
-  display: grid;
-  grid-template-columns: repeat(3,1fr);
-  margin: 18px 0 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.numbers div {
-  padding: 10px 5px;
+.numbers div, .metrics div {
   min-width: 0;
+  padding: 9px 8px 0 0;
 }
-.numbers dt {
+dt {
   color: var(--muted);
+  font-size: 13px;
+}
+dd {
+  margin: 0;
+  font: 16px/1.5 var(--mono);
+}
+#observability, #trace-history {
+  scroll-margin-top: 16px;
+}
+#observability .panel-header a {
+  font-size: 14px;
+}
+[data-tone=running] {
+  --tone-ink: var(--blue);
+  --tone-fill: var(--blue-fill);
+}
+[data-tone=accepted] {
+  --tone-ink: var(--green);
+  --tone-fill: var(--pale);
+}
+[data-tone=abstained] {
+  --tone-ink: var(--amber);
+  --tone-fill: var(--amber-fill);
+}
+[data-tone=failed] {
+  --tone-ink: var(--red);
+  --tone-fill: var(--red-fill);
+}
+.live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  color: var(--tone-ink, var(--slate));
+  background: var(--tone-fill, var(--slate-fill));
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live[data-tone=running] {
+  border-color: var(--tone-ink);
+}
+.run-stage {
+  display: none;
+}
+@media (max-width: 759px) {
+  .run-stage {
+    display: flex;
+    margin-top: 8px;
+  }
+}
+#trace-empty {
+  margin-top: 12px;
+}
+.trace-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.trace-id {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.trace-date {
   font-size: 12px;
 }
-.numbers dd {
-  margin: 0;
-  font: 17px ui-monospace,Menlo,monospace;
+.status {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  color: var(--tone-ink, var(--slate));
+  background: var(--tone-fill, var(--slate-fill));
+  white-space: nowrap;
+}
+.text-button {
+  padding: 3px 0;
+  color: var(--green);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.trace-section {
+  margin-top: 14px;
 }
 .timeline {
-  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(36px, .85fr) max-content;
+  column-gap: 8px;
+  margin-top: 4px;
 }
-.history {
+.span, .score {
+  display: grid;
+  align-items: center;
+  font-size: 13px;
+}
+.timeline > * {
+  grid-column: 1 / -1;
+}
+.span {
+  grid-template-columns: subgrid;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.span strong, .span small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.track, .score-track {
+  position: relative;
+  height: 8px;
+  background: var(--pale);
+  overflow: hidden;
+}
+.bar, .score-bar {
+  position: absolute;
+  height: 100%;
+  background: var(--green);
+}
+.bar {
+  min-width: 2px;
+  background: var(--tone-ink, var(--slate));
+}
+.trace-decision {
+  border-top: 1px solid var(--rule);
+  margin-top: 5px;
+  padding-top: 6px;
+}
+.trace-decision summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.trace-decision p {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.score {
+  margin-top: 5px;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(36px, 1.15fr) 6ch;
+}
+.score span {
+  overflow-wrap: anywhere;
+}
+.score small {
+  text-align: right;
+}
+.archive {
+  margin-top: 14px;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--rule);
+}
+.metrics dd {
+  font-size: 20px;
+}
+@media (max-width: 520px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.filters {
+  margin: 12px 0 8px;
+}
+.filters input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.log-picker {
+  position: relative;
+}
+.log-picker:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.table-scroll {
   overflow: auto;
-  margin-top: 10px;
+  max-height: 420px;
 }
 table {
   width: 100%;
+  min-width: 270px;
   text-align: left;
   border-collapse: collapse;
   font-size: 14px;
-  min-width: 510px;
 }
-td,th {
+td, th {
   padding: 7px 8px;
   border-bottom: 1px solid var(--rule);
 }
 th {
   color: var(--muted);
 }
-footer {
-  margin-top: 22px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
-  font-size: 14px;
+#trace-history th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.trace-link {
+  font: 13px var(--mono);
+}
+.history-request {
+  cursor: pointer;
+}
+.history-request:hover {
+  background: var(--paper);
+}
+.history-request:has([aria-pressed=true]) {
+  background: var(--slate-fill);
+}
+.history-request:has([aria-pressed=true]) > :first-child {
+  box-shadow: inset 3px 0 var(--green);
+}
+.request-meta {
+  display: block;
+  font-size: 12px;
+}
+.request-choice {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  td, th {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+}
+.nowrap {
+  white-space: nowrap;
+}
+.empty {
+  padding: 8px 0;
   color: var(--muted);
-}
-footer a {
-  color: var(--green);
-}
-[hidden] {
-  display: none!important;
-}
-@media(max-width:800px) {
-  .workspace {
-    grid-template-columns: 1fr;
-  }
-}
-@media(max-width:430px) {
-  .flow div {
-    padding: 8px;
-  }
-  .flow span {
-    font-size: 12px;
-  }
+  font-size: 13px;
 }
 </style>
 </head>
@@ -302,55 +559,109 @@ footer a {
 <main>
 <header>
 <h1>Laya playground</h1>
-<p>Run a Laya decision and inspect its scores.</p>
 </header>
-<section id="inference" aria-label="Inference">
-<div class="flow" aria-label="Decision process">
-<div><strong>State</strong><span>Describe the goal</span></div>
-<div><strong>Scores</strong><span>Rank the options</span></div>
-<div><strong>Threshold</strong><span>Accept or abstain</span></div>
-</div>
 <div class="workspace">
-<section class="panel">
-<h2>Inputs</h2>
+<section class="inference" id="inference" aria-label="Inference">
+<section class="panel" aria-labelledby="inputs-title">
+<div class="panel-header"><h2 id="inputs-title">Inputs</h2></div>
 <form class="fields" id="form">
 <label>Example<select id="example">
 <option value="texas">Texas address</option><option value="default">Default address</option><option value="unclear">Conflicting locations</option>
 </select></label>
 <label>State<textarea id="state" maxlength="500" required></textarea></label>
 <label>Question<textarea id="question" maxlength="180" required></textarea></label>
-<label>Choices <span class="caption">One per line, two to four</span><textarea id="choices" maxlength="230" required></textarea></label>
-<div class="row"><button type="submit" class="primary" id="run">Run decision</button><span id="activity" class="help" role="status"></span></div>
-</form>
-</section>
-<section class="panel">
-<h2>Decision</h2>
-<p class="decision" id="decision" aria-live="polite">Ready</p>
+<label>Choices <span class="help">Two to four, one per line</span><textarea id="choices" maxlength="230" required></textarea></label>
 <div class="threshold">
 <label for="threshold">Minimum confidence <output for="threshold" id="cutoff">80%</output></label>
 <input type="range" id="threshold" min="0" max="100" value="80">
 </div>
-<figure>
+<div>
+<div class="row">
+<button type="submit" class="primary" id="run">Run decision</button>
+<a class="trace-jump" href="#observability">View observability</a>
+</div>
+<p class="live run-stage" id="run-stage" aria-hidden="true" hidden></p>
+<p id="activity" class="help" role="status"></p>
+</div>
+</form>
+</section>
+<section class="panel" aria-labelledby="decision-title">
+<div class="panel-header"><h2 id="decision-title">Decision</h2><code id="decision-id" class="help" hidden></code></div>
+<p id="decision" class="muted" aria-live="polite">No decision yet.</p>
+<p id="threshold-note" class="help" hidden></p>
+<figure id="scores" hidden>
 <div class="plot">
 <div class="plot-labels" id="labels"></div>
-<canvas id="chart" aria-hidden="true"></canvas>
+<div class="plot-graph" id="plot-graph" aria-hidden="true">
+<canvas id="chart"></canvas><span class="threshold-marker"></span>
+</div>
 <div class="plot-values data" id="values"></div>
 </div>
-<div class="legend"><span>0%</span><span>100%</span></div>
 <figcaption id="caption">The vertical line marks the minimum confidence.</figcaption>
 </figure>
-<dl class="numbers"><div><dt>Model load</dt><dd id="load">—</dd></div><div><dt>Inference</dt><dd id="inference-time">—</dd></div><div><dt>Input tokens</dt><dd id="tokens">—</dd></div></dl>
+<dl class="numbers" id="timings" hidden>
+<div><dt>Model load</dt><dd id="load">—</dd></div>
+<div><dt>Inference</dt><dd id="inference-time">—</dd></div>
+<div><dt>Input tokens</dt><dd id="tokens">—</dd></div>
+</dl>
+</section>
+</section>
+<section class="panel" id="observability" aria-labelledby="observability-title">
+<div class="panel-header">
+<h2 id="observability-title" tabindex="-1">Observability</h2>
+<a href="#trace-history">History</a>
+</div>
+<p class="live" id="live-source" role="status">Connecting to the playground…</p>
+<p id="trace-empty" class="help">Run a decision to see its timeline and scores.</p>
+<div id="trace-details" hidden>
+<div class="trace-meta">
+<div class="row"><span id="trace-result" class="status"></span><span id="trace-mode" class="muted"></span></div>
+<button class="text-button" id="latest" type="button" hidden>Follow latest</button>
+</div>
+<code id="trace-id" class="trace-id muted"></code>
+<time id="trace-date" class="trace-date muted" hidden></time>
+<section class="trace-section" aria-labelledby="timeline-title">
+<h3 id="timeline-title">Timeline</h3>
+<div class="timeline" id="timeline"></div>
+</section>
+<section class="trace-section" aria-labelledby="decisions-title">
+<h3 id="decisions-title">Laya scores</h3>
+<div id="decisions"></div>
 </section>
 </div>
-<section class="panel timeline">
-<div class="row" style="justify-content:space-between"><h2>Run history</h2><button class="secondary" id="export" type="button">Export JSON</button></div>
-<p class="help">The trace includes scores, timings and the threshold at run time. The browser keeps the history in this tab.</p>
-<div class="history"><table><thead><tr><th scope="col">Run</th><th scope="col">Source</th><th scope="col">Top choice</th><th scope="col">Confidence</th><th scope="col">Result</th><th scope="col">Inference</th></tr></thead><tbody id="history"></tbody></table></div>
 </section>
+</div>
+<section class="panel archive" id="trace-history" aria-labelledby="trace-history-title">
+<div class="panel-header">
+<h2 id="trace-history-title">History</h2>
+<div class="row">
+<label class="secondary log-picker">Open stderr log<input class="file" id="file" type="file" accept=".log,.jsonl,.txt,.json"></label>
+<button class="secondary" id="export" type="button" disabled>Export this tab’s runs</button>
+</div>
+</div>
+<p class="help" id="log-source" role="status" hidden></p>
+<dl class="metrics">
+<div><dt>Requests</dt><dd id="count">—</dd></div>
+<div><dt>Request p95</dt><dd id="p95">—</dd></div>
+<div><dt>Laya abstention rate</dt><dd id="abstentions">—</dd></div>
+<div><dt>Failed requests</dt><dd id="failed">—</dd></div>
+</dl>
+<div class="row filters">
+<input type="search" id="search" placeholder="Trace ID, choice, or operation" aria-label="Filter by trace ID, choice, or operation">
+<select id="mode" aria-label="Request mode">
+<option value="">All modes</option><option value="inference">Inference</option><option value="preview">Preview</option><option value="execute">Execute</option>
+</select>
+<select id="status" aria-label="Request result">
+<option value="">All results</option><option value="accepted">Accepted</option><option value="abstained">Abstained</option><option value="preview">Preview</option><option value="created">Created</option><option value="no_match">No match</option><option value="failed">Failed</option>
+</select>
+</div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Trace requests">
+<table><thead><tr><th scope="col">Trace</th><th scope="col">Top choice</th><th scope="col">Result</th><th scope="col">Duration</th></tr></thead><tbody id="requests"></tbody></table>
+</div>
+<p id="empty" class="empty"></p>
 </section>
 </main>
-<script>
-'use strict';
+<script type="module">
 const $ = (id) => document.getElementById(id);
 const labels = ['Default or California', 'Texas', 'Other or conflicting'];
 const examples = {
@@ -359,13 +670,23 @@ const examples = {
   unclear: { state: 'Create a Core-onboarded user in California or Texas.' },
 };
 const question = 'Which address does the request specify? Choose the default if it specifies no location.';
-const history = [];
-let current;
+const plotGraph = $('plot-graph');
 const canvas = $('chart');
 const gl = canvas.getContext('webgl');
-const percent = (value) => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '—';
-const threshold = () => $('threshold').valueAsNumber / 100;
-const accepted = (trace, cut) => trace.confidence >= cut;
+const eventName = 'loan_test_data.trace';
+const tabRequests = new Map();
+let current;
+let submitting = false;
+let liveTraces = [];
+let importedTraces = [];
+let requestsById = new Map();
+let latestTrace;
+let activeTrace;
+let selectedTraceId;
+let displayedTrace;
+let loadVersion = 0;
+let telemetryRequest;
+let liveState = 'connecting';
 
 function populate() {
   $('state').value = examples[$('example').value].state;
@@ -373,7 +694,88 @@ function populate() {
   $('choices').value = labels.join('\n');
 }
 
-function draw() {
+async function runDecision(event) {
+  event.preventDefault();
+  if (submitting) return;
+  submitting = true;
+  selectedTraceId = undefined;
+  $('run').disabled = true;
+  $('run').textContent = 'Running…';
+  $('example').disabled = true;
+  $('activity').textContent = '';
+  renderInspector();
+
+  try {
+    const response = await fetch('/decision', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Playground-Token': document.querySelector('meta[name="playground-token"]').content,
+      },
+      body: JSON.stringify({ state: $('state').value, instructions: $('question').value, threshold: threshold(),
+        choices: $('choices').value.split('\n').map((choice) => choice.trim()).filter(Boolean) }),
+    });
+    const { trace, ...decision } = await response.json();
+    if (trace) {
+      tabRequests.set(trace.traceId, { trace, decision: response.ok ? decision : undefined });
+      if (activeTrace?.traceId === trace.traceId) activeTrace = undefined;
+      selectedTraceId ??= trace.traceId;
+      updateHistory();
+    }
+    if (!response.ok) throw new Error(decision.error);
+    renderResult(decision);
+  } catch (error) {
+    $('activity').textContent = error.message;
+  } finally {
+    submitting = false;
+    $('run').disabled = false;
+    $('run').textContent = 'Run decision';
+    $('example').disabled = false;
+    renderInspector();
+    await telemetryRequest;
+    await refreshLiveTraces();
+  }
+}
+
+function renderResult(decision) {
+  current = decision;
+  $('decision-id').textContent = decision.id.slice(0, 8);
+  $('decision-id').title = decision.id;
+  $('decision-id').hidden = false;
+  $('labels').replaceChildren(...decision.options.map(({ label }) => node('span', label)));
+  $('values').replaceChildren(...decision.options.map(({ value }) => node('span', percent(value))));
+  plotGraph.parentElement.style.setProperty('--choice-count', decision.options.length);
+  plotGraph.hidden = !gl;
+  $('caption').hidden = !gl;
+  $('scores').hidden = false;
+  $('timings').hidden = false;
+  $('load').textContent = ms(decision.loadMs);
+  $('inference-time').textContent = ms(decision.inferenceMs);
+  $('tokens').textContent = decision.inputTokens ?? '—';
+  $('export').disabled = false;
+  updateDecision();
+  drawScores();
+}
+
+function updateDecision() {
+  const cut = threshold();
+  $('cutoff').value = Math.round(cut * 100) + '%';
+  if (!current) return;
+  const pass = current.confidence >= cut;
+  const result = $('decision');
+  result.className = 'decision-result';
+  result.textContent = (pass ? 'Accepted · ' : 'Abstain · top choice ') + current.pick + ' · ' + percent(current.confidence);
+  result.dataset.tone = pass ? 'accepted' : 'abstained';
+  $('threshold-note').hidden = cut === current.threshold;
+  $('threshold-note').textContent = 'Run threshold was ' + percent(current.threshold) + '.';
+  plotGraph.style.setProperty('--threshold', (cut * 100) + '%');
+}
+
+function threshold() {
+  return $('threshold').valueAsNumber / 100;
+}
+
+function drawScores() {
   if (!gl || !current) return;
   const ratio = Math.min(devicePixelRatio || 1, 2);
   const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -395,84 +797,305 @@ function draw() {
     rect(0, y, width, rowHeight * .52, [0.88, 0.92, 0.88]);
     rect(0, y, width * value, rowHeight * .52, label === current.pick ? [0.16, 0.42, 0.33] : [0.51, 0.65, 0.58]);
   });
-  const marker = Math.min(width - 2, Math.round(width * threshold()));
-  rect(Math.max(0, marker), 0, 2, height, [0.58, 0.28, 0.14]);
 }
 
-function show() {
-  $('cutoff').value = Math.round(threshold() * 100) + '%';
-  if (!current) return;
-  const pass = accepted(current, threshold());
-  $('decision').textContent = (pass ? 'Accepted · ' : 'Abstain · top choice ') + current.pick + ' · ' + percent(current.confidence);
-  $('decision').dataset.stop = String(!pass);
-  draw();
-}
-
-function nodeWithText(tag, value) {
-  const node = document.createElement(tag);
-  node.textContent = value;
-  return node;
-}
-
-function render(trace) {
-  current = trace;
-  $('labels').replaceChildren(...trace.options.map(({ label }) => nodeWithText('span', label)));
-  $('values').replaceChildren(...trace.options.map(({ value }) => nodeWithText('span', percent(value))));
-  $('chart').style.height = trace.options.length * 34 + 'px';
-  $('caption').textContent = gl ? 'The vertical line marks the minimum confidence.' : 'WebGL is unavailable. Scores appear beside each choice.';
-  const duration = (value) => Number.isFinite(value) ? value + ' ms' : '—';
-  $('load').textContent = duration(trace.loadMs);
-  $('inference-time').textContent = duration(trace.inferenceMs);
-  $('tokens').textContent = trace.inputTokens ?? '—';
-  const row = document.createElement('tr');
-  const record = { ...trace, threshold: threshold(), result: accepted(trace, threshold()) ? 'accepted' : 'abstained' };
-  history.unshift(record);
-  $('export').disabled = false;
-  row.append(...[history.length, trace.cold ? 'Live · cold' : 'Live · warm',
-    trace.pick, percent(trace.confidence), record.result, duration(trace.inferenceMs)].map((value) => nodeWithText('td', value)));
-  $('history').prepend(row);
-  show();
-}
-
-$('form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  $('run').disabled = true;
-  $('example').disabled = true;
-  $('activity').textContent = 'Running local inference…';
-  try {
-    const response = await fetch('/decision', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Playground-Token': document.querySelector('meta[name="playground-token"]').content,
-      },
-      body: JSON.stringify({ state: $('state').value, instructions: $('question').value,
-        choices: $('choices').value.split('\n').map((choice) => choice.trim()).filter(Boolean) }),
-    });
-    const trace = await response.json();
-    if (!response.ok) throw new Error(trace.error);
-    render(trace);
-    $('activity').textContent = '';
-  } catch (error) {
-    $('activity').textContent = error.message;
-  } finally {
-    $('run').disabled = false;
-    $('example').disabled = false;
-  }
-});
-$('example').addEventListener('change', populate);
-$('threshold').addEventListener('input', show);
-$('export').addEventListener('click', () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
+function exportHistory() {
+  const decisions = [...tabRequests.values()].map(({ decision }) => decision).filter(Boolean).reverse();
+  const url = URL.createObjectURL(new Blob([JSON.stringify(decisions, null, 2)], { type: 'application/json' }));
+  const link = node('a');
   link.href = url;
   link.download = 'laya-traces.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function refreshLiveTraces() {
+  telemetryRequest ??= readTelemetry().finally(() => { telemetryRequest = undefined; });
+  return telemetryRequest;
+}
+
+async function readTelemetry() {
+  try {
+    const response = await fetch('/telemetry');
+    if (!response.ok) throw new Error();
+    const { active, traces } = await response.json();
+    activeTrace = tabRequests.has(active?.traceId) ? undefined : active;
+    liveState = 'ready';
+    if (traces[0]?.traceId !== liveTraces[0]?.traceId) {
+      liveTraces = traces;
+      updateHistory();
+    }
+  } catch {
+    activeTrace = undefined;
+    liveState = 'unavailable';
+  }
+  renderInspector();
+}
+
+function renderInspector() {
+  const status = $('live-source');
+  let message = 'Ready for inference';
+  let tone = 'ready';
+  if (activeTrace) {
+    message = (activeTrace.stage === 'load' ? 'Loading Laya' : 'Running inference') + ' · ' + activeTrace.traceId.slice(0, 8);
+    tone = 'running';
+  } else if (submitting) {
+    message = 'Starting inference…';
+    tone = 'running';
+  } else if (liveState === 'connecting') {
+    message = 'Connecting to the playground…';
+  } else if (liveState === 'unavailable') {
+    message = 'Live telemetry unavailable';
+    tone = 'failed';
+  }
+  if (status.textContent !== message) status.textContent = message;
+  status.dataset.tone = tone;
+
+  const busy = tone === 'running';
+  const runStage = $('run-stage');
+  runStage.hidden = !busy;
+  if (busy) {
+    runStage.textContent = message;
+    runStage.dataset.tone = tone;
+  }
+  const selected = requestsById.get(selectedTraceId)?.trace;
+  const trace = selected ?? (busy ? undefined : latestTrace);
+  $('latest').hidden = !selected || (!busy && selected === latestTrace);
+  $('trace-empty').hidden = Boolean(trace);
+  $('trace-empty').textContent = busy ? 'The timeline and scores appear when the run ends.' : 'Run a decision to see its timeline and scores.';
+  if (trace !== displayedTrace) {
+    displayedTrace = trace;
+    renderTrace(trace);
+    markSelectedRequest();
+  }
+}
+
+function renderTrace(trace) {
+  $('trace-details').hidden = !trace;
+  if (!trace) return;
+  $('trace-result').textContent = statusText(trace.status);
+  $('trace-result').dataset.tone = outcomeTone(trace.status);
+  $('trace-mode').textContent = [statusText(trace.mode), ms(trace.durationMs), trace.failureCategory].filter(Boolean).join(' · ');
+  $('trace-id').textContent = trace.traceId;
+  const date = new Date(typeof trace.timestamp === 'string' ? trace.timestamp : NaN);
+  $('trace-date').hidden = !Number.isFinite(date.getTime());
+  if (!$('trace-date').hidden) {
+    $('trace-date').dateTime = trace.timestamp;
+    $('trace-date').textContent = date.toLocaleString();
+  }
+  const extent = Math.max(1, trace.durationMs, ...trace.spans.map((span) => span.offsetMs + span.durationMs));
+  $('timeline').replaceChildren(...(trace.spans.length ? trace.spans.map((span) => renderSpan(span, extent)) :
+    [node('p', 'No spans recorded.', 'empty')]));
+  const decisions = trace.spans.filter((span) => span.name === 'laya.decision');
+  $('decisions').replaceChildren(...(decisions.length ? decisions.map(renderTraceDecision) :
+    [node('p', 'This request did not score options with Laya.', 'empty')]));
+}
+
+function renderSpan(span, extent) {
+  const row = node('div', undefined, 'span');
+  const label = node('div');
+  const load = span.name === 'laya.load';
+  const http = span.name === 'staging.http';
+  const name = http ? [span.method, span.service].filter(Boolean).join(' ') : span.operation ?? span.checkpoint ?? span.name;
+  label.append(node('strong', name), node('small', [http ? span.operation : undefined,
+    load ? (span.cold ? 'Cold' : 'Warm') : undefined, span.status ? 'HTTP ' + span.status : undefined,
+    span.failureCategory ?? span.reason ?? span.outcome].filter(Boolean).join(' · ')));
+  const track = node('div', undefined, 'track');
+  const bar = node('div', undefined, 'bar');
+  bar.dataset.tone = outcomeTone(span.outcome);
+  bar.style.left = Math.min(100 * span.offsetMs / extent, 99) + '%';
+  bar.style.width = (100 * span.durationMs / extent) + '%';
+  track.append(bar);
+  row.append(label, track, node('code', ms(span.durationMs), 'nowrap'));
+  return row;
+}
+
+function renderTraceDecision(span) {
+  const block = node('details', undefined, 'trace-decision');
+  block.open = true;
+  block.append(node('summary', [span.checkpoint, span.outcome, span.choice, percent(span.confidence)].filter(Boolean).join(' · ')));
+  block.append(node('p', [Number.isFinite(span.threshold) ? 'Threshold ' + percent(span.threshold) : undefined,
+    span.reason ?? span.failureCategory, Number.isFinite(span.inputTokens) ? span.inputTokens + ' tokens' : undefined].filter(Boolean).join(' · '), 'muted'));
+  for (const id of Array.isArray(span.optionIds) ? span.optionIds : Object.keys(span.scores ?? {})) {
+    const score = span.scores?.[id];
+    const row = node('div', undefined, 'score');
+    const track = node('div', undefined, 'score-track');
+    const fill = node('div', undefined, 'score-bar');
+    fill.style.width = Number.isFinite(score) && score > 0 ? Math.min(score * 100, 100) + '%' : '0';
+    track.append(fill);
+    if (Number.isFinite(span.threshold)) {
+      track.style.setProperty('--threshold', (span.threshold * 100) + '%');
+      track.append(node('span', undefined, 'threshold-marker'));
+    }
+    row.append(node('span', id, 'data'), track, node('small', percent(score), 'data'));
+    block.append(row);
+  }
+  if (span.modelRevision) block.append(node('p', 'Model ' + span.modelRevision, 'trace-id muted data'));
+  return block;
+}
+
+function updateHistory() {
+  const combined = new Map();
+  for (const trace of [...importedTraces, ...liveTraces]) combined.set(trace.traceId, { trace });
+  for (const [id, request] of tabRequests) combined.set(id, request);
+  const requests = [...combined.values()].sort((a, b) => newestFirst(a.trace, b.trace));
+  requestsById = new Map(requests.map((request) => [request.trace.traceId, request]));
+  latestTrace = requests.find(({ trace }) => trace.mode === 'inference')?.trace ?? requests[0]?.trace;
+  renderRequests();
+}
+
+function renderRequests() {
+  const query = $('search').value.trim().toLowerCase();
+  const mode = $('mode').value;
+  const status = $('status').value;
+  const rows = [...requestsById.values()].filter(({ trace, decision }) =>
+    (!mode || mode === trace.mode) && (!status || status === trace.status) &&
+    (!query || [trace.traceId, decision?.pick, trace.failureCategory,
+      ...trace.spans.flatMap(({ operation, choice }) => [operation, choice])]
+      .some((value) => typeof value === 'string' && value.toLowerCase().includes(query))));
+  renderMetrics(rows.map(({ trace }) => trace));
+  $('empty').hidden = rows.length > 0;
+  $('empty').textContent = requestsById.size
+    ? 'No requests match these filters.' : 'No traces yet.';
+  const focusedTrace = document.activeElement?.dataset.traceId;
+  $('requests').replaceChildren(...rows.map(renderRequest));
+  markSelectedRequest();
+  if (focusedTrace) {
+    $('requests').querySelector('[data-trace-id="' + CSS.escape(focusedTrace) + '"]')?.focus({ preventScroll: true });
+  }
+}
+
+function renderRequest({ trace, decision }) {
+  const row = node('tr', undefined, 'history-request');
+  const button = node('button', trace.traceId.slice(0, 8), 'text-button trace-link');
+  button.type = 'button';
+  button.title = trace.traceId;
+  button.dataset.traceId = trace.traceId;
+  button.setAttribute('aria-label', 'Inspect ' + trace.traceId);
+  button.setAttribute('aria-controls', 'trace-details');
+  row.addEventListener('click', () => {
+    selectedTraceId = trace.traceId;
+    renderInspector();
+    $('observability-title').focus({ preventScroll: true });
+    $('observability').scrollIntoView({ block: 'start' });
+  });
+  const id = node('td');
+  const mode = decision ? 'Inference · ' + (decision.cold ? 'cold' : 'warm') : statusText(trace.mode);
+  id.append(button, node('small', mode, 'request-meta'));
+  const choice = node('td', decision?.pick ?? '—', 'request-choice');
+  if (decision) choice.append(node('small', percent(decision.confidence), 'request-meta data'));
+  const state = node('td');
+  const result = node('span', statusText(trace.status), 'status');
+  result.dataset.tone = outcomeTone(trace.status);
+  state.append(result);
+  row.append(id, choice, state, node('td', ms(trace.durationMs), 'data nowrap'));
+  return row;
+}
+
+function markSelectedRequest() {
+  for (const button of $('requests').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.traceId === displayedTrace?.traceId));
+  }
+}
+
+function renderMetrics(rows) {
+  const durations = rows.map((trace) => trace.durationMs).filter(Number.isFinite).sort((a, b) => a - b);
+  const decisions = rows.flatMap((trace) => trace.spans).filter((span) => span.name === 'laya.decision');
+  const abstained = decisions.filter((span) => span.outcome === 'abstained').length;
+  const scored = decisions.filter((span) => ['accepted', 'abstained'].includes(span.outcome)).length;
+  $('count').textContent = rows.length;
+  $('p95').textContent = ms(durations[Math.ceil(durations.length * .95) - 1]);
+  $('abstentions').textContent = percent(scored ? abstained / scored : undefined);
+  $('failed').textContent = rows.filter((trace) => trace.status === 'failed').length;
+}
+
+async function openLog(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  const version = ++loadVersion;
+  $('log-source').hidden = false;
+  $('log-source').textContent = 'Reading log…';
+  try {
+    const text = await file.text();
+    if (version !== loadVersion) return;
+    const entries = new Map();
+    let skipped = 0;
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try {
+        const trace = JSON.parse(line);
+        if (trace?.event !== eventName || trace.schemaVersion !== 1 || typeof trace.traceId !== 'string' ||
+            !Array.isArray(trace.spans) || !Number.isFinite(trace.durationMs) ||
+            !['preview', 'execute'].includes(trace.mode) || !['preview', 'created', 'no_match', 'failed'].includes(trace.status)) {
+          skipped++;
+          continue;
+        }
+        trace.spans = trace.spans.filter((span) => span && typeof span.name === 'string' &&
+          Number.isFinite(span.offsetMs) && Number.isFinite(span.durationMs));
+        entries.set(trace.traceId, trace);
+      } catch {
+        skipped++;
+      }
+    }
+    importedTraces = [...entries.values()];
+    $('log-source').textContent = file.name + ' · ' + importedTraces.length + (importedTraces.length === 1 ? ' request' : ' requests') +
+      (skipped ? ' · ' + skipped + (skipped === 1 ? ' line skipped' : ' lines skipped') : '');
+    updateHistory();
+    renderInspector();
+  } catch {
+    if (version === loadVersion) $('log-source').textContent = 'The log could not be read.';
+  }
+}
+
+function newestFirst(a, b) {
+  return String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? ''));
+}
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function ms(value) {
+  return Number.isFinite(value) ? value.toLocaleString() + ' ms' : '—';
+}
+
+function percent(value) {
+  return Number.isFinite(value) ? (100 * value).toFixed(1) + '%' : '—';
+}
+
+function statusText(value) {
+  return value[0].toUpperCase() + value.slice(1).replaceAll('_', ' ');
+}
+
+function outcomeTone(outcome) {
+  if (outcome === 'failed') return 'failed';
+  if (['abstained', 'no_match', 'rejected'].includes(outcome)) return 'abstained';
+  if (['accepted', 'created', 'passed'].includes(outcome)) return 'accepted';
+  return 'ready';
+}
+
+$('form').addEventListener('submit', runDecision);
+$('example').addEventListener('change', populate);
+$('threshold').addEventListener('input', updateDecision);
+$('export').addEventListener('click', exportHistory);
+$('file').addEventListener('change', openLog);
+$('search').addEventListener('input', renderRequests);
+$('status').addEventListener('change', renderRequests);
+$('mode').addEventListener('change', renderRequests);
+$('latest').addEventListener('click', () => {
+  selectedTraceId = undefined;
+  $('observability-title').focus({ preventScroll: true });
+  renderInspector();
 });
-new ResizeObserver(draw).observe(canvas);
-$('export').disabled = true;
+if (gl) new ResizeObserver(drawScores).observe(canvas);
 populate();
+renderRequests();
+refreshLiveTraces();
+setInterval(refreshLiveTraces, 1000);
 </script>
 </body>
 </html>

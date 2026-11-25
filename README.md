@@ -22,7 +22,7 @@ ai-commands/
 │   ├── claude_runner.py              Reads options and starts a Claude Code session
 │   └── test_claude_runner.py         Tests the Claude Code runner
 ├── loan-docs/                        Loan Docs skill, journey pages, and images
-├── loan-test-data/                   Local MCP server for staging loan test data
+├── loan-test-data/                   Staging loan test data server and Laya playground
 │   ├── server.mjs                    MCP entry point
 │   ├── mcp-server.mjs                Registers the MCP tool and controls concurrent execution
 │   ├── workflow.mjs                  Selects and runs workflow operations
@@ -33,6 +33,8 @@ ai-commands/
 │   ├── staging.mjs                   Loads staging credentials and sends requests
 │   ├── staging-fixtures.json         Local staging fixtures (ignored by Git)
 │   ├── laya-model.mjs                Loads the pinned Laya model
+│   ├── playground.mjs                Starts the local inference playground
+│   ├── laya-playground.html          Browser interface for the playground
 │   ├── adr/                          Architecture decisions for the server
 │   └── tests/                        Service, workflow, and MCP tests
 └── workflow/                         Plans, prompts, and reports
@@ -55,6 +57,7 @@ To list, install, or open MoneyLion staging builds in Orca, use the [Android lau
 Find app controls and downstream calls in the [Credit Builder Loan entry-point map](loan-docs/mobile-loan-entry-points.md).
 Use the [Loan Docs skill](loan-docs/SKILL.md) to update the map or an endpoint page.
 Prepare a staging account from an MCP client. [Set up the loan test data server](loan-test-data/README.md#set-up-the-server)
+Run Laya decisions in a browser. [Open the Laya playground](loan-test-data/README.md#open-the-laya-playground)
 
 ## What Git tracks
 
