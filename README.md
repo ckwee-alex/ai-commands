@@ -53,7 +53,7 @@ When you run `claude-plan`, the shell wrapper starts the runner. The runner uses
 
 See the [Claude commands](claude-commands/README.md) for command options and the [workflow guide](workflow/README.md) for plan files and prompts.
 
-To list, install, or open MoneyLion staging builds in Orca, use the [Android launcher guide](android-staging/README.md).
+To open MoneyLion staging or start Android Emulator separately, use the [Android launcher guide](android-staging/README.md).
 
 Find app controls and downstream calls in the [Credit Builder Loan entry-point map](loan-docs/mobile-loan-entry-points.md).
 Use the [Loan Docs skill](loan-docs/SKILL.md) to update the map or an endpoint page.

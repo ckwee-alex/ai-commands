@@ -83,6 +83,14 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(entries[0][2], newest_apk)
         self.assertFalse((self.cache / "781").exists())
 
+    def test_newest_cached_apk_skips_invalid_apks_and_checks_the_minimum(self):
+        self._cache_apk(784, 10)
+        valid = self._cache_apk(785, 11)
+        self._cache_apk(786, 12).write_bytes(b"not an APK")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(apks.newest_cached_apk(self.sdk, 785), (785, valid))
+            self.assertIsNone(apks.newest_cached_apk(self.sdk, 786))
+
     def _cache_apk(self, number, artifact_id):
         apk = self.cache / str(number) / f"{artifact_id}-{apks.APK_NAME}"
         apk.parent.mkdir(exist_ok=True)

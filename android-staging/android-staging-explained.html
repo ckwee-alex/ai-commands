@@ -695,7 +695,7 @@ main.guide { padding: 0; max-width: none; }
     },
     {
       place: "Your Mac", title: "The launcher gets an APK",
-      detail: "The default command finds the highest recent staging debug build number on GitHub. The launcher checks the installed app and the Mac cache before it downloads a copy.",
+      detail: "The launcher compares GitHub downloads, cached APKs, and the installed app. The default command opens the highest available build number.",
       caption: "The launcher saves downloaded APK files in the Mac cache.",
       term: "Cache.", fact: "The launcher saves APKs in ~/Library/Caches/MoneyLion/android-staging/. It keeps the three highest cached build numbers."
     },
@@ -771,12 +771,12 @@ main.guide { padding: 0; max-width: none; }
     cached: {
       route: [["Build 784", "Selected for launch"], ["Mac cache", "Saved APK found"], ["Virtual phone", "Installs from cache"], ["MoneyLion", "Opens in Orca"]],
       result: "The saved APK still works",
-      detail: "The expired link affects new downloads. A valid cached APK can still install. Run with --build 784 to use the saved file."
+      detail: "If the link expires, the default command can install a valid cached APK for that build."
     },
     missing: {
-      route: [["Build 784", "Selected for launch"], ["Mac cache", "APK needed"], ["Download link", "Expired", "blocked"], ["Install", "Waiting for a fresh link", "waiting"]],
-      result: "The download stops",
-      detail: "If the APK is still stored, use the Regenerate OTA install link workflow with the original Test run. If the app is already on the virtual phone, open it with --installed."
+      route: [["Build 784", "Published on GitHub"], ["Mac cache", "APK needed"], ["Download link", "Expired", "blocked"], ["Other builds", "Check for an available build", "waiting"]],
+      result: "The launcher checks for an available build",
+      detail: "The launcher reports the original Test run. If an older build is available, the default command opens it. See the launcher guide for link renewal."
     },
     signing: {
       route: [["Build 780", "Installed · key A"], ["Build 784", "APK · key B"], ["Android", "Update blocked", "blocked"], ["Build 780", "App data stays on the phone"]],

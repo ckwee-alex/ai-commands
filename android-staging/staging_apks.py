@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
-from staging_builds import is_ota_url, published_build, refresh_link_help
+from staging_builds import is_ota_url, published_build
 from staging_common import PACKAGE, LauncherError, download, run
 
 
@@ -49,22 +49,10 @@ def _find_cached_build(build, sdk):
     return None
 
 
-def _usable_cached_apk(apk, build, sdk):
-    if apk.is_symlink() or not apk.is_file():
-        return False
-    try:
-        _verify_apk(apk, build, sdk)
-    except (BadZipFile, LauncherError, subprocess.CalledProcessError):
-        return False
-    print(f"Using the cached APK for build {build}.", flush=True)
-    return True
-
-
 def _download_apk(build, sdk):
-    if not build.has_live_link(datetime.now(timezone.utc)):
-        raise LauncherError(
-            f"Build {build.number} has no active download link. {refresh_link_help(build.original_run_id)}"
-        )
+    now = datetime.now(timezone.utc)
+    if not build.has_live_link(now):
+        raise LauncherError(build.unavailable_download_help(now))
 
     print(f"Downloading MoneyLion staging debug build {build.number}.", flush=True)
     cache_dir = APK_CACHE / str(build.number)
@@ -121,6 +109,15 @@ def cached_builds(sdk):
     return _cached_build_entries(sdk, _cached_build_dirs())
 
 
+def newest_cached_apk(sdk, minimum_build):
+    for build, _, apk in cached_builds(sdk):
+        if build < minimum_build:
+            break
+        if _usable_cached_apk(apk, build, sdk):
+            return build, apk
+    return None
+
+
 def _cached_build_entries(sdk, build_dirs, *, verified_apks=None):
     verified_apks = verified_apks or {}
     entries = [
@@ -159,6 +156,17 @@ def _cached_apks(folder):
         if match and not apk.is_symlink() and apk.is_file():
             entries.append((int(match[1]), apk))
     return sorted(entries, reverse=True)
+
+
+def _usable_cached_apk(apk, build, sdk):
+    if apk.is_symlink() or not apk.is_file():
+        return False
+    try:
+        _verify_apk(apk, build, sdk)
+    except (BadZipFile, LauncherError, subprocess.CalledProcessError):
+        return False
+    print(f"Using the cached APK for build {build}.", flush=True)
+    return True
 
 
 def _verify_apk(apk, build, sdk):

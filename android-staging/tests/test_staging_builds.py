@@ -39,6 +39,12 @@ class PublishedBuildTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertIsNone(self._read_build(**changes))
 
+    def test_an_unexpired_link_cannot_download_an_expired_apk(self):
+        build = self._read_build(artifact_expires_at="2026-11-21T00:00:00Z")
+        now = datetime(2026, 11, 21, 0, 30, tzinfo=timezone.utc)
+        self.assertTrue(build.apk_expired(now))
+        self.assertFalse(build.has_live_link(now))
+
     def test_rejects_a_different_run_id(self):
         with self.assertRaisesRegex(LauncherError, "do not match GitHub Actions run 1010"):
             self._read_build(run_id=1011)
@@ -52,6 +58,27 @@ class PublishedBuildTests(unittest.TestCase):
 
 
 class BuildSelectionTests(unittest.TestCase):
+    def test_finds_the_latest_debug_publish_without_link_details(self):
+        workflow_runs = [{"id": 1011, "run_number": 807}, {"id": 1010, "run_number": 806}]
+        debug = {"name": "Build Android debug staging app with Fastlane", "conclusion": "success"}
+        publish = {"name": "Publish OTA install link", "conclusion": "success"}
+        android = {"name": "Test Android / Build Android"}
+        replies = {
+            "actions/artifacts": [{"artifacts": []}],
+            f"actions/workflows/{builds.REFRESH_WORKFLOW}/runs": [{"workflow_runs": []}],
+            "actions/workflows/test.yml/runs": {"workflow_runs": workflow_runs},
+            "actions/runs/1011/jobs": [{"jobs": [{**android, "steps": [{**debug, "conclusion": "skipped"}, publish]}]}],
+            "actions/runs/1010/jobs": [{"jobs": [{**android, "steps": [debug, publish]}]}],
+        }
+        with (
+            patch.object(builds.shutil, "which", return_value="/usr/bin/gh"),
+            patch.object(builds, "_github_json", side_effect=lambda path, *args: replies[path]),
+        ):
+            published_builds = builds.published_builds()
+        self.assertEqual([build.number for build in published_builds], [806])
+        self.assertEqual(published_builds[0].original_run_id, 1010)
+        self.assertFalse(published_builds[0].has_live_link(datetime.now(timezone.utc)))
+
     def test_older_rerun_does_not_replace_the_highest_build(self):
         latest = published(784, 10, expired=True)
         older_rerun = published(780, 14)
@@ -59,6 +86,7 @@ class BuildSelectionTests(unittest.TestCase):
             patch.object(builds.shutil, "which", return_value="/usr/bin/gh"),
             patch.object(builds, "_original_builds", return_value=[older_rerun, latest]),
             patch.object(builds, "_regenerated_builds", return_value=[]),
+            patch.object(builds, "_latest_publish_run", return_value=None),
         ):
             self.assertEqual(builds.published_builds(), [latest, older_rerun])
 
@@ -69,6 +97,7 @@ class BuildSelectionTests(unittest.TestCase):
             patch.object(builds.shutil, "which", return_value="/usr/bin/gh"),
             patch.object(builds, "_original_builds", return_value=[expired]),
             patch.object(builds, "_regenerated_builds", return_value=[refreshed]),
+            patch.object(builds, "_latest_publish_run", return_value=None),
         ):
             self.assertEqual(builds.published_builds(), [refreshed])
 

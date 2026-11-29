@@ -14,6 +14,7 @@ from staging_common import PACKAGE, LauncherError, download, run
 
 
 DEFAULT_SDK = Path.home() / "Library/Android/sdk"
+BOOT_TIMEOUT = 180
 STAGING_ROUTE = "https://staging-mobile.moneylion.io"
 # Orca 1.4.264 uses this server to show the Android screen.
 SCRCPY_URL = "https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4"
@@ -32,6 +33,38 @@ def find_sdk():
         if (sdk / "platform-tools/adb").is_file() and (sdk / "emulator/emulator").is_file():
             return sdk
     raise LauncherError(f"Android SDK tools were not found. Check {DEFAULT_SDK} or ANDROID_HOME.")
+
+
+def start_sdk_emulator(sdk, avd):
+    adb = sdk / "platform-tools/adb"
+    serial = _sdk_emulator_serial(adb, avd)
+    with tempfile.TemporaryFile() as log:
+        process = None
+        if serial is None:
+            print(f"Starting {avd} in Android Emulator.", flush=True)
+            process = subprocess.Popen(
+                [sdk / "emulator/emulator", "-avd", avd], stdin=subprocess.DEVNULL,
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        else:
+            print(f"{avd} is already running on {serial}.", flush=True)
+
+        deadline = time.monotonic() + BOOT_TIMEOUT
+        while time.monotonic() < deadline:
+            if process is not None and process.poll() is not None:
+                log.seek(0)
+                errors = [line for line in log.read().decode(errors="replace").splitlines() if line.startswith("ERROR")]
+                detail = errors[-1] if errors else f"Exit code {process.returncode}."
+                raise LauncherError(f"The emulator process for {avd} exited. {detail}")
+            if serial is not None and _boot_completed(adb, serial):
+                return serial
+            time.sleep(1)
+            serial = _sdk_emulator_serial(adb, avd)
+    raise LauncherError(f"{avd} did not finish booting within {BOOT_TIMEOUT} seconds. Check Android Emulator.")
+
+
+def _sdk_emulator_serial(adb, avd):
+    return next((serial for serial, name in _sdk_emulators(adb) if name == avd), None)
 
 
 def attach_device(orca, workspace, avd, adb):
@@ -143,19 +176,18 @@ def installed_staging_debug_build(device):
     return int(version[1])
 
 
-def print_emulator_builds(orca, workspace, sdk):
-    devices = orca_emulator(orca, workspace, "devices", timeout=10)
+def print_emulator_builds(sdk):
+    adb = sdk / "platform-tools/adb"
     avds = set(run([sdk / "emulator/emulator", "-list-avds"], timeout=10).splitlines())
-    installed = {emulator["id"]: build for emulator, build in running_staging_emulators(
-        sdk / "platform-tools/adb", devices,
-    )}
-    running = list(_booted_android_emulators(devices))
+    running = list(_sdk_emulators(adb))
     if not avds and not running:
         print("  No Android emulators found.")
-    for emulator in running:
-        name, serial = emulator["name"], emulator["id"]
+    for serial, name in running:
         avds.discard(name)
-        build = installed.get(serial)
+        if not _boot_completed(adb, serial):
+            print(f"  {name} ({serial})  starting or offline")
+            continue
+        build = _read_installed_build(adb, serial, name)
         version = f", staging debug build {build}" if build is not None else ""
         print(f"  {name} ({serial})  running{version}")
     for avd in sorted(avds):
@@ -186,11 +218,7 @@ def running_staging_emulators(adb, devices, *, skip_serial=None):
         serial = emulator["id"]
         if serial == skip_serial:
             continue
-        try:
-            build = installed_staging_debug_build([adb, "-s", serial])
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            print(f"Could not check the staging build on {emulator['name']}.", file=sys.stderr)
-            continue
+        build = _read_installed_build(adb, serial, emulator["name"])
         if build is not None:
             yield emulator, build
 
@@ -215,3 +243,32 @@ def orca_emulator(orca, workspace, *args, timeout=60):
     if reply.returncode or not response.get("ok"):
         raise LauncherError(response.get("error", {}).get("message", "Orca could not complete the emulator command."))
     return response["result"]
+
+
+def _sdk_emulators(adb):
+    for line in run([adb, "devices"], timeout=10).splitlines():
+        match = re.match(r"^(emulator-\d+)\s", line)
+        if match is None:
+            continue
+        serial = match[1]
+        try:
+            identity = run([adb, "-s", serial, "emu", "avd", "name"], timeout=5).splitlines()
+        except subprocess.SubprocessError:
+            continue
+        if identity:
+            yield serial, identity[0]
+
+
+def _boot_completed(adb, serial):
+    try:
+        return run([adb, "-s", serial, "shell", "getprop", "sys.boot_completed"], timeout=5).strip() == "1"
+    except subprocess.SubprocessError:
+        return False
+
+
+def _read_installed_build(adb, serial, name):
+    try:
+        return installed_staging_debug_build([adb, "-s", serial])
+    except subprocess.SubprocessError:
+        print(f"Could not check the staging build on {name}.", file=sys.stderr)
+        return None

@@ -1,17 +1,17 @@
 # Run MoneyLion staging on Android
 
-Use `run-staging-android.py` to list, install, and open MoneyLion staging debug builds in Orca.
+Use `run-staging-android.py` to open MoneyLion staging debug builds in Orca or start Android Emulator separately.
 
 ## Set up
 
 - Use macOS and [Python 3.15](../README.md#setup).
-- Open the local `mobile-app` workspace in Orca.
+- To open MoneyLion, open the local `mobile-app` workspace in Orca.
 - Install `adb` and `emulator` in the Android SDK. Use an Android virtual device (AVD) that supports ARM64. The launcher checks `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `~/Library/Android/sdk` in that order.
 - To look up published builds, install GitHub CLI with access to Actions in `MoneyLion/mobile-app`. Run `gh auth status`. Use `gh auth login` and authorize single sign-on if required.
 
 ## Run the launcher
 
-From the repository root, run:
+Run the launcher from the repository root.
 
 ```sh
 ./android-staging/run-staging-android.py
@@ -19,16 +19,28 @@ From the repository root, run:
 
 | Option | Result |
 |---|---|
-| No option | Open the highest build number in the recent published build details for `master`. A renewed link keeps its original build number. |
+| No option | Check for updates and open MoneyLion. |
 | `--build NUMBER` | Open the specified build. |
 | `--installed` | Open the installed staging debug build without a GitHub lookup. |
-| `--list-builds` | List AVDs, cached APKs, and published builds with link expiry times in UTC. |
+| `--list-builds` | List AVDs, cached APKs, and published builds with their GitHub run links and download status. |
 
-Use `--workspace PATH` or `--avd NAME` to override the defaults, `~/Documents/Projects/mobile-app` and `MoneyLion_Staging`.
+The default command checks the selected AVD, the APK cache, and GitHub `master`. It opens the highest available build number. If a newer build has no download, the launcher prints its Test run URL and opens an available build. A renewed link keeps its original build number.
+
+Use `--avd NAME` to select an AVD. The default is `MoneyLion_Staging`. For Orca launches, use `--workspace PATH` to select a workspace. The default is `~/Documents/Projects/mobile-app`.
 
 To view the app, select **+ → Mobile Emulator** in Orca. If Orca asks for a device, select the AVD. Sign in with a staging test account.
 
-In default mode, the launcher stops other emulators that run the same or an older staging debug build after MoneyLion opens. Each emulator keeps its app data.
+After the latest published build opens in default mode, the launcher stops other emulators with the same or an older build. Each emulator keeps its app data.
+
+## Start Android Emulator separately
+
+Run this command from the repository root.
+
+```sh
+./android-staging/run-staging-android.py --emulator-only
+```
+
+The command starts the AVD in an Android Emulator window and waits for Android to boot. If the AVD is already running, the command reports its serial. If Orca started the AVD in the background, shut it down first to open a new Android Emulator window.
 
 ## APKs
 
@@ -49,8 +61,9 @@ To find the installed APK inside Android, replace `emulator-5554` with the seria
 
 | Symptom | Action |
 |---|---|
-| GitHub is unavailable or has no recent build details | Run `--list-builds` to see local results. Use `--installed` for an installed build or `--build NUMBER` for a cached APK. If GitHub is unavailable, check your connection and run `gh auth status`. |
-| OTA link expired or the download returned HTTP 403 | Check the link expiry with `--list-builds`. If the link expired and the APK is still stored, run the renewal workflow on `master` with the original **Test** run URL. When it finishes, retry with `--build NUMBER`. [Regenerate OTA install link](https://github.com/MoneyLion/mobile-app/actions/workflows/regenerate-ota-link.yml) |
+| `GitHub builds unavailable` | Check your connection and run `gh auth status`. Run `--list-builds` to see local builds. |
+| `OTA link details unavailable`, `link expired`, or HTTP 403 | Check the build status with `--list-builds`. If the APK is still stored, run the renewal workflow on `master` with the original **Test** run URL. Run the launcher again after the workflow completes. [Regenerate OTA install link](https://github.com/MoneyLion/mobile-app/actions/workflows/regenerate-ota-link.yml) |
+| `APK retention expired` | Use a new **Test** build. |
 | Orca cannot attach to the AVD | Check that Orca is open and the AVD exists. If Android is still starting, wait for it to boot and retry. [Orca Android guide](https://github.com/stablyai/orca/blob/main/skill-guides/orca-emulator-android.md) |
 | Orca reports a scrcpy certificate error | The launcher downloads the scrcpy 2.4 server, checks its SHA-256 hash, and retries the attach. [scrcpy 2.4 release](https://github.com/Genymobile/scrcpy/releases/tag/v2.4) |
 | A download fails with `curl exit 60` | Check that the company CA bundle exists at `/usr/local/gen-certs/gen-ca-bundle.crt`. The launcher retries certificate verification with that bundle when it is available. |
