@@ -2,11 +2,12 @@ import io
 import os
 import subprocess
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import staging_emulator as android
+from staging_common import LauncherError
 from .staging_test_support import emulator
 
 
@@ -46,6 +47,75 @@ class EmulatorTests(unittest.TestCase):
             self.assertTrue(android.stop_other_staging_emulators("orca", workspace, "adb", "emulator-5556", 784))
         orca.assert_called_with("orca", workspace, "shutdown", "--device", serial)
         adb.assert_called_once_with(["adb", "-s", serial, "wait-for-disconnect"], timeout=30)
+
+    def test_replacement_requires_a_saved_snapshot(self):
+        serial = "emulator-5554"
+        device = ["adb", "-s", serial]
+        avd = "MoneyLion_Staging"
+        for replies, message in (
+            (["KO: Snapshot save failed\n"], "could not save snapshot"),
+            (["OK\n", "No snapshots found.\nOK\n"], "did not list snapshot"),
+        ):
+            with (
+                self.subTest(replies=replies),
+                patch.object(android, "installed_staging_debug_build", return_value=807),
+                patch.object(android, "run", side_effect=[f"{avd}\nOK\n", *replies]) as adb,
+                redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaisesRegex(LauncherError, message):
+                    android.replace_apk(device, serial, Path("/test.apk"), 808, 807, avd=avd)
+            self.assertTrue(all(entry.args[0][3:5] == ["emu", "avd"] for entry in adb.call_args_list))
+
+    def test_failed_replacement_restores_the_previous_build(self):
+        serial = "emulator-5554"
+        device = ["adb", "-s", serial]
+        avd = "MoneyLion_Staging"
+        name = f"{avd}\nOK\n"
+        apk = Path("/test.apk")
+        install = [*device, "install", "-r", "-t", apk]
+        load = [*device, "emu", "avd", "snapshot", "load", android.ROLLBACK_SNAPSHOT]
+        error = subprocess.CalledProcessError(1, install, stderr="INSTALL_FAILED_INSUFFICIENT_STORAGE")
+        with (
+            patch.object(android, "installed_staging_debug_build", return_value=807) as check,
+            patch.object(android, "run", side_effect=[
+                name, "OK\n", f"-- {android.ROLLBACK_SNAPSHOT} 128M\nOK\n",
+                name, "Success\n", error, name, "OK\n", "", name,
+            ]) as adb,
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            with self.assertRaises(subprocess.CalledProcessError) as raised:
+                android.replace_apk(device, serial, apk, 808, 807, avd=avd)
+            self.assertIs(error, raised.exception)
+            self.assertEqual([entry.args[0] for entry in adb.call_args_list][-5:], [
+                install, [*device, "emu", "avd", "name"], load,
+                [*device, "wait-for-device"], [*device, "emu", "avd", "name"],
+            ])
+            self.assertEqual(check.call_count, 3)
+        self.assertIn(f"Restored build 807 on {avd}", errors.getvalue())
+
+    def test_cached_replacement_saves_the_selected_build_after_installing_it(self):
+        serial = "emulator-5554"
+        device = ["adb", "-s", serial]
+        avd = "MoneyLion_Staging"
+        name = f"{avd}\nOK\n"
+        snapshots = f"-- {android.ROLLBACK_SNAPSHOT} 128M\n"
+        apk = Path("/test.apk")
+        with (
+            patch.object(android, "installed_staging_debug_build", side_effect=[807, 807, 806, 806]),
+            patch.object(android, "run", side_effect=[
+                name, "OK\n", f"{snapshots}OK\n", name, "Success\n", "Success\n",
+                name, "OK\n", f"{snapshots}-- {android.CACHED_SNAPSHOT} 128M\nOK\n",
+            ]) as adb,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            android.replace_apk(device, serial, apk, 806, 807, avd=avd, save_cached=True)
+        self.assertEqual([entry.args[0] for entry in adb.call_args_list][-4:], [
+            [*device, "install", "-r", "-t", apk], [*device, "emu", "avd", "name"],
+            [*device, "emu", "avd", "snapshot", "save", android.CACHED_SNAPSHOT],
+            [*device, "emu", "avd", "snapshot", "list"],
+        ])
+        self.assertIn(f"Saved snapshot {android.CACHED_SNAPSHOT} for build 806 on {avd}", output.getvalue())
 
 
 if __name__ == "__main__":

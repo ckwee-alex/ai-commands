@@ -20,17 +20,27 @@ Run the launcher from the repository root.
 | Option | Result |
 |---|---|
 | No option | Check for updates and open MoneyLion. |
-| `--build NUMBER` | Open the specified build. |
+| `--build NUMBER` | Open the specified build. Save a snapshot if the launcher uses its cached APK. |
 | `--installed` | Open the installed staging debug build without a GitHub lookup. |
 | `--list-builds` | List AVDs, cached APKs, and published builds with their GitHub run links and download status. |
 
-The default command checks the selected AVD, the APK cache, and GitHub `master`. It opens the highest available build number. If a newer build has no download, the launcher prints its Test run URL and opens an available build. A renewed link keeps its original build number.
+The default command checks the latest published staging debug build on GitHub `master`. It checks the cache before it downloads the APK. If it cannot get the latest build, it uses the highest build number with a usable cached APK. If the cache has no usable APK, it opens the installed staging debug build if present. A renewed link keeps its original build number.
 
 Use `--avd NAME` to select an AVD. The default is `MoneyLion_Staging`. For Orca launches, use `--workspace PATH` to select a workspace. The default is `~/Documents/Projects/mobile-app`.
 
 To view the app, select **+ → Mobile Emulator** in Orca. If Orca asks for a device, select the AVD. Sign in with a staging test account.
 
 After the latest published build opens in default mode, the launcher stops other emulators with the same or an older build. Each emulator keeps its app data.
+
+### Use a cached build
+
+Run `--list-builds` to find the build numbers in the APK cache. To use build 807 from the cache, run this command.
+
+```sh
+./android-staging/run-staging-android.py --build 807
+```
+
+`--build` checks the cache for the requested build. If it needs to install the build and the cache has no usable APK, it downloads the APK. Whenever the launcher uses a cached APK, it saves `moneylion_staging_cached` after Android confirms the selected build.
 
 ## Start Android Emulator separately
 
@@ -67,7 +77,13 @@ To find the installed APK inside Android, replace `emulator-5554` with the seria
 | Orca cannot attach to the AVD | Check that Orca is open and the AVD exists. If Android is still starting, wait for it to boot and retry. [Orca Android guide](https://github.com/stablyai/orca/blob/main/skill-guides/orca-emulator-android.md) |
 | Orca reports a scrcpy certificate error | The launcher downloads the scrcpy 2.4 server, checks its SHA-256 hash, and retries the attach. [scrcpy 2.4 release](https://github.com/Genymobile/scrcpy/releases/tag/v2.4) |
 | A download fails with `curl exit 60` | Check that the company CA bundle exists at `/usr/local/gen-certs/gen-ca-bundle.crt`. The launcher retries certificate verification with that bundle when it is available. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` or `INSTALL_FAILED_VERSION_DOWNGRADE` | Follow the command the launcher prints to reopen the installed build or switch to an AVD that has the requested build. To keep local app data, install the requested build on a different AVD. To use the same AVD, uninstall MoneyLion in Android Settings and retry. Uninstalling clears that app's local data. [Android signing guide](https://developer.android.com/studio/publish/app-signing#considerations) |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | Follow the command the launcher prints to reopen the installed build or select an AVD with the requested build. To install an older build on the same AVD, uninstall MoneyLion in Android Settings and retry. Uninstalling clears MoneyLion's local app data. |
+
+### Switch builds on the same AVD
+
+To install a newer build or switch to a different cached build, the launcher verifies the APK with Android SDK Build-Tools. It saves the temporary `moneylion_staging_rollback` snapshot on the selected AVD. Then it uninstalls MoneyLion to clear its local app data and installs the selected APK. Sign in again after the clean install.
+
+After Android verifies the selected build, the launcher removes `moneylion_staging_rollback`. It also removes `moneylion_staging_cached` after it installs a download or opens the current published build without an APK. If it cannot save the rollback snapshot, it stops before uninstalling. If the replacement fails, it tries to restore the snapshot and checks the previous build. [Android snapshot guide](https://developer.android.com/studio/run/emulator-snapshots)
 
 ### MoneyLion cannot connect on the company network
 

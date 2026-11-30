@@ -28,8 +28,8 @@ class CacheTests(unittest.TestCase):
             patch.object(apks, "_download_apk") as download,
             redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(apks.apk_for_build(784, self.sdk, rerun), cached)
-            self.assertEqual(apks.apk_for_build(784, self.sdk), cached)
+            self.assertEqual(apks.apk_for_build(784, self.sdk, rerun), (cached, True))
+            self.assertEqual(apks.apk_for_build(784, self.sdk), (cached, True))
         lookup.assert_not_called()
         download.assert_not_called()
 
@@ -38,10 +38,10 @@ class CacheTests(unittest.TestCase):
         build = published(784, 14)
         error = subprocess.CalledProcessError(1, ["apksigner", "verify", cached])
         with (
-            patch.object(apks, "_verify_apk", side_effect=error) as verify,
+            patch.object(apks, "verify_apk", side_effect=error) as verify,
             patch.object(apks, "_download_apk") as download,
         ):
-            self.assertIs(apks.apk_for_build(784, self.sdk, build), download.return_value)
+            self.assertEqual(apks.apk_for_build(784, self.sdk, build), (download.return_value, False))
         verify.assert_called_once_with(cached, 784, self.sdk)
         download.assert_called_once_with(build, self.sdk)
 
@@ -51,17 +51,17 @@ class CacheTests(unittest.TestCase):
         build = published(784, 14, expired=True)
         error = subprocess.CalledProcessError(1, ["apksigner", "verify", rejected])
         with (
-            patch.object(apks, "_verify_apk", side_effect=[error, None, None]),
+            patch.object(apks, "verify_apk", side_effect=[error, None, None]),
             patch.object(apks, "_download_apk") as download,
             redirect_stdout(io.StringIO()),
         ):
             with apks.locked_launch(self.sdk) as verified_apks:
-                apk = apks.apk_for_build(build.number, self.sdk, build)
-                self.assertEqual(apk, verified)
+                apk, from_cache = apks.apk_for_build(build.number, self.sdk, build)
+                self.assertEqual((apk, from_cache), (verified, True))
                 verified_apks[apk] = build.number
 
             self.assertFalse(rejected.exists())
-            self.assertEqual(apks.apk_for_build(build.number, self.sdk, build), verified)
+            self.assertEqual(apks.apk_for_build(build.number, self.sdk, build), (verified, True))
         download.assert_not_called()
 
     def test_expired_link_reports_original_run_when_download_is_needed(self):
@@ -90,6 +90,11 @@ class CacheTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(apks.newest_cached_apk(self.sdk, 785), (785, valid))
             self.assertIsNone(apks.newest_cached_apk(self.sdk, 786))
+
+    def test_replacement_requires_signing_tools(self):
+        apk = self._cache_apk(808, 12)
+        with self.assertRaisesRegex(LauncherError, "Install Android SDK Build-Tools"):
+            apks.verify_apk(apk, 808, self.sdk, require_signature=True)
 
     def _cache_apk(self, number, artifact_id):
         apk = self.cache / str(number) / f"{artifact_id}-{apks.APK_NAME}"

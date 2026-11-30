@@ -466,7 +466,6 @@ main.guide { padding: 0; max-width: none; }
 .case-outcome h3 { font-size: 1.27rem; }
 .case-outcome p { font-size: .91rem; color: var(--muted); }
 .case-output { display: inline-block; margin-top: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: #f2f5ef !important; color: var(--green) !important; font-size: .79rem !important; }
-.case-output.error-code { color: #823a25 !important; border-color: #dec1b2; background: #f9eee7 !important; }
 .terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; margin: 0; border-top: 1px solid var(--line); }
 .terms > div { display: grid; grid-template-columns: minmax(95px, 1fr) minmax(0, 2.25fr); gap: 10px; border-bottom: 1px solid var(--line); padding: 12px 0; }
 .terms dt { font-weight: 680; font-size: .89rem; }
@@ -637,7 +636,7 @@ main.guide { padding: 0; max-width: none; }
           <button type="button" class="case-tab" data-case="first" aria-pressed="true">First install</button>
           <button type="button" class="case-tab" data-case="installed" aria-pressed="false">Already installed</button>
           <button type="button" class="case-tab" data-case="expired" aria-pressed="false">Link expired</button>
-          <button type="button" class="case-tab" data-case="signing" aria-pressed="false">Different signing key</button>
+          <button type="button" class="case-tab" data-case="update" aria-pressed="false">Clean update</button>
         </div>
         <div class="case-body">
           <label id="cache-control" class="cache-toggle" hidden><input type="checkbox" id="has-cache" checked> The APK is saved on this Mac</label>
@@ -695,7 +694,7 @@ main.guide { padding: 0; max-width: none; }
     },
     {
       place: "Your Mac", title: "The launcher gets an APK",
-      detail: "The launcher compares GitHub downloads, cached APKs, and the installed app. The default command opens the highest available build number.",
+      detail: "The default command checks the latest build on GitHub. If it cannot get that build, it uses the highest build number in the cache with a usable APK.",
       caption: "The launcher saves downloaded APK files in the Mac cache.",
       term: "Cache.", fact: "The launcher saves APKs in ~/Library/Caches/MoneyLion/android-staging/. It keeps the three highest cached build numbers."
     },
@@ -703,7 +702,7 @@ main.guide { padding: 0; max-width: none; }
       place: "MoneyLion_Staging", title: "Android installs the app on the virtual phone",
       detail: "The emulator starts MoneyLion_Staging. The launcher uses adb, an Android SDK tool, to pass the APK to Android. Orca shows the screen after the app opens.",
       caption: "Android keeps the installed app and its data on the virtual phone’s disk.",
-      term: "App data.", fact: "Compatible updates keep local app data, such as settings. Shutdown keeps the virtual phone’s disk."
+      term: "App data.", fact: "A clean install clears MoneyLion’s local app data. Sign in again after the replacement."
     },
     {
       place: "The staging service", title: "The app connects to the staging API",
@@ -769,20 +768,19 @@ main.guide { padding: 0; max-width: none; }
       message: "Using installed staging debug build 784 on emulator-5556."
     },
     cached: {
-      route: [["Build 784", "Selected for launch"], ["Mac cache", "Saved APK found"], ["Virtual phone", "Installs from cache"], ["MoneyLion", "Opens in Orca"]],
-      result: "The saved APK still works",
-      detail: "If the link expires, the default command can install a valid cached APK for that build."
+      route: [["Mac cache", "Selects build 784"], ["Virtual phone", "Installs build 784"], ["Snapshot", "Saves build 784"], ["MoneyLion", "Opens in Orca"]],
+      result: "Build 784 opens from the cache",
+      detail: "When the download fails, the launcher uses the highest usable cached build. It saves a snapshot after Android confirms the installed build."
     },
     missing: {
       route: [["Build 784", "Published on GitHub"], ["Mac cache", "APK needed"], ["Download link", "Expired", "blocked"], ["Other builds", "Check for an available build", "waiting"]],
       result: "The launcher checks for an available build",
-      detail: "The launcher reports the original Test run. If an older build is available, the default command opens it. See the launcher guide for link renewal."
+      detail: "The launcher reports the original Test run. If the cache is empty, it can open the staging debug app already on the virtual phone."
     },
-    signing: {
-      route: [["Build 780", "Installed · key A"], ["Build 784", "APK · key B"], ["Android", "Update blocked", "blocked"], ["Build 780", "App data stays on the phone"]],
-      result: "Android keeps build 780",
-      detail: "This happened because builds 780 and 784 had different signing keys. In this example, --installed opens build 780 again. To switch builds on the same virtual phone, uninstall MoneyLion first. That clears its local app data.",
-      message: "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+    update: {
+      route: [["Build 784", "Verified and cached"], ["Snapshot", "Temporarily saves build 780"], ["Virtual phone", "Replaces MoneyLion and clears its data"], ["Build 784", "Opens and the launcher removes its snapshots"]],
+      result: "Build 784 opens after a clean install",
+      detail: "The launcher saves a rollback snapshot before it removes the old app. After Android verifies the new build, the launcher removes its snapshots from the virtual phone."
     }
   };
   let situation = "first";
@@ -806,7 +804,6 @@ main.guide { padding: 0; max-width: none; }
     byId("case-detail").textContent = displayed.detail;
     const output = byId("case-output");
     output.textContent = displayed.message ?? "";
-    output.className = situation === "signing" ? "case-output error-code" : "case-output";
     output.hidden = !displayed.message;
     document.querySelectorAll("[data-case]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.case === situation)));
   };
