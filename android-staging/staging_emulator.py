@@ -14,6 +14,9 @@ from staging_common import PACKAGE, LauncherError, download, run
 
 
 DEFAULT_SDK = Path.home() / "Library/Android/sdk"
+BOOT_TIMEOUT = 180
+ROLLBACK_SNAPSHOT = "moneylion_staging_rollback"
+CACHED_SNAPSHOT = "moneylion_staging_cached"
 STAGING_ROUTE = "https://staging-mobile.moneylion.io"
 # Orca 1.4.264 uses this server to show the Android screen.
 SCRCPY_URL = "https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4"
@@ -34,6 +37,38 @@ def find_sdk():
     raise LauncherError(f"Android SDK tools were not found. Check {DEFAULT_SDK} or ANDROID_HOME.")
 
 
+def start_sdk_emulator(sdk, avd):
+    adb = sdk / "platform-tools/adb"
+    serial = _sdk_emulator_serial(adb, avd)
+    with tempfile.TemporaryFile() as log:
+        process = None
+        if serial is None:
+            print(f"Starting {avd} in Android Emulator.", flush=True)
+            process = subprocess.Popen(
+                [sdk / "emulator/emulator", "-avd", avd], stdin=subprocess.DEVNULL,
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        else:
+            print(f"{avd} is already running on {serial}.", flush=True)
+
+        deadline = time.monotonic() + BOOT_TIMEOUT
+        while time.monotonic() < deadline:
+            if process is not None and process.poll() is not None:
+                log.seek(0)
+                errors = [line for line in log.read().decode(errors="replace").splitlines() if line.startswith("ERROR")]
+                detail = errors[-1] if errors else f"Exit code {process.returncode}."
+                raise LauncherError(f"The emulator process for {avd} exited. {detail}")
+            if serial is not None and _boot_completed(adb, serial):
+                return serial
+            time.sleep(1)
+            serial = _sdk_emulator_serial(adb, avd)
+    raise LauncherError(f"{avd} did not finish booting within {BOOT_TIMEOUT} seconds. Check Android Emulator.")
+
+
+def _sdk_emulator_serial(adb, avd):
+    return next((serial for serial, name in _sdk_emulators(adb) if name == avd), None)
+
+
 def attach_device(orca, workspace, avd, adb):
     print(f"Starting or attaching to {avd} in Orca.", flush=True)
     try:
@@ -49,9 +84,7 @@ def attach_device(orca, workspace, avd, adb):
     serial = result.get("info", {}).get("deviceUdid", "")
     if not re.fullmatch(r"emulator-\d+", serial):
         raise LauncherError("Orca did not return an Android emulator serial.")
-    identity = run([adb, "-s", serial, "emu", "avd", "name"]).splitlines()
-    if not identity or identity[0] != avd:
-        raise LauncherError(f"The Android device does not match the requested AVD {avd}.")
+    _check_avd_identity([adb, "-s", serial], avd)
     if run([adb, "-s", serial, "shell", "getprop", "sys.boot_completed"]).strip() != "1":
         raise LauncherError(f"{avd} is still starting. Wait for Android to boot and try again.")
     return serial
@@ -88,6 +121,56 @@ def install_apk(device, serial, apk, build, installed):
         raise InstallConflict(f"Android cannot install build {build}{current}. {reason}") from error
     if installed_staging_debug_build(device) != build:
         raise LauncherError(f"Android did not report the expected staging debug build {build}.")
+
+
+def replace_apk(device, serial, apk, build, installed, *, avd, save_cached=False):
+    _check_installed_build(device, avd, installed)
+    print(f"Saving a rollback snapshot for build {installed} on {avd}.", flush=True)
+    _save_snapshot(device, ROLLBACK_SNAPSHOT)
+    _check_installed_build(device, avd, installed)
+
+    print(f"Removing build {installed} from {avd}. This clears MoneyLion's local app data.", flush=True)
+    try:
+        output = run([*device, "uninstall", PACKAGE], timeout=60)
+        if output.strip() != "Success":
+            raise LauncherError(f"Android did not confirm that it removed MoneyLion. {output.strip()}")
+        install_apk(device, serial, apk, build, None)
+        if save_cached:
+            save_cached_build_snapshot(device, avd, build)
+    except (LauncherError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
+        _restore_snapshot(device, avd, installed)
+        raise
+
+
+def _restore_snapshot(device, avd, installed):
+    try:
+        _check_avd_identity(device, avd)
+        _snapshot_command(device, "load", ROLLBACK_SNAPSHOT)
+        run([*device, "wait-for-device"], timeout=60)
+        _check_installed_build(device, avd, installed)
+    except (LauncherError, OSError, subprocess.SubprocessError) as error:
+        print(
+            f"Could not restore build {installed} on {avd}. Snapshot {ROLLBACK_SNAPSHOT} is available. {error}",
+            file=sys.stderr,
+        )
+    else:
+        print(f"Restored build {installed} on {avd} from snapshot {ROLLBACK_SNAPSHOT}.", file=sys.stderr)
+
+
+def save_cached_build_snapshot(device, avd, build):
+    _check_installed_build(device, avd, build)
+    _save_snapshot(device, CACHED_SNAPSHOT)
+    print(f"Saved snapshot {CACHED_SNAPSHOT} for build {build} on {avd}.", flush=True)
+
+
+def clear_launcher_snapshots(device, avd, *, keep_cached):
+    _check_avd_identity(device, avd)
+    snapshots = _snapshot_command(device, "list")
+    names = (ROLLBACK_SNAPSHOT,) if keep_cached else (ROLLBACK_SNAPSHOT, CACHED_SNAPSHOT)
+    for name in names:
+        if _has_snapshot(snapshots, name):
+            _snapshot_command(device, "delete", name)
+            print(f"Removed snapshot {name} from {avd}.", flush=True)
 
 
 def launch_installed(orca, workspace, device, serial):
@@ -143,19 +226,18 @@ def installed_staging_debug_build(device):
     return int(version[1])
 
 
-def print_emulator_builds(orca, workspace, sdk):
-    devices = orca_emulator(orca, workspace, "devices", timeout=10)
+def print_emulator_builds(sdk):
+    adb = sdk / "platform-tools/adb"
     avds = set(run([sdk / "emulator/emulator", "-list-avds"], timeout=10).splitlines())
-    installed = {emulator["id"]: build for emulator, build in running_staging_emulators(
-        sdk / "platform-tools/adb", devices,
-    )}
-    running = list(_booted_android_emulators(devices))
+    running = list(_sdk_emulators(adb))
     if not avds and not running:
         print("  No Android emulators found.")
-    for emulator in running:
-        name, serial = emulator["name"], emulator["id"]
+    for serial, name in running:
         avds.discard(name)
-        build = installed.get(serial)
+        if not _boot_completed(adb, serial):
+            print(f"  {name} ({serial})  starting or offline")
+            continue
+        build = _read_installed_build(adb, serial, name)
         version = f", staging debug build {build}" if build is not None else ""
         print(f"  {name} ({serial})  running{version}")
     for avd in sorted(avds):
@@ -186,11 +268,7 @@ def running_staging_emulators(adb, devices, *, skip_serial=None):
         serial = emulator["id"]
         if serial == skip_serial:
             continue
-        try:
-            build = installed_staging_debug_build([adb, "-s", serial])
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            print(f"Could not check the staging build on {emulator['name']}.", file=sys.stderr)
-            continue
+        build = _read_installed_build(adb, serial, emulator["name"])
         if build is not None:
             yield emulator, build
 
@@ -215,3 +293,62 @@ def orca_emulator(orca, workspace, *args, timeout=60):
     if reply.returncode or not response.get("ok"):
         raise LauncherError(response.get("error", {}).get("message", "Orca could not complete the emulator command."))
     return response["result"]
+
+
+def _sdk_emulators(adb):
+    for line in run([adb, "devices"], timeout=10).splitlines():
+        match = re.match(r"^(emulator-\d+)\s", line)
+        if match is None:
+            continue
+        serial = match[1]
+        try:
+            identity = run([adb, "-s", serial, "emu", "avd", "name"], timeout=5).splitlines()
+        except subprocess.SubprocessError:
+            continue
+        if identity:
+            yield serial, identity[0]
+
+
+def _boot_completed(adb, serial):
+    try:
+        return run([adb, "-s", serial, "shell", "getprop", "sys.boot_completed"], timeout=5).strip() == "1"
+    except subprocess.SubprocessError:
+        return False
+
+
+def _read_installed_build(adb, serial, name):
+    try:
+        return installed_staging_debug_build([adb, "-s", serial])
+    except subprocess.SubprocessError:
+        print(f"Could not check the staging build on {name}.", file=sys.stderr)
+        return None
+
+
+def _check_avd_identity(device, avd):
+    identity = run([*device, "emu", "avd", "name"]).splitlines()
+    if not identity or identity[0] != avd:
+        raise LauncherError(f"The Android device does not match the requested AVD {avd}.")
+
+
+def _check_installed_build(device, avd, installed):
+    _check_avd_identity(device, avd)
+    if installed_staging_debug_build(device) != installed:
+        raise LauncherError(f"Android did not report the expected staging debug build {installed} on {avd}.")
+
+
+def _save_snapshot(device, name):
+    _snapshot_command(device, "save", name)
+    if not _has_snapshot(_snapshot_command(device, "list"), name):
+        raise LauncherError(f"Android Emulator did not list snapshot {name}.")
+
+
+def _has_snapshot(listing, name):
+    return re.search(rf"^\s*\S+\s+{re.escape(name)}\s", listing, re.M) is not None
+
+
+def _snapshot_command(device, operation, *args):
+    output = run([*device, "emu", "avd", "snapshot", operation, *args], timeout=BOOT_TIMEOUT)
+    if output.strip().splitlines()[-1:] != ["OK"]:
+        target = f"snapshot {args[0]}" if args else "snapshots"
+        raise LauncherError(f"Android Emulator could not {operation} {target}. {output.strip()}")
+    return output

@@ -1733,10 +1733,10 @@
           },
           "size": {
             "width": 1822,
-            "height": 2759
+            "height": 4071
           },
           "content": {
-            "label": "Android staging launcher · Launch sequence"
+            "label": "Android staging launcher · Orca launch"
           },
           "appearance": {},
           "ports": [],
@@ -1744,9 +1744,9 @@
             "dsl": {
               "family": "sequence",
               "version": 1,
-              "source": "%% ofk 1\nsequence\ntitle: Android staging launcher · Launch sequence\nappearance: paper\n\nparticipant operator = QA engineer [person]\nparticipant launcher = Python launcher\nparticipant cache = Local APK cache\nparticipant actions = GitHub Actions\nparticipant ota = MoneyLion OTA\nparticipant orca = Orca\nparticipant android = Android SDK + AVD\n\nnote over operator, android : Prepare the launch\noperator -> launcher : Run with default mode, --build, or --installed\nlauncher -> android : List AVDs and check the requested name\nlauncher -> cache : Acquire the launch lock\nlauncher -> orca : List devices in the selected workspace\n\nnote over operator, android : Select the published build\nopt Default mode {\n  launcher -> actions : Read OTA metadata for master\n  actions --> launcher : Published builds and links\n  launcher -> launcher : Select the highest build number\n}\n\nnote over operator, android : Attach and check the installed build\nlauncher -> orca : Attach to the requested AVD\norca --> launcher : Return the emulator serial\nlauncher -> android : Check the AVD name, boot state, and installed build\nandroid --> launcher : Report the staging debug build, if installed\nopt Installed mode {\n  launcher -> launcher : Use the installed build or stop if missing\n}\n\nnote over operator, android : Get and install the APK\nopt Selected build is not installed {\n  launcher -> cache : Find and verify the cached APK for the selected build\n  cache --> launcher : Return an APK path or a cache miss\n  opt Cache miss {\n    opt Specific build mode {\n      launcher -> actions : Look up the requested build\n      actions --> launcher : Return its OTA metadata\n    }\n    launcher -> ota : Fetch the install page and download the APK\n    launcher -> launcher : Check the APK manifest and ARM64 libraries\n    launcher -> android : Check the build and signature if Build-Tools are available\n    launcher -> cache : Save the verified APK\n  }\n  launcher -> android : Install with adb install -r -t\n  android --> launcher : Report the installed build for comparison\n}\n\nnote over operator, android : Open MoneyLion\nlauncher -> android : Resolve the launch activity\nlauncher -> orca : Open MoneyLion on the attached emulator\nlauncher -> android : Check that MoneyLion or its sign-in tab is in front\n\nnote over operator, android : Clean up and report the result\nopt Default mode {\n  launcher -> orca : Stop other emulators with the same or an older staging build\n  launcher -> android : Wait for each stopped emulator to disconnect\n}\nlauncher -> cache : Prune the APK cache and release the lock\nlauncher --> operator : Report the open build",
-              "hash": "ihsp0m",
-              "title": "Android staging launcher · Launch sequence",
+              "source": "%% ofk 1\nsequence\ntitle: Android staging launcher · Orca launch\nappearance: paper\n\nparticipant operator = QA engineer [person]\nparticipant launcher = Python launcher\nparticipant cache = Local APK cache\nparticipant actions = GitHub Actions\nparticipant ota = MoneyLion OTA\nparticipant orca = Orca\nparticipant android = Android SDK + AVD\n\nnote over operator, android : Prepare the launch\noperator -> launcher : Run the staging launcher\nlauncher -> android : Check the requested AVD name\nlauncher -> cache : Acquire the launch lock\nlauncher -> orca : List devices in the selected workspace\nopt Default mode {\n  launcher -> actions : Find the latest published staging build\n  actions --> launcher : Return build numbers and download status\n}\n\nnote over operator, android : Check the installed build\nlauncher -> orca : Attach to the requested AVD\norca --> launcher : Return the emulator serial\nlauncher -> android : Check the AVD name, boot state, and installed build\nandroid --> launcher : Return the installed staging debug build if present\n\nnote over operator, android : Select a build and APK\nopt Default mode {\n  opt Latest link is active {\n    launcher -> cache : Check for a usable build newer than GitHub and Android\n    opt Latest published APK needed {\n      launcher -> cache : Check for the latest published build in the cache\n      opt Cache miss {\n        launcher -> ota : Fetch the install page and download the APK\n        launcher -> launcher : Verify the APK\n        launcher -> cache : Save the APK by build number\n      }\n    }\n  }\n  opt Latest build unavailable {\n    launcher --> operator : Report the download problem\n    launcher -> cache : Select the highest usable cached build\n    opt Cache has no usable APK {\n      launcher -> launcher : Use the installed build if present\n    }\n  }\n}\nopt \"--build NUMBER\" {\n  launcher -> cache : Find and verify the requested APK\n  opt APK needed and uncached {\n    launcher -> actions : Look up the requested build\n    launcher -> ota : Download the requested APK\n    launcher -> launcher : Verify the APK\n    launcher -> cache : Save the APK by build number\n  }\n}\nopt \"--installed\" {\n  launcher -> launcher : Use the installed build if present\n}\n\nnote over operator, android : Install the selected build\nopt Install required {\n  opt Clean replacement needed {\n    launcher -> android : Verify the APK and installed build\n    launcher -> android : Save and check a rollback snapshot\n    launcher -> android : Recheck the AVD and installed build\n    launcher -> android : Uninstall MoneyLion to clear its local data\n  }\n  launcher -> android : Install the selected APK\n  android --> launcher : Return the installed build for verification\n}\n\nnote over operator, android : Update emulator snapshots\nopt Cached build selected {\n  launcher -> android : Verify the installed build and save its snapshot\n}\nopt Clean replacement fails {\n  launcher -> android : Try to restore the rollback snapshot\n  launcher --> operator : Report the error and stop\n}\nopt Managed snapshot cleanup {\n  launcher -> android : Remove the temporary rollback snapshot\n  opt Published build selected {\n    launcher -> android : Remove the launcher cached snapshot\n  }\n}\n\nnote over operator, android : Open MoneyLion\nlauncher -> android : Resolve the launch activity\nlauncher -> orca : Open MoneyLion on the attached emulator\nlauncher -> android : Check that MoneyLion or its sign-in tab is in front\n\nnote over operator, android : Finish the launch\nopt Default latest with live link {\n  launcher -> orca : Stop other emulators with the same or an older staging build\n  launcher -> android : Wait for each stopped emulator to disconnect\n}\nlauncher -> cache : Prune the APK cache and release the lock\nlauncher --> operator : Report the open build\n",
+              "hash": "rjbrys",
+              "title": "Android staging launcher · Orca launch",
               "appearance": {
                 "palette": "paper"
               },
@@ -1764,7 +1764,7 @@
           "transform": {
             "translation": {
               "x": 16,
-              "y": 563
+              "y": 462
             },
             "rotationRadians": 0,
             "scale": {
@@ -1774,7 +1774,7 @@
           },
           "size": {
             "width": 1750,
-            "height": 230
+            "height": 150
           },
           "content": {
             "seqFragmentId": "opt-1",
@@ -1792,14 +1792,14 @@
           "metadata": {
             "dsl": {
               "id": "opt-1",
-              "line": 21,
+              "line": 19,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
               "seqFragmentParent": null,
               "seqFragmentStart": 4,
-              "seqFragmentEnd": 6,
-              "seqFragmentEndLine": 25,
+              "seqFragmentEnd": 5,
+              "seqFragmentEndLine": 22,
               "appearance": {
                 "palette": "paper"
               }
@@ -1816,7 +1816,7 @@
           "transform": {
             "translation": {
               "x": 16,
-              "y": 1107
+              "y": 1014
             },
             "rotationRadians": 0,
             "scale": {
@@ -1826,32 +1826,32 @@
           },
           "size": {
             "width": 1750,
-            "height": 96
+            "height": 784
           },
           "content": {
             "seqFragmentId": "opt-2",
             "label": "OPT",
-            "subLabel": "Installed mode",
+            "subLabel": "Default mode",
             "seqGuard": {
               "x": 134,
               "width": 232
             },
             "color": "amber",
-            "seqMessageOrder": 11
+            "seqMessageOrder": 10
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "opt-2",
-              "line": 32,
+              "line": 31,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
               "seqFragmentParent": null,
-              "seqFragmentStart": 11,
-              "seqFragmentEnd": 11,
-              "seqFragmentEndLine": 34,
+              "seqFragmentStart": 10,
+              "seqFragmentEnd": 17,
+              "seqFragmentEndLine": 50,
               "appearance": {
                 "palette": "paper"
               }
@@ -1868,7 +1868,7 @@
           "transform": {
             "translation": {
               "x": 16,
-              "y": 1275
+              "y": 1046
             },
             "rotationRadians": 0,
             "scale": {
@@ -1878,32 +1878,32 @@
           },
           "size": {
             "width": 1750,
-            "height": 749
+            "height": 470
           },
           "content": {
             "seqFragmentId": "opt-3",
             "label": "OPT",
-            "subLabel": "Selected build is not installed",
+            "subLabel": "Latest link is active",
             "seqGuard": {
               "x": 134,
               "width": 232
             },
             "color": "amber",
-            "seqMessageOrder": 12
+            "seqMessageOrder": 10
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "opt-3",
-              "line": 37,
+              "line": 32,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
-              "seqFragmentParent": null,
-              "seqFragmentStart": 12,
-              "seqFragmentEnd": 21,
-              "seqFragmentEndLine": 52,
+              "seqFragmentParent": "opt-2",
+              "seqFragmentStart": 10,
+              "seqFragmentEnd": 14,
+              "seqFragmentEndLine": 42,
               "appearance": {
                 "palette": "paper"
               }
@@ -1919,8 +1919,8 @@
           "zIndex": 0,
           "transform": {
             "translation": {
-              "x": 36,
-              "y": 1428
+              "x": 16,
+              "y": 1146
             },
             "rotationRadians": 0,
             "scale": {
@@ -1929,33 +1929,33 @@
             }
           },
           "size": {
-            "width": 1710,
-            "height": 470
+            "width": 1750,
+            "height": 350
           },
           "content": {
             "seqFragmentId": "opt-4",
             "label": "OPT",
-            "subLabel": "Cache miss",
+            "subLabel": "Latest published APK needed",
             "seqGuard": {
               "x": 134,
               "width": 232
             },
             "color": "amber",
-            "seqMessageOrder": 14
+            "seqMessageOrder": 11
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "opt-4",
-              "line": 40,
+              "line": 34,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
               "seqFragmentParent": "opt-3",
-              "seqFragmentStart": 14,
-              "seqFragmentEnd": 19,
-              "seqFragmentEndLine": 49,
+              "seqFragmentStart": 11,
+              "seqFragmentEnd": 14,
+              "seqFragmentEndLine": 41,
               "appearance": {
                 "palette": "paper"
               }
@@ -1971,8 +1971,8 @@
           "zIndex": 0,
           "transform": {
             "translation": {
-              "x": 56,
-              "y": 1460
+              "x": 16,
+              "y": 1246
             },
             "rotationRadians": 0,
             "scale": {
@@ -1981,33 +1981,33 @@
             }
           },
           "size": {
-            "width": 1670,
-            "height": 150
+            "width": 1750,
+            "height": 230
           },
           "content": {
             "seqFragmentId": "opt-5",
             "label": "OPT",
-            "subLabel": "Specific build mode",
+            "subLabel": "Cache miss",
             "seqGuard": {
               "x": 134,
               "width": 232
             },
             "color": "amber",
-            "seqMessageOrder": 14
+            "seqMessageOrder": 12
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "opt-5",
-              "line": 41,
+              "line": 36,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
               "seqFragmentParent": "opt-4",
-              "seqFragmentStart": 14,
-              "seqFragmentEnd": 15,
-              "seqFragmentEndLine": 44,
+              "seqFragmentStart": 12,
+              "seqFragmentEnd": 14,
+              "seqFragmentEndLine": 40,
               "appearance": {
                 "palette": "paper"
               }
@@ -2024,7 +2024,579 @@
           "transform": {
             "translation": {
               "x": 16,
-              "y": 2358
+              "y": 1524
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 254
+          },
+          "content": {
+            "seqFragmentId": "opt-6",
+            "label": "OPT",
+            "subLabel": "Latest build unavailable",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 15
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-6",
+              "line": 43,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-2",
+              "seqFragmentStart": 15,
+              "seqFragmentEnd": 17,
+              "seqFragmentEndLine": 49,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-7",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1662
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 96
+          },
+          "content": {
+            "seqFragmentId": "opt-7",
+            "label": "OPT",
+            "subLabel": "Cache has no usable APK",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 17
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-7",
+              "line": 46,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-6",
+              "seqFragmentStart": 17,
+              "seqFragmentEnd": 17,
+              "seqFragmentEndLine": 48,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-8",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1806
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 388
+          },
+          "content": {
+            "seqFragmentId": "opt-8",
+            "label": "OPT",
+            "subLabel": "--build NUMBER",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 18
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-8",
+              "line": 51,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 18,
+              "seqFragmentEnd": 22,
+              "seqFragmentEndLine": 59,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-9",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 1891
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 283
+          },
+          "content": {
+            "seqFragmentId": "opt-9",
+            "label": "OPT",
+            "subLabel": "APK needed and uncached",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 19
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-9",
+              "line": 53,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-8",
+              "seqFragmentStart": 19,
+              "seqFragmentEnd": 22,
+              "seqFragmentEndLine": 58,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-10",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2202
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 96
+          },
+          "content": {
+            "seqFragmentId": "opt-10",
+            "label": "OPT",
+            "subLabel": "--installed",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 23
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-10",
+              "line": 60,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 23,
+              "seqFragmentEnd": 23,
+              "seqFragmentEndLine": 62,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-11",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2370
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 414
+          },
+          "content": {
+            "seqFragmentId": "opt-11",
+            "label": "OPT",
+            "subLabel": "Install required",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 24
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-11",
+              "line": 65,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 24,
+              "seqFragmentEnd": 29,
+              "seqFragmentEndLine": 74,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-12",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2402
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 256
+          },
+          "content": {
+            "seqFragmentId": "opt-12",
+            "label": "OPT",
+            "subLabel": "Clean replacement needed",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 24
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-12",
+              "line": 66,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-11",
+              "seqFragmentStart": 24,
+              "seqFragmentEnd": 27,
+              "seqFragmentEndLine": 71,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-13",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2858
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 112
+          },
+          "content": {
+            "seqFragmentId": "opt-13",
+            "label": "OPT",
+            "subLabel": "Cached build selected",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 30
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-13",
+              "line": 77,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 30,
+              "seqFragmentEnd": 30,
+              "seqFragmentEndLine": 79,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-14",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 2978
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 150
+          },
+          "content": {
+            "seqFragmentId": "opt-14",
+            "label": "OPT",
+            "subLabel": "Clean replacement fails",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 31
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-14",
+              "line": 80,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 31,
+              "seqFragmentEnd": 32,
+              "seqFragmentEndLine": 83,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-15",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 3136
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 202
+          },
+          "content": {
+            "seqFragmentId": "opt-15",
+            "label": "OPT",
+            "subLabel": "Managed snapshot cleanup",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 33
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-15",
+              "line": 84,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": null,
+              "seqFragmentStart": 33,
+              "seqFragmentEnd": 34,
+              "seqFragmentEndLine": 89,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-16",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 3221
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 1750,
+            "height": 97
+          },
+          "content": {
+            "seqFragmentId": "opt-16",
+            "label": "OPT",
+            "subLabel": "Published build selected",
+            "seqGuard": {
+              "x": 134,
+              "width": 232
+            },
+            "color": "amber",
+            "seqMessageOrder": 34
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "opt-16",
+              "line": 86,
+              "seqBranch": true,
+              "seqFragmentType": "opt",
+              "seqFragmentBranch": 0,
+              "seqFragmentParent": "opt-15",
+              "seqFragmentStart": 34,
+              "seqFragmentEnd": 34,
+              "seqFragmentEndLine": 88,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "opt-17",
+          "kind": "annotation",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 0,
+          "transform": {
+            "translation": {
+              "x": 16,
+              "y": 3670
             },
             "rotationRadians": 0,
             "scale": {
@@ -2037,29 +2609,29 @@
             "height": 180
           },
           "content": {
-            "seqFragmentId": "opt-6",
+            "seqFragmentId": "opt-17",
             "label": "OPT",
-            "subLabel": "Default mode",
+            "subLabel": "Default latest with live link",
             "seqGuard": {
               "x": 134,
               "width": 232
             },
             "color": "amber",
-            "seqMessageOrder": 25
+            "seqMessageOrder": 38
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
-              "id": "opt-6",
-              "line": 60,
+              "id": "opt-17",
+              "line": 97,
               "seqBranch": true,
               "seqFragmentType": "opt",
               "seqFragmentBranch": 0,
               "seqFragmentParent": null,
-              "seqFragmentStart": 25,
-              "seqFragmentEnd": 26,
-              "seqFragmentEndLine": 63,
+              "seqFragmentStart": 38,
+              "seqFragmentEnd": 39,
+              "seqFragmentEndLine": 100,
               "appearance": {
                 "palette": "paper"
               }
@@ -2086,7 +2658,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2663
+            "height": 3975
           },
           "content": {
             "label": "QA engineer",
@@ -2127,7 +2699,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "Python launcher",
@@ -2168,7 +2740,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "Local APK cache",
@@ -2209,7 +2781,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "GitHub Actions",
@@ -2223,7 +2795,7 @@
               "line": 9,
               "seqParticipant": true,
               "seqDeclared": true,
-              "seqFirstUseLine": 22,
+              "seqFirstUseLine": 20,
               "appearance": {
                 "palette": "paper"
               }
@@ -2250,7 +2822,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "MoneyLion OTA",
@@ -2264,7 +2836,7 @@
               "line": 10,
               "seqParticipant": true,
               "seqDeclared": true,
-              "seqFirstUseLine": 45,
+              "seqFirstUseLine": 37,
               "appearance": {
                 "palette": "paper"
               }
@@ -2291,7 +2863,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "Orca",
@@ -2332,7 +2904,7 @@
           },
           "size": {
             "width": 168,
-            "height": 2623
+            "height": 3935
           },
           "content": {
             "label": "Android SDK + AVD",
@@ -2362,8 +2934,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 195.0
+              "x": 806,
+              "y": 186
             },
             "rotationRadians": 0,
             "scale": {
@@ -2372,8 +2944,8 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 180,
+            "height": 56
           },
           "content": {
             "label": "Prepare the launch",
@@ -2406,8 +2978,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 508.0
+              "x": 803.5,
+              "y": 622
             },
             "rotationRadians": 0,
             "scale": {
@@ -2416,24 +2988,24 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 185,
+            "height": 56
           },
           "content": {
-            "label": "Select the published build",
+            "label": "Check the installed build",
             "seqNotePosition": "over",
             "seqNoteTargets": [
               "operator",
               "android"
             ],
-            "seqMessageOrder": 4
+            "seqMessageOrder": 6
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "note-2",
-              "line": 20,
+              "line": 24,
               "seqNote": true,
               "appearance": {
                 "palette": "paper"
@@ -2450,8 +3022,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 810.0
+              "x": 806,
+              "y": 950
             },
             "rotationRadians": 0,
             "scale": {
@@ -2460,24 +3032,24 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 180,
+            "height": 56
           },
           "content": {
-            "label": "Attach and check the installed build",
+            "label": "Select a build and APK",
             "seqNotePosition": "over",
             "seqNoteTargets": [
               "operator",
               "android"
             ],
-            "seqMessageOrder": 7
+            "seqMessageOrder": 10
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "note-3",
-              "line": 27,
+              "line": 30,
               "seqNote": true,
               "appearance": {
                 "palette": "paper"
@@ -2494,8 +3066,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 1220.0
+              "x": 802,
+              "y": 2306
             },
             "rotationRadians": 0,
             "scale": {
@@ -2504,24 +3076,24 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 188,
+            "height": 56
           },
           "content": {
-            "label": "Get and install the APK",
+            "label": "Install the selected build",
             "seqNotePosition": "over",
             "seqNoteTargets": [
               "operator",
               "android"
             ],
-            "seqMessageOrder": 12
+            "seqMessageOrder": 24
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "note-4",
-              "line": 36,
+              "line": 64,
               "seqNote": true,
               "appearance": {
                 "palette": "paper"
@@ -2538,8 +3110,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 2043.0
+              "x": 796,
+              "y": 2794
             },
             "rotationRadians": 0,
             "scale": {
@@ -2548,24 +3120,24 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 200,
+            "height": 56
           },
           "content": {
-            "label": "Open MoneyLion",
+            "label": "Update emulator snapshots",
             "seqNotePosition": "over",
             "seqNoteTargets": [
               "operator",
               "android"
             ],
-            "seqMessageOrder": 22
+            "seqMessageOrder": 30
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "note-5",
-              "line": 54,
+              "line": 76,
               "seqNote": true,
               "appearance": {
                 "palette": "paper"
@@ -2582,8 +3154,8 @@
           "zIndex": 2,
           "transform": {
             "translation": {
-              "x": 16,
-              "y": 2303.0
+              "x": 806,
+              "y": 3346
             },
             "rotationRadians": 0,
             "scale": {
@@ -2592,24 +3164,68 @@
             }
           },
           "size": {
-            "width": 1750,
-            "height": 38
+            "width": 180,
+            "height": 56
           },
           "content": {
-            "label": "Clean up and report the result",
+            "label": "Open MoneyLion",
             "seqNotePosition": "over",
             "seqNoteTargets": [
               "operator",
               "android"
             ],
-            "seqMessageOrder": 25
+            "seqMessageOrder": 35
           },
           "appearance": {},
           "ports": [],
           "metadata": {
             "dsl": {
               "id": "note-6",
-              "line": 59,
+              "line": 91,
+              "seqNote": true,
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "note-7",
+          "kind": "sequence_note",
+          "parentId": "dsl-17v13b9",
+          "layerId": "default",
+          "zIndex": 2,
+          "transform": {
+            "translation": {
+              "x": 806,
+              "y": 3606
+            },
+            "rotationRadians": 0,
+            "scale": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "size": {
+            "width": 180,
+            "height": 56
+          },
+          "content": {
+            "label": "Finish the launch",
+            "seqNotePosition": "over",
+            "seqNoteTargets": [
+              "operator",
+              "android"
+            ],
+            "seqMessageOrder": 38
+          },
+          "appearance": {},
+          "ports": [],
+          "metadata": {
+            "dsl": {
+              "id": "note-7",
+              "line": 96,
               "seqNote": true,
               "appearance": {
                 "palette": "paper"
@@ -2642,11 +3258,11 @@
           "labels": [
             {
               "id": "msg-1-label",
-              "text": "Run with default mode, -- build, or -- installed",
+              "text": "Run the staging launcher",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -28
+                "y": -20.5
               },
               "metadata": {}
             }
@@ -2655,7 +3271,7 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 0,
-            "seqMessageRow": 1.9615384615384615
+            "seqMessageRow": 1.6730769230769231
           },
           "metadata": {
             "dsl": {
@@ -2690,7 +3306,7 @@
           "labels": [
             {
               "id": "msg-2-label",
-              "text": "List AVDs and check the requested name",
+              "text": "Check the requested AVD name",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -2703,7 +3319,7 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 1,
-            "seqMessageRow": 2.980769230769231
+            "seqMessageRow": 2.6923076923076925
           },
           "metadata": {
             "dsl": {
@@ -2751,7 +3367,7 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 2,
-            "seqMessageRow": 4
+            "seqMessageRow": 3.7115384615384617
           },
           "metadata": {
             "dsl": {
@@ -2799,7 +3415,7 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 3,
-            "seqMessageRow": 5.019230769230769
+            "seqMessageRow": 4.730769230769231
           },
           "metadata": {
             "dsl": {
@@ -2834,7 +3450,7 @@
           "labels": [
             {
               "id": "msg-5-label",
-              "text": "Read OTA metadata for master",
+              "text": "Find the latest published staging build",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -2847,11 +3463,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 4,
-            "seqMessageRow": 8.307692307692308
+            "seqMessageRow": 6.365384615384615
           },
           "metadata": {
             "dsl": {
-              "line": 22,
+              "line": 20,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -2882,7 +3498,7 @@
           "labels": [
             {
               "id": "msg-6-label",
-              "text": "Published builds and links",
+              "text": "Return build numbers and download status",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -2895,11 +3511,11 @@
           "semantics": {
             "seqMessageKind": "return",
             "seqMessageOrder": 5,
-            "seqMessageRow": 9.326923076923077
+            "seqMessageRow": 7.384615384615385
           },
           "metadata": {
             "dsl": {
-              "line": 23,
+              "line": 21,
               "seqArrow": "-->",
               "appearance": {
                 "palette": "paper"
@@ -2917,7 +3533,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "launcher",
+            "nodeId": "orca",
             "portId": null,
             "anchor": null,
             "point": null
@@ -2930,54 +3546,6 @@
           "labels": [
             {
               "id": "msg-7-label",
-              "text": "Select the highest build number",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": 0
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "self",
-            "seqMessageOrder": 6,
-            "seqMessageRow": 10.326923076923077
-          },
-          "metadata": {
-            "dsl": {
-              "line": 24,
-              "seqArrow": "->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-8",
-          "source": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "orca",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-8-label",
               "text": "Attach to the requested AVD",
               "pathRatio": 0.5,
               "offset": {
@@ -2990,12 +3558,12 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "sync",
-            "seqMessageOrder": 7,
-            "seqMessageRow": 13.5
+            "seqMessageOrder": 6,
+            "seqMessageRow": 10.057692307692308
           },
           "metadata": {
             "dsl": {
-              "line": 28,
+              "line": 25,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3005,7 +3573,7 @@
           "extensions": {}
         },
         {
-          "id": "msg-9",
+          "id": "msg-8",
           "source": {
             "nodeId": "orca",
             "portId": null,
@@ -3025,7 +3593,7 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-9-label",
+              "id": "msg-8-label",
               "text": "Return the emulator serial",
               "pathRatio": 0.5,
               "offset": {
@@ -3038,12 +3606,12 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "return",
-            "seqMessageOrder": 8,
-            "seqMessageRow": 14.51923076923077
+            "seqMessageOrder": 7,
+            "seqMessageRow": 11.076923076923077
           },
           "metadata": {
             "dsl": {
-              "line": 29,
+              "line": 26,
               "seqArrow": "-->",
               "appearance": {
                 "palette": "paper"
@@ -3053,7 +3621,7 @@
           "extensions": {}
         },
         {
-          "id": "msg-10",
+          "id": "msg-9",
           "source": {
             "nodeId": "launcher",
             "portId": null,
@@ -3073,7 +3641,7 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-10-label",
+              "id": "msg-9-label",
               "text": "Check the AVD name, boot state, and installed build",
               "pathRatio": 0.5,
               "offset": {
@@ -3086,12 +3654,12 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "sync",
-            "seqMessageOrder": 9,
-            "seqMessageRow": 15.826923076923077
+            "seqMessageOrder": 8,
+            "seqMessageRow": 12.384615384615385
           },
           "metadata": {
             "dsl": {
-              "line": 30,
+              "line": 27,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3101,7 +3669,7 @@
           "extensions": {}
         },
         {
-          "id": "msg-11",
+          "id": "msg-10",
           "source": {
             "nodeId": "android",
             "portId": null,
@@ -3121,8 +3689,8 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-11-label",
-              "text": "Report the staging debug build, if installed",
+              "id": "msg-10-label",
+              "text": "Return the installed staging debug build if present",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3134,13 +3702,61 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "return",
-            "seqMessageOrder": 10,
-            "seqMessageRow": 17.134615384615383
+            "seqMessageOrder": 9,
+            "seqMessageRow": 13.692307692307692
           },
           "metadata": {
             "dsl": {
-              "line": 31,
+              "line": 28,
               "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-11",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-11-label",
+              "text": "Check for a usable build newer than GitHub and Android",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 10,
+            "seqMessageRow": 17.884615384615383
+          },
+          "metadata": {
+            "dsl": {
+              "line": 33,
+              "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
               }
@@ -3157,7 +3773,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "launcher",
+            "nodeId": "cache",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3170,55 +3786,7 @@
           "labels": [
             {
               "id": "msg-12-label",
-              "text": "Use the installed build or stop if missing",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": 0
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "self",
-            "seqMessageOrder": 11,
-            "seqMessageRow": 18.21153846153846
-          },
-          "metadata": {
-            "dsl": {
-              "line": 33,
-              "seqArrow": "->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-13",
-          "source": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "cache",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-13-label",
-              "text": "Find and verify the cached APK for the selected build",
+              "text": "Check for the latest published build in the cache",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3230,12 +3798,12 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "sync",
-            "seqMessageOrder": 12,
-            "seqMessageRow": 22.28846153846154
+            "seqMessageOrder": 11,
+            "seqMessageRow": 19.807692307692307
           },
           "metadata": {
             "dsl": {
-              "line": 38,
+              "line": 35,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3245,151 +3813,7 @@
           "extensions": {}
         },
         {
-          "id": "msg-14",
-          "source": {
-            "nodeId": "cache",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-14-label",
-              "text": "Return an APK path or a cache miss",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": -20.5
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "return",
-            "seqMessageOrder": 13,
-            "seqMessageRow": 23.307692307692307
-          },
-          "metadata": {
-            "dsl": {
-              "line": 39,
-              "seqArrow": "-->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-15",
-          "source": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "actions",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-15-label",
-              "text": "Look up the requested build",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": -20.5
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "sync",
-            "seqMessageOrder": 14,
-            "seqMessageRow": 25.557692307692307
-          },
-          "metadata": {
-            "dsl": {
-              "line": 42,
-              "seqArrow": "->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-16",
-          "source": {
-            "nodeId": "actions",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-16-label",
-              "text": "Return its OTA metadata",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": -20.5
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "return",
-            "seqMessageOrder": 15,
-            "seqMessageRow": 26.576923076923077
-          },
-          "metadata": {
-            "dsl": {
-              "line": 43,
-              "seqArrow": "-->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-17",
+          "id": "msg-13",
           "source": {
             "nodeId": "launcher",
             "portId": null,
@@ -3409,7 +3833,7 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-17-label",
+              "id": "msg-13-label",
               "text": "Fetch the install page and download the APK",
               "pathRatio": 0.5,
               "offset": {
@@ -3422,8 +3846,200 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "sync",
+            "seqMessageOrder": 12,
+            "seqMessageRow": 21.442307692307693
+          },
+          "metadata": {
+            "dsl": {
+              "line": 37,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-14",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-14-label",
+              "text": "Verify the APK",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "self",
+            "seqMessageOrder": 13,
+            "seqMessageRow": 22.442307692307693
+          },
+          "metadata": {
+            "dsl": {
+              "line": 38,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-15",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-15-label",
+              "text": "Save the APK by build number",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 14,
+            "seqMessageRow": 24
+          },
+          "metadata": {
+            "dsl": {
+              "line": 39,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-16",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "operator",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-16-label",
+              "text": "Report the download problem",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 15,
+            "seqMessageRow": 26.78846153846154
+          },
+          "metadata": {
+            "dsl": {
+              "line": 44,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-17",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-17-label",
+              "text": "Select the highest usable cached build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
             "seqMessageOrder": 16,
-            "seqMessageRow": 27.98076923076923
+            "seqMessageRow": 27.807692307692307
           },
           "metadata": {
             "dsl": {
@@ -3458,7 +4074,7 @@
           "labels": [
             {
               "id": "msg-18-label",
-              "text": "Check the APK manifest and ARM64 libraries",
+              "text": "Use the installed build if present",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3471,55 +4087,7 @@
           "semantics": {
             "seqMessageKind": "self",
             "seqMessageOrder": 17,
-            "seqMessageRow": 28.98076923076923
-          },
-          "metadata": {
-            "dsl": {
-              "line": 46,
-              "seqArrow": "->",
-              "appearance": {
-                "palette": "paper"
-              }
-            }
-          },
-          "extensions": {}
-        },
-        {
-          "id": "msg-19",
-          "source": {
-            "nodeId": "launcher",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "target": {
-            "nodeId": "android",
-            "portId": null,
-            "anchor": null,
-            "point": null
-          },
-          "route": {
-            "kind": "direct",
-            "ownership": "automatic"
-          },
-          "waypoints": [],
-          "labels": [
-            {
-              "id": "msg-19-label",
-              "text": "Check the build and signature if Build-Tools are available",
-              "pathRatio": 0.5,
-              "offset": {
-                "x": 0,
-                "y": -35.5
-              },
-              "metadata": {}
-            }
-          ],
-          "appearance": {},
-          "semantics": {
-            "seqMessageKind": "sync",
-            "seqMessageOrder": 18,
-            "seqMessageRow": 31.115384615384617
+            "seqMessageRow": 28.884615384615383
           },
           "metadata": {
             "dsl": {
@@ -3533,7 +4101,7 @@
           "extensions": {}
         },
         {
-          "id": "msg-20",
+          "id": "msg-19",
           "source": {
             "nodeId": "launcher",
             "portId": null,
@@ -3553,12 +4121,60 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-20-label",
-              "text": "Save the verified APK",
+              "id": "msg-19-label",
+              "text": "Find and verify the requested APK",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -13
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 18,
+            "seqMessageRow": 32.21153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 52,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-20",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "actions",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-20-label",
+              "text": "Look up the requested build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
               },
               "metadata": {}
             }
@@ -3567,11 +4183,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 19,
-            "seqMessageRow": 32.11538461538461
+            "seqMessageRow": 33.84615384615385
           },
           "metadata": {
             "dsl": {
-              "line": 48,
+              "line": 54,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3589,7 +4205,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "android",
+            "nodeId": "ota",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3602,7 +4218,7 @@
           "labels": [
             {
               "id": "msg-21-label",
-              "text": "Install with adb install -r -t",
+              "text": "Download the requested APK",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3615,11 +4231,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 20,
-            "seqMessageRow": 33.51923076923077
+            "seqMessageRow": 34.86538461538461
           },
           "metadata": {
             "dsl": {
-              "line": 50,
+              "line": 55,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3631,7 +4247,7 @@
         {
           "id": "msg-22",
           "source": {
-            "nodeId": "android",
+            "nodeId": "launcher",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3650,25 +4266,25 @@
           "labels": [
             {
               "id": "msg-22-label",
-              "text": "Report the installed build for comparison",
+              "text": "Verify the APK",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -20.5
+                "y": 0
               },
               "metadata": {}
             }
           ],
           "appearance": {},
           "semantics": {
-            "seqMessageKind": "return",
+            "seqMessageKind": "self",
             "seqMessageOrder": 21,
-            "seqMessageRow": 34.53846153846154
+            "seqMessageRow": 35.86538461538461
           },
           "metadata": {
             "dsl": {
-              "line": 51,
-              "seqArrow": "-->",
+              "line": 56,
+              "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
               }
@@ -3685,7 +4301,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "android",
+            "nodeId": "cache",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3698,7 +4314,7 @@
           "labels": [
             {
               "id": "msg-23-label",
-              "text": "Resolve the launch activity",
+              "text": "Save the APK by build number",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3711,11 +4327,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 22,
-            "seqMessageRow": 37.21153846153846
+            "seqMessageRow": 37.42307692307692
           },
           "metadata": {
             "dsl": {
-              "line": 55,
+              "line": 57,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3733,7 +4349,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "orca",
+            "nodeId": "launcher",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3746,24 +4362,24 @@
           "labels": [
             {
               "id": "msg-24-label",
-              "text": "Open MoneyLion on the attached emulator",
+              "text": "Use the installed build if present",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -20.5
+                "y": 0
               },
               "metadata": {}
             }
           ],
           "appearance": {},
           "semantics": {
-            "seqMessageKind": "sync",
+            "seqMessageKind": "self",
             "seqMessageOrder": 23,
-            "seqMessageRow": 38.23076923076923
+            "seqMessageRow": 39.26923076923077
           },
           "metadata": {
             "dsl": {
-              "line": 56,
+              "line": 61,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3794,11 +4410,11 @@
           "labels": [
             {
               "id": "msg-25-label",
-              "text": "Check that MoneyLion or its sign-in tab is in front",
+              "text": "Verify the APK and installed build",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -28
+                "y": -20.5
               },
               "metadata": {}
             }
@@ -3807,11 +4423,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 24,
-            "seqMessageRow": 39.53846153846154
+            "seqMessageRow": 43.67307692307692
           },
           "metadata": {
             "dsl": {
-              "line": 57,
+              "line": 67,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3829,7 +4445,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "orca",
+            "nodeId": "android",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3842,11 +4458,11 @@
           "labels": [
             {
               "id": "msg-26-label",
-              "text": "Stop other emulators with the same or an older staging build",
+              "text": "Save and check a rollback snapshot",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -28
+                "y": -20.5
               },
               "metadata": {}
             }
@@ -3855,11 +4471,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 25,
-            "seqMessageRow": 43.11538461538461
+            "seqMessageRow": 44.69230769230769
           },
           "metadata": {
             "dsl": {
-              "line": 61,
+              "line": 68,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3890,11 +4506,11 @@
           "labels": [
             {
               "id": "msg-27-label",
-              "text": "Wait for each stopped emulator to disconnect",
+              "text": "Recheck the AVD and installed build",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
-                "y": -28
+                "y": -20.5
               },
               "metadata": {}
             }
@@ -3903,11 +4519,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 26,
-            "seqMessageRow": 44.42307692307692
+            "seqMessageRow": 45.71153846153846
           },
           "metadata": {
             "dsl": {
-              "line": 62,
+              "line": 69,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3925,7 +4541,7 @@
             "point": null
           },
           "target": {
-            "nodeId": "cache",
+            "nodeId": "android",
             "portId": null,
             "anchor": null,
             "point": null
@@ -3938,7 +4554,7 @@
           "labels": [
             {
               "id": "msg-28-label",
-              "text": "Prune the APK cache and release the lock",
+              "text": "Uninstall MoneyLion to clear its local data",
               "pathRatio": 0.5,
               "offset": {
                 "x": 0,
@@ -3951,11 +4567,11 @@
           "semantics": {
             "seqMessageKind": "sync",
             "seqMessageOrder": 27,
-            "seqMessageRow": 45.82692307692308
+            "seqMessageRow": 46.73076923076923
           },
           "metadata": {
             "dsl": {
-              "line": 64,
+              "line": 70,
               "seqArrow": "->",
               "appearance": {
                 "palette": "paper"
@@ -3966,6 +4582,198 @@
         },
         {
           "id": "msg-29",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-29-label",
+              "text": "Install the selected APK",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 28,
+            "seqMessageRow": 48.13461538461539
+          },
+          "metadata": {
+            "dsl": {
+              "line": 72,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-30",
+          "source": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-30-label",
+              "text": "Return the installed build for verification",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 29,
+            "seqMessageRow": 49.15384615384615
+          },
+          "metadata": {
+            "dsl": {
+              "line": 73,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-31",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-31-label",
+              "text": "Verify the installed build and save its snapshot",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 30,
+            "seqMessageRow": 52.73076923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 78,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-32",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-32-label",
+              "text": "Try to restore the rollback snapshot",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 31,
+            "seqMessageRow": 54.75
+          },
+          "metadata": {
+            "dsl": {
+              "line": 81,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-33",
           "source": {
             "nodeId": "launcher",
             "portId": null,
@@ -3985,7 +4793,439 @@
           "waypoints": [],
           "labels": [
             {
-              "id": "msg-29-label",
+              "id": "msg-33-label",
+              "text": "Report the error and stop",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "return",
+            "seqMessageOrder": 32,
+            "seqMessageRow": 55.76923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 82,
+              "seqArrow": "-->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-34",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-34-label",
+              "text": "Remove the temporary rollback snapshot",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 33,
+            "seqMessageRow": 57.78846153846154
+          },
+          "metadata": {
+            "dsl": {
+              "line": 85,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-35",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-35-label",
+              "text": "Remove the launcher cached snapshot",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 34,
+            "seqMessageRow": 59.42307692307692
+          },
+          "metadata": {
+            "dsl": {
+              "line": 87,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-36",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-36-label",
+              "text": "Resolve the launch activity",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 35,
+            "seqMessageRow": 62.44230769230769
+          },
+          "metadata": {
+            "dsl": {
+              "line": 92,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-37",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-37-label",
+              "text": "Open MoneyLion on the attached emulator",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 36,
+            "seqMessageRow": 63.46153846153846
+          },
+          "metadata": {
+            "dsl": {
+              "line": 93,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-38",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-38-label",
+              "text": "Check that MoneyLion or its sign-in tab is in front",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 37,
+            "seqMessageRow": 64.76923076923077
+          },
+          "metadata": {
+            "dsl": {
+              "line": 94,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-39",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "orca",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-39-label",
+              "text": "Stop other emulators with the same or an older staging build",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 38,
+            "seqMessageRow": 68.34615384615384
+          },
+          "metadata": {
+            "dsl": {
+              "line": 98,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-40",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "android",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-40-label",
+              "text": "Wait for each stopped emulator to disconnect",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -28
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 39,
+            "seqMessageRow": 69.65384615384616
+          },
+          "metadata": {
+            "dsl": {
+              "line": 99,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-41",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "cache",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-41-label",
+              "text": "Prune the APK cache and release the lock",
+              "pathRatio": 0.5,
+              "offset": {
+                "x": 0,
+                "y": -20.5
+              },
+              "metadata": {}
+            }
+          ],
+          "appearance": {},
+          "semantics": {
+            "seqMessageKind": "sync",
+            "seqMessageOrder": 40,
+            "seqMessageRow": 71.0576923076923
+          },
+          "metadata": {
+            "dsl": {
+              "line": 101,
+              "seqArrow": "->",
+              "appearance": {
+                "palette": "paper"
+              }
+            }
+          },
+          "extensions": {}
+        },
+        {
+          "id": "msg-42",
+          "source": {
+            "nodeId": "launcher",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "target": {
+            "nodeId": "operator",
+            "portId": null,
+            "anchor": null,
+            "point": null
+          },
+          "route": {
+            "kind": "direct",
+            "ownership": "automatic"
+          },
+          "waypoints": [],
+          "labels": [
+            {
+              "id": "msg-42-label",
               "text": "Report the open build",
               "pathRatio": 0.5,
               "offset": {
@@ -3998,12 +5238,12 @@
           "appearance": {},
           "semantics": {
             "seqMessageKind": "return",
-            "seqMessageOrder": 28,
-            "seqMessageRow": 46.82692307692308
+            "seqMessageOrder": 41,
+            "seqMessageRow": 72.0576923076923
           },
           "metadata": {
             "dsl": {
-              "line": 65,
+              "line": 102,
               "seqArrow": "-->",
               "appearance": {
                 "palette": "paper"

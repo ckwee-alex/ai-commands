@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
-from staging_builds import is_ota_url, published_build, refresh_link_help
+from staging_builds import is_ota_url, published_build
 from staging_common import PACKAGE, LauncherError, download, run
 
 
@@ -32,13 +32,14 @@ class _DebugApkLink(HTMLParser):
 
 
 def apk_for_build(build, sdk, published=None):
-    cached = _find_cached_build(build, sdk)
+    """Return the APK path and whether the APK came from the cache."""
+    cached = cached_apk_for_build(build, sdk)
     if cached is not None:
-        return cached
-    return _download_apk(published or published_build(build), sdk)
+        return cached, True
+    return _download_apk(published or published_build(build), sdk), False
 
 
-def _find_cached_build(build, sdk):
+def cached_apk_for_build(build, sdk):
     candidates = _cached_apks(APK_CACHE / str(build))
     # For older cache files, check the build number inside the APK.
     if _android_build_tools(sdk):
@@ -49,22 +50,10 @@ def _find_cached_build(build, sdk):
     return None
 
 
-def _usable_cached_apk(apk, build, sdk):
-    if apk.is_symlink() or not apk.is_file():
-        return False
-    try:
-        _verify_apk(apk, build, sdk)
-    except (BadZipFile, LauncherError, subprocess.CalledProcessError):
-        return False
-    print(f"Using the cached APK for build {build}.", flush=True)
-    return True
-
-
 def _download_apk(build, sdk):
-    if not build.has_live_link(datetime.now(timezone.utc)):
-        raise LauncherError(
-            f"Build {build.number} has no active download link. {refresh_link_help(build.original_run_id)}"
-        )
+    now = datetime.now(timezone.utc)
+    if not build.has_live_link(now):
+        raise LauncherError(build.unavailable_download_help(now))
 
     print(f"Downloading MoneyLion staging debug build {build.number}.", flush=True)
     cache_dir = APK_CACHE / str(build.number)
@@ -82,7 +71,7 @@ def _download_apk(build, sdk):
         apk = folder / APK_NAME
         download(parser.url, apk, timeout=600)
         print(f"Downloaded {apk.stat().st_size // (1024 * 1024)} MiB.", flush=True)
-        _verify_apk(apk, build.number, sdk)
+        verify_apk(apk, build.number, sdk)
         apk.replace(cached)
     return cached
 
@@ -119,6 +108,15 @@ def _prune_apk_cache(sdk, *, verified_apks=None):
 
 def cached_builds(sdk):
     return _cached_build_entries(sdk, _cached_build_dirs())
+
+
+def newest_cached_apk(sdk, minimum_build):
+    for build, _, apk in cached_builds(sdk):
+        if build < minimum_build:
+            break
+        if _usable_cached_apk(apk, build, sdk):
+            return build, apk
+    return None
 
 
 def _cached_build_entries(sdk, build_dirs, *, verified_apks=None):
@@ -161,7 +159,18 @@ def _cached_apks(folder):
     return sorted(entries, reverse=True)
 
 
-def _verify_apk(apk, build, sdk):
+def _usable_cached_apk(apk, build, sdk):
+    if apk.is_symlink() or not apk.is_file():
+        return False
+    try:
+        verify_apk(apk, build, sdk)
+    except (BadZipFile, LauncherError, OSError, subprocess.SubprocessError):
+        return False
+    print(f"Using the cached APK for build {build}.", flush=True)
+    return True
+
+
+def verify_apk(apk, build, sdk, *, require_signature=False):
     with ZipFile(apk) as archive:
         names = archive.namelist()
         if "AndroidManifest.xml" not in names or not any(name.startswith("lib/arm64-v8a/") for name in names):
@@ -169,6 +178,8 @@ def _verify_apk(apk, build, sdk):
 
     tools = _android_build_tools(sdk)
     if tools is None:
+        if require_signature:
+            raise LauncherError("Install Android SDK Build-Tools to verify the APK before replacing MoneyLion.")
         print("Android will check the APK signature during installation.", flush=True)
         return
     if _apk_build_number(apk, tools) != build:

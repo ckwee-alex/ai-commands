@@ -3,9 +3,11 @@
 import json
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from itertools import count
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
@@ -15,6 +17,7 @@ from staging_common import LauncherError, run
 REPO = "MoneyLion/mobile-app"
 BRANCH = "master"
 ARTIFACT = "ota-links-android-test"
+TEST_WORKFLOW = "test.yml"
 REFRESH_WORKFLOW = "regenerate-ota-link.yml"
 OTA_HOST = "mobile-app-cicd-ota.moneylion.com"
 
@@ -22,14 +25,26 @@ OTA_HOST = "mobile-app-cicd-ota.moneylion.com"
 @dataclass(frozen=True)
 class PublishedBuild:
     number: int
-    artifact_id: int
+    artifact_id: int | None
     run_id: int
     original_run_id: int
     install_url: str = field(repr=False)
     expires_at: datetime | None
+    artifact_expires_at: datetime | None = None
 
     def has_live_link(self, now):
-        return self.expires_at is not None and self.expires_at > now and is_ota_url(self.install_url)
+        return (
+            self.expires_at is not None and self.expires_at > now
+            and not self.apk_expired(now) and is_ota_url(self.install_url)
+        )
+
+    def apk_expired(self, now):
+        return self.artifact_expires_at is not None and self.artifact_expires_at <= now
+
+    def unavailable_download_help(self, now):
+        if self.apk_expired(now):
+            return f"APK retention expired for build {self.number}. Use a new Test build. {run_url(self.original_run_id)}"
+        return f"Build {self.number} has no active download link. {refresh_link_help(self.original_run_id)}"
 
 
 def published_build(build=None):
@@ -55,7 +70,42 @@ def published_builds():
     builds = {}
     for build in candidates:
         builds.setdefault(build.number, build)
-    return list(builds.values())
+    published = list(builds.values())
+    try:
+        latest = _latest_publish_run(published[0].number if published else 0)
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError):
+        if not published:
+            raise
+        print("Could not check GitHub for publishes newer than the OTA link details.", file=sys.stderr)
+    else:
+        if latest is not None:
+            published.insert(0, latest)
+    return published
+
+
+def _latest_publish_run(after):
+    page_size = 10
+    for page in count(1):
+        workflows = _github_json(
+            f"actions/workflows/{TEST_WORKFLOW}/runs",
+            "-f", f"branch={BRANCH}", "-F", f"per_page={page_size}", "-F", f"page={page}",
+        )["workflow_runs"]
+        for workflow in sorted(workflows, key=lambda entry: entry["run_number"], reverse=True):
+            number, run_id = workflow["run_number"], workflow["id"]
+            if number <= after:
+                return None
+            jobs = _github_entries(f"actions/runs/{run_id}/jobs", "jobs", "-f", "filter=all")
+            if any(_published_android_debug(job) for job in jobs):
+                return PublishedBuild(number, None, run_id, run_id, "", None)
+        if len(workflows) < page_size:
+            return None
+
+
+def _published_android_debug(job):
+    if job["name"] != "Test Android / Build Android":
+        return False
+    steps = {step["name"] for step in job.get("steps") or [] if step["conclusion"] == "success"}
+    return {"Build Android debug staging app with Fastlane", "Publish OTA install link"} <= steps
 
 
 def _original_builds():
@@ -84,7 +134,7 @@ def _regenerated_builds(now):
                 continue
             original = _github_json(f"actions/runs/{build.original_run_id}")
             if (
-                original["head_branch"] == BRANCH and original["path"] == ".github/workflows/test.yml"
+                original["head_branch"] == BRANCH and original["path"] == f".github/workflows/{TEST_WORKFLOW}"
                 and original["run_number"] == build.number
             ):
                 yield build
@@ -117,9 +167,11 @@ def _read_published_build(artifact, run_id):
     if not number.isdecimal() or int(number) < 1:
         return None
     expires_at = metadata.get("expires_at")
+    artifact_expires_at = metadata.get("artifact_expires_at")
     return PublishedBuild(
         int(number), artifact_id, run_id, int(metadata.get("original_publish_run_id") or run_id),
         metadata.get("install_url") or "", datetime.fromisoformat(expires_at) if expires_at else None,
+        datetime.fromisoformat(artifact_expires_at) if artifact_expires_at else None,
     )
 
 
@@ -131,7 +183,8 @@ def refresh_link_help(run_id=None):
     source = run_url(run_id) if run_id else "the original Test run URL"
     return (
         f"If the APK is still stored, use {source} in Regenerate OTA install link. "
-        f"https://github.com/{REPO}/actions/workflows/{REFRESH_WORKFLOW}"
+        f"https://github.com/{REPO}/actions/workflows/{REFRESH_WORKFLOW} "
+        "If the APK expired, use a new Test build."
     )
 
 
