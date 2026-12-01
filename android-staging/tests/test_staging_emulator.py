@@ -11,6 +11,69 @@ from staging_common import LauncherError
 from .staging_test_support import emulator
 
 
+class StandaloneEmulatorTests(unittest.TestCase):
+    def setUp(self):
+        self.sdk = Path("/test-sdk")
+        self.avd = "MoneyLion_Staging"
+        self.serial = "emulator-5554"
+        self.devices = f"List of devices attached\n{self.serial}\tdevice\n"
+        self.identity = f"{self.avd}\nOK\n"
+        self.adb = self.enterContext(patch.object(android, "run"))
+        self.start = self.enterContext(patch.object(subprocess, "Popen"))
+        self.clock = self.enterContext(patch.object(android, "time"))
+        self.enterContext(redirect_stdout(io.StringIO()))
+
+    def test_reuses_the_requested_running_avd(self):
+        self.adb.side_effect = [
+            f"List of devices attached\nemulator-5556\tdevice\n{self.serial}\tdevice\n",
+            "Other_Test_AVD\nOK\n", self.identity, "1\n",
+        ]
+        self.clock.monotonic.side_effect = [0, 0]
+
+        self.assertEqual(android.start_sdk_emulator(self.sdk, self.avd), self.serial)
+
+        self.start.assert_not_called()
+        self.clock.sleep.assert_not_called()
+        self.adb.assert_called_with([
+            self.sdk / "platform-tools/adb", "-s", self.serial, "shell", "getprop", "sys.boot_completed",
+        ], timeout=5)
+
+    def test_starts_an_avd_and_waits_for_android_to_boot(self):
+        self.adb.side_effect = [
+            "List of devices attached\n\n", self.devices, self.identity, "0\n",
+            self.devices, self.identity, "1\n",
+        ]
+        self.start.return_value.poll.return_value = None
+        self.clock.monotonic.side_effect = [0, 0, 1, 2]
+
+        self.assertEqual(android.start_sdk_emulator(self.sdk, self.avd), self.serial)
+
+        self.start.assert_called_once()
+        self.assertEqual(self.start.call_args.args[0], [self.sdk / "emulator/emulator", "-avd", self.avd])
+        self.assertEqual(self.clock.sleep.call_count, 2)
+
+    def test_reports_an_early_emulator_exit(self):
+        self.adb.return_value = "List of devices attached\n\n"
+        self.start.return_value.poll.return_value = 1
+        self.start.return_value.returncode = 1
+        self.clock.monotonic.side_effect = [0, 0]
+
+        with self.assertRaisesRegex(LauncherError, r"emulator process .* exited\. Exit code 1"):
+            android.start_sdk_emulator(self.sdk, self.avd)
+
+        self.clock.sleep.assert_not_called()
+
+    def test_reports_a_boot_timeout(self):
+        self.adb.return_value = "List of devices attached\n\n"
+        self.start.return_value.poll.return_value = None
+        self.clock.monotonic.side_effect = [0, 0, android.BOOT_TIMEOUT]
+
+        with self.assertRaisesRegex(LauncherError, f"did not finish booting within {android.BOOT_TIMEOUT} seconds"):
+            android.start_sdk_emulator(self.sdk, self.avd)
+
+        self.clock.sleep.assert_called_once_with(1)
+
+
 class EmulatorTests(unittest.TestCase):
     def test_orca_uses_the_selected_workspace_with_an_inherited_worktree(self):
         workspace = Path("/selected/mobile-app")

@@ -79,6 +79,43 @@ class BuildSelectionTests(unittest.TestCase):
         self.assertEqual(published_builds[0].original_run_id, 1010)
         self.assertFalse(published_builds[0].has_live_link(datetime.now(timezone.utc)))
 
+    def test_finds_a_debug_publish_after_ten_skipped_runs(self):
+        skipped_runs = [{"id": number + 1000, "run_number": number} for number in range(820, 810, -1)]
+        publish_run = {"id": 1810, "run_number": 810}
+        job = {
+            "name": "Test Android / Build Android",
+            "steps": [
+                {"name": "Build Android debug staging app with Fastlane", "conclusion": "success"},
+                {"name": "Publish OTA install link", "conclusion": "success"},
+            ],
+        }
+        jobs_by_run = {"actions/runs/1810/jobs": [job]}
+        with (
+            patch.object(builds, "_github_json", side_effect=[
+                {"workflow_runs": skipped_runs}, {"workflow_runs": [publish_run]},
+            ]) as history,
+            patch.object(builds, "_github_entries", side_effect=lambda path, *args: jobs_by_run.get(path, [])),
+        ):
+            self.assertEqual(builds._latest_publish_run(800), builds.PublishedBuild(810, None, 1810, 1810, "", None))
+        self.assertEqual([request.args[-1] for request in history.call_args_list], ["page=1", "page=2"])
+
+    def test_stops_at_the_known_build_number(self):
+        runs = [{"id": number + 1000, "run_number": number} for number in range(809, 799, -1)]
+        with (
+            patch.object(builds, "_github_json", side_effect=[{"workflow_runs": runs}]) as history,
+            patch.object(builds, "_github_entries") as jobs,
+        ):
+            self.assertIsNone(builds._latest_publish_run(809))
+        history.assert_called_once()
+        jobs.assert_not_called()
+
+    def test_stops_after_the_last_page(self):
+        with (
+            patch.object(builds, "_github_json", side_effect=[{"workflow_runs": [{"id": 1810, "run_number": 810}]}]),
+            patch.object(builds, "_github_entries", return_value=[]),
+        ):
+            self.assertIsNone(builds._latest_publish_run(800))
+
     def test_older_rerun_does_not_replace_the_highest_build(self):
         latest = published(784, 10, expired=True)
         older_rerun = published(780, 14)

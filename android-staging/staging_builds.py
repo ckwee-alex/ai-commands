@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from itertools import count
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
@@ -83,17 +84,21 @@ def published_builds():
 
 
 def _latest_publish_run(after):
-    history = _github_json(
-        f"actions/workflows/{TEST_WORKFLOW}/runs", "-f", f"branch={BRANCH}", "-F", "per_page=10",
-    )
-    for workflow in sorted(history["workflow_runs"], key=lambda entry: entry["run_number"], reverse=True):
-        number, run_id = workflow["run_number"], workflow["id"]
-        if number <= after:
-            break
-        jobs = _github_entries(f"actions/runs/{run_id}/jobs", "jobs", "-f", "filter=all")
-        if any(_published_android_debug(job) for job in jobs):
-            return PublishedBuild(number, None, run_id, run_id, "", None)
-    return None
+    page_size = 10
+    for page in count(1):
+        workflows = _github_json(
+            f"actions/workflows/{TEST_WORKFLOW}/runs",
+            "-f", f"branch={BRANCH}", "-F", f"per_page={page_size}", "-F", f"page={page}",
+        )["workflow_runs"]
+        for workflow in sorted(workflows, key=lambda entry: entry["run_number"], reverse=True):
+            number, run_id = workflow["run_number"], workflow["id"]
+            if number <= after:
+                return None
+            jobs = _github_entries(f"actions/runs/{run_id}/jobs", "jobs", "-f", "filter=all")
+            if any(_published_android_debug(job) for job in jobs):
+                return PublishedBuild(number, None, run_id, run_id, "", None)
+        if len(workflows) < page_size:
+            return None
 
 
 def _published_android_debug(job):
