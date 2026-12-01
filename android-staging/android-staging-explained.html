@@ -665,6 +665,7 @@ main.guide { padding: 0; max-width: none; }
       <div><dt>Android SDK</dt><dd>The tools that build apps, run the emulator, and communicate with Android devices.</dd></div>
       <div><dt>Emulator</dt><dd>The program that runs a virtual Android phone.</dd></div>
       <div><dt>AVD</dt><dd>Android Virtual Device. A saved virtual phone with its own settings and storage.</dd></div>
+      <div><dt>Snapshot</dt><dd>A saved state of an AVD. It includes the installed app and its local data.</dd></div>
       <div><dt><code>adb</code></dt><dd>Android Debug Bridge. It sends commands to an Android device and installs APKs.</dd></div>
       <div><dt><code>aapt</code></dt><dd>An Android SDK Build-Tools command that reads APK details such as the package name and build number.</dd></div>
       <div><dt><code>apksigner</code></dt><dd>An Android SDK Build-Tools command that signs APKs and checks APK signatures. The launcher uses it to check signatures.</dd></div>
@@ -696,7 +697,7 @@ main.guide { padding: 0; max-width: none; }
       place: "Your Mac", title: "The launcher gets an APK",
       detail: "The default command checks the latest build on GitHub. If it cannot get that build, it uses the highest build number in the cache with a usable APK.",
       caption: "The launcher saves downloaded APK files in the Mac cache.",
-      term: "Cache.", fact: "The launcher saves APKs in ~/Library/Caches/MoneyLion/android-staging/. It keeps the three highest cached build numbers."
+      term: "Cache.", fact: "The cache at ~/Library/Caches/MoneyLion/android-staging/ keeps one APK for each of the three highest cached build numbers."
     },
     {
       place: "MoneyLion_Staging", title: "Android installs the app on the virtual phone",
@@ -770,17 +771,17 @@ main.guide { padding: 0; max-width: none; }
     cached: {
       route: [["Mac cache", "Selects build 784"], ["Virtual phone", "Installs build 784"], ["Snapshot", "Saves build 784"], ["MoneyLion", "Opens in Orca"]],
       result: "Build 784 opens from the cache",
-      detail: "When the download fails, the launcher uses the highest usable cached build. It saves a snapshot after Android confirms the installed build."
+      detail: "If the link has expired, the launcher uses the highest usable cached build. It saves a snapshot after Android confirms the installed build."
     },
     missing: {
       route: [["Build 784", "Published on GitHub"], ["Mac cache", "APK needed"], ["Download link", "Expired", "blocked"], ["Other builds", "Check for an available build", "waiting"]],
       result: "The launcher checks for an available build",
-      detail: "The launcher reports the original Test run. If the cache is empty, it can open the staging debug app already on the virtual phone."
+      detail: "The launcher reports the build status. If the cache has no usable APK, the launcher can open the staging debug app already on the virtual phone."
     },
     update: {
-      route: [["Build 784", "Verified and cached"], ["Snapshot", "Temporarily saves build 780"], ["Virtual phone", "Replaces MoneyLion and clears its data"], ["Build 784", "Opens and the launcher removes its snapshots"]],
+      route: [["Build 784", "Downloads and verifies the APK"], ["Snapshot", "Temporarily saves build 780"], ["Virtual phone", "Replaces MoneyLion and clears its data"], ["Snapshots", "Removes the launcher snapshots"]],
       result: "Build 784 opens after a clean install",
-      detail: "The launcher saves a rollback snapshot before it removes the old app. After Android verifies the new build, the launcher removes its snapshots from the virtual phone."
+      detail: "The launcher saves a rollback snapshot before it removes MoneyLion. After Android verifies the new build, the launcher removes its snapshots and opens MoneyLion."
     }
   };
   let situation = "first";
