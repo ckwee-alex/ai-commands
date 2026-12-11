@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+from enum import Enum, auto
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +21,8 @@ from staging_common import PACKAGE, LauncherError, download, run
 APK_NAME = "app-beta-debug.apk"
 APK_CACHE = Path.home() / "Library/Caches/MoneyLion/android-staging"
 APK_CACHE_LIMIT = 3
+_INCOMPLETE_APKS = ContextVar("incomplete_apks", default=None)
+_APK_CHECK_ERRORS = (BadZipFile, LauncherError, OSError, subprocess.SubprocessError, UnicodeError, NotImplementedError)
 
 
 class _DebugApkLink(HTMLParser):
@@ -29,6 +33,16 @@ class _DebugApkLink(HTMLParser):
             href = dict(attrs).get("href") or ""
             if is_ota_url(href) and urlsplit(href).path.endswith(f"/{APK_NAME}"):
                 self.url = href
+
+
+class _ApkCheck(Enum):
+    USABLE = auto()
+    INVALID = auto()
+    INCOMPLETE = auto()
+
+
+class _InvalidApk(LauncherError):
+    """An APK has a defect."""
 
 
 def apk_for_build(build, sdk, published=None):
@@ -73,6 +87,7 @@ def _download_apk(build, sdk):
         print(f"Downloaded {apk.stat().st_size // (1024 * 1024)} MiB.", flush=True)
         verify_apk(apk, build.number, sdk)
         apk.replace(cached)
+        _record_apk_check(cached, _ApkCheck.USABLE)
     return cached
 
 
@@ -83,6 +98,7 @@ def locked_launch(sdk):
         # Run one launch at a time so two runs cannot stop each other's emulators.
         fcntl.flock(lock, fcntl.LOCK_EX)
         verified_apks = {}
+        token = _INCOMPLETE_APKS.set(set())
         try:
             yield verified_apks
         finally:
@@ -90,20 +106,59 @@ def locked_launch(sdk):
                 _prune_apk_cache(sdk, verified_apks=verified_apks)
             except OSError as error:
                 print(f"Could not clean the APK cache. {error}", file=sys.stderr)
+            finally:
+                _INCOMPLETE_APKS.reset(token)
 
 
 def _prune_apk_cache(sdk, *, verified_apks=None):
     build_dirs = _cached_build_dirs()
-    kept = set()
-    for build, artifact_id, apk in _cached_build_entries(sdk, build_dirs, verified_apks=verified_apks):
-        key = ("build", build) if build else ("artifact", artifact_id)
-        if key in kept or len(kept) == APK_CACHE_LIMIT:
-            apk.unlink(missing_ok=True)
-        else:
-            kept.add(key)
+    verified_apks = verified_apks or {}
+    entries = _cached_build_entries(sdk, build_dirs, verified_apks=verified_apks)
+    incomplete_apks = _INCOMPLETE_APKS.get() or ()
+    for apk in _apks_to_remove(entries, sdk, verified_apks, incomplete_apks):
+        apk.unlink(missing_ok=True)
     for folder in build_dirs:
         if not any(folder.iterdir()):
             folder.rmdir()
+
+
+def _apks_to_remove(entries, sdk, verified_apks, incomplete_apks):
+    apks_by_build = {}
+    for build, _, apk in entries:
+        if build and apk not in incomplete_apks:
+            apks_by_build.setdefault(build, []).append(apk)
+
+    remove = []
+    usable_builds = 0
+    for index, (build, apks) in enumerate(apks_by_build.items()):
+        if usable_builds == APK_CACHE_LIMIT:
+            remove.extend(apks)
+            continue
+        possible_builds = usable_builds + len(apks_by_build) - index
+        if len(apks) == 1 and possible_builds <= APK_CACHE_LIMIT:
+            continue
+
+        kept_usable_apk = False
+        for apk in apks:
+            result = _check_cached_apk(apk, build, sdk, verified_apks)
+            if result is _ApkCheck.INCOMPLETE:
+                continue
+            if result is _ApkCheck.INVALID or kept_usable_apk:
+                remove.append(apk)
+            else:
+                kept_usable_apk = True
+                usable_builds += 1
+    return remove
+
+
+def _check_cached_apk(apk, build, sdk, verified_apks):
+    if verified_apks.get(apk) == build:
+        return _ApkCheck.USABLE
+    try:
+        _verify_apk(apk, build, sdk)
+    except _APK_CHECK_ERRORS as error:
+        return _apk_check_failure(error)
+    return _ApkCheck.USABLE
 
 
 def cached_builds(sdk):
@@ -133,8 +188,8 @@ def _cached_build_entries(sdk, build_dirs, *, verified_apks=None):
         if build is None and tools is not None:
             try:
                 build = _apk_build_number(apk, tools)
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                pass
+            except (OSError, subprocess.SubprocessError, UnicodeError):
+                _record_apk_check(apk, _ApkCheck.INCOMPLETE)
         entries.append((build or 0, artifact_id, apk))
     return sorted(
         entries, key=lambda entry: (entry[0], entry[2] in verified_apks, entry[1]), reverse=True,
@@ -164,28 +219,43 @@ def _usable_cached_apk(apk, build, sdk):
         return False
     try:
         verify_apk(apk, build, sdk)
-    except (BadZipFile, LauncherError, OSError, subprocess.SubprocessError):
+    except _APK_CHECK_ERRORS:
         return False
     print(f"Using the cached APK for build {build}.", flush=True)
     return True
 
 
 def verify_apk(apk, build, sdk, *, require_signature=False):
-    with ZipFile(apk) as archive:
-        names = archive.namelist()
-        if "AndroidManifest.xml" not in names or not any(name.startswith("lib/arm64-v8a/") for name in names):
-            raise LauncherError("The APK must include an Android manifest and ARM64 libraries.")
+    try:
+        checked_signature = _verify_apk(apk, build, sdk, require_signature=require_signature)
+    except _APK_CHECK_ERRORS as error:
+        _record_apk_check(apk, _apk_check_failure(error))
+        raise
+    _record_apk_check(apk, _ApkCheck.USABLE)
+    if checked_signature:
+        print("Verified the APK package, build number, and file signature.", flush=True)
+    else:
+        print("Android will check the APK signature during installation.", flush=True)
+
+
+def _verify_apk(apk, build, sdk, *, require_signature=False):
+    try:
+        with ZipFile(apk) as archive:
+            names = archive.namelist()
+    except UnicodeDecodeError as error:
+        raise _InvalidApk("The APK contains an incorrect ZIP filename.") from error
+    if "AndroidManifest.xml" not in names or not any(name.startswith("lib/arm64-v8a/") for name in names):
+        raise _InvalidApk("The APK must include an Android manifest and ARM64 libraries.")
 
     tools = _android_build_tools(sdk)
     if tools is None:
         if require_signature:
             raise LauncherError("Install Android SDK Build-Tools to verify the APK before replacing MoneyLion.")
-        print("Android will check the APK signature during installation.", flush=True)
-        return
+        return False
     if _apk_build_number(apk, tools) != build:
-        raise LauncherError(f"The APK is not the expected debuggable {PACKAGE} build {build}.")
+        raise _InvalidApk(f"The APK is not the expected debuggable {PACKAGE} build {build}.")
     run([tools / "apksigner", "verify", apk], timeout=90)
-    print("Verified the APK package, build number, and file signature.", flush=True)
+    return True
 
 
 def _android_build_tools(sdk):
@@ -203,3 +273,22 @@ def _apk_build_number(apk, tools):
     if version and f"name='{PACKAGE}'" in package and "application-debuggable" in badging:
         return int(version[1])
     return None
+
+
+def _apk_check_failure(error):
+    if isinstance(error, (BadZipFile, _InvalidApk)):
+        return _ApkCheck.INVALID
+    if isinstance(error, subprocess.CalledProcessError):
+        if Path(error.cmd[0]).name == "apksigner" and "DOES NOT VERIFY" in (error.stderr or "").splitlines():
+            return _ApkCheck.INVALID
+    return _ApkCheck.INCOMPLETE
+
+
+def _record_apk_check(apk, result):
+    incomplete_apks = _INCOMPLETE_APKS.get()
+    if incomplete_apks is None:
+        return
+    if result is _ApkCheck.INCOMPLETE:
+        incomplete_apks.add(apk)
+    elif result is _ApkCheck.USABLE:
+        incomplete_apks.discard(apk)

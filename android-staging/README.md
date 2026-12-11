@@ -60,7 +60,10 @@ The command starts the AVD in an Android Emulator window and waits for Android t
 
 ## APKs
 
-The cache at `~/Library/Caches/MoneyLion/android-staging/<build-number>/` keeps one APK for each of the three highest cached build numbers.
+The launcher uses `~/Library/Caches/MoneyLion/android-staging/<build-number>/` for new APKs.
+It keeps one APK for each of the three highest build numbers with satisfactory check results.
+It also keeps APKs with unknown build numbers or checks that it cannot complete.
+The launcher can keep more than three APKs in these conditions.
 
 The launcher checks the APK for an Android manifest and ARM64 libraries. If the Android SDK Build-Tools include `aapt` and `apksigner`, it also checks the package, build number, debug flag, and signature. `apksigner` requires Java.
 
